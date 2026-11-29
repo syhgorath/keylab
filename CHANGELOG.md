@@ -22,6 +22,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - Geliştirici komutu `components install-local [--force] <paket> <arşiv> <imza>`: kilitteki sürümü **ağsız**, yerel bir arşivden kurar (paket geliştirme deneme döngüsü için). Güven kapıları indirmeyle aynıdır (`InstallArchive`: sürüm kilitle aynı, sha256 kilitteki, imza kilitteki imzacıyla geçerli, geri sürüm yok, arşiv içeriği güvenli); yalnız bayt kaynağı değişir. `--force` aynı sürüm kuruluysa eskisini `<sürüm>.bozuk-<zaman>` olarak kenara alıp (silmez) yenisini kurar.
 
 ### Düzeltildi
+- Gömülü terminalde **çok kısa süren komutun çıktısı macOS'ta ara sıra boş** görünebiliyordu (CI'da yakalandı): terminalin diğer ucu artık çıktı okunana dek açık tutulur.
 - Sunucu sayfası art arda çizilince eylem düğmesine iki dinleyici bağlanabiliyor, tek tık iki istek gönderebiliyordu.
 - Gömülü terminal, süreç biter bitmez kapanıyor ve Linux'ta **son çıktı satırları kaybolabiliyordu** (ör. eylem sonucu). Artık son çıktı okunduktan sonra kapanır ve "bitti" bilgisi çıktıdan sonra gelir.
 - Misafir modda WebKit temizliği artık yalnız sürecin **kendi** klasörünü siler: paketsiz deneme ikilisi (`keylabtest.sh`) ve `--chrome` derlemesi kurulu `KeyLab.app`'in pencere verisine dokunmaz; paketsiz pencereli ikilinin (`keylab-…`) silinmeden kalan verisi de temizlenir.

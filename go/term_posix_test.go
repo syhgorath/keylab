@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -229,5 +231,48 @@ func TestOpenTermUsesConfiguredKnownHosts(t *testing.T) {
 	t.Setenv("KEYLAB_KNOWN_HOSTS", kh)
 	if got := open(); !strings.Contains(got, "-o UserKnownHostsFile="+kh) {
 		t.Fatalf("known_hosts yönlendirilmedi: %q", got)
+	}
+}
+
+// Çok kısa süreli komutun çıktısı yük altında da kaybolmaz: ebeveyn slave ucu çıktı okunana dek açık tutar (macOS'ta ebeveyn slave'i hemen
+// kapatınca görev terminali ara sıra BOŞ çıkıyordu; CI'da görüldü). Yarış olduğundan çok sayıda koşut koşuyla sınanır.
+func TestTermShortCommandOutputNotLost(t *testing.T) {
+	const parallel, each = 16, 300
+	dir := t.TempDir()
+	var lost atomic.Int32
+	var wg sync.WaitGroup
+	for range parallel {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range each {
+				ts, err := startTermProcess("/bin/echo", []string{"kisa-cikti"}, dir, termEnv(), 24, 80)
+				// macOS hızlı aç-kapa altında yeni PTY'yi kısa süre veremeyebilir (ENXIO): sınanan bu değil, yeniden dene
+				for i := 0; err != nil && strings.Contains(err.Error(), "PTY açılamadı") && i < 100; i++ {
+					time.Sleep(10 * time.Millisecond)
+					ts, err = startTermProcess("/bin/echo", []string{"kisa-cikti"}, dir, termEnv(), 24, 80)
+				}
+				if err != nil {
+					t.Error("başlatma: ", err)
+					return
+				}
+				ts.Server = "test"
+				go ts.readLoop()
+				go ts.waitLoop(nil)
+				select {
+				case <-ts.exited:
+				case <-time.After(20 * time.Second):
+					t.Error("süreç zamanında bitmedi")
+					return
+				}
+				if !strings.Contains(taskOutput(ts), "kisa-cikti") {
+					lost.Add(1)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if n := lost.Load(); n > 0 {
+		t.Fatalf("%d/%d koşuda çıktı kayboldu", n, parallel*each)
 	}
 }
