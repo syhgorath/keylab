@@ -142,3 +142,17 @@ test("kartta Kaldır: yalnız kurulu uygulamada ve inceleme eyleminde; zinciri t
   }
 });
 
+test("kartta Parolayı kopyala: yalnız kurulu ve sır bildiren uygulamada; görev terminali açar, arayüze değer gelmez", async () => {
+  const withSecret = keys => compose(overview(T1), proxy(keys), d => { const u = pkg(d, "utility"); u.settingCards[0].secret = "Yönetici parolası"; u.settingCards[1].secret = "Başka"; });
+  const h = await open(withSecret({ proxy_kurulu: "evet" }));
+  const btn = appEl(h, "proxy").querySelector("[data-secret]");
+  assert.equal(btn.textContent, "Parolayı kopyala"); assert.match(btn.title, /Yönetici parolası: .*ekrana yazılmaz/);
+  assert.equal(appEl(h, "sistem").querySelector("[data-secret]"), null, "uygulama olmayan kartta yok");
+  await h.click('#store-grid [data-secret="utility|proxy"]');
+  const sent = h.calls.filter(x => x.path === "/api/term/task").map(({ body }) => [body.server, body.task, body.package, body.card, body.action, body.chain]);
+  assert.deepEqual(sent, [["web1", "secret", "utility", "proxy", undefined, undefined]]); h.close();
+  for (const [name, f] of [["kurulu değil", withSecret({ proxy_kurulu: "hayir" })], ["sır bildirmiyor", compose(overview(T1), proxy({ proxy_kurulu: "evet" }))]]) {
+    const x = await open(f); assert.equal(appEl(x, "proxy").querySelector("[data-secret]"), null, name); x.close();
+  }
+});
+

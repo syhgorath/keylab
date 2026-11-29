@@ -29,7 +29,7 @@ const (
 
 var (
 	setFields     = []string{"id", "label", "var", "description", "risk", "risk_note", "apply_via", "state", "card", "value_labels"}
-	setCardFields = []string{"id", "label", "description", "summary"}
+	setCardFields = []string{"id", "label", "description", "summary", "secret"}
 	setSumFields  = []string{"action", "items"}
 	setItemFields = []string{"key", "label", "ok", "max_abs", "unit"}
 	setStateKeys  = []string{"action", "key", "keys", "compare", "source", "strip_prefix", "absent", "ignore", "not_applicable"}
@@ -209,6 +209,66 @@ func validateSettings(v *validator, d *obj, actions *obj, varSpecs map[string]va
 }
 
 // validateSettingCards: isteğe bağlı "setting_cards" (arayüz kartları; ayar "card" alanıyla bağlanır).
+// Kart sırrı (uygulama parolası): sunucudaki dosyadan okunup YALNIZ panoya kopyalanır. Yol sunucu kabuğuna argüman olarak gider; karakter
+// kümesi dardır. root_file doluysa içeriği temel klasördür ve file ona göredir.
+var (
+	setSecretFields = []string{"label", "file", "root_file", "key"}
+	reSecretAbs     = regexp.MustCompile(`^/[A-Za-z0-9_./-]{1,200}$`)
+	reSecretRel     = regexp.MustCompile(`^[A-Za-z0-9_.-][A-Za-z0-9_./-]{0,200}$`)
+	reSecretKey     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+)
+
+// SecretPathOK: sır yolunun kuralı (motor da çalışmadan önce yeniden denetler).
+func SecretPathOK(root, file string) bool {
+	clean := func(p string) bool {
+		return !strings.Contains(p, "..") && !strings.Contains(p, "//") && !strings.HasSuffix(p, "/")
+	}
+	if root == "" {
+		return reSecretAbs.MatchString(file) && clean(file)
+	}
+	return reSecretAbs.MatchString(root) && clean(root) && reSecretRel.MatchString(file) && clean(file)
+}
+
+// SecretKeyOK: dosyadaki "AD=değer" satırının adı (boş = dosyanın ilk satırı).
+func SecretKeyOK(key string) bool { return key == "" || reSecretKey.MatchString(key) }
+
+func validateCardSecret(v *validator, w, id string, x any) []string {
+	o, ok := asObj(x)
+	if !ok {
+		v.err("%s nesne olmalı", w)
+		return nil
+	}
+	for _, k := range o.keys {
+		if !inStrs(k, setSecretFields) {
+			v.err("%s: bilinmeyen alan: %s", w, k)
+		}
+	}
+	label, lok := asStr(o.get("label"))
+	if !v.textOK(o.get("label"), w+".label", setLabelMax) || !lok || label == "" {
+		return nil
+	}
+	str := func(k string) (string, bool) {
+		if !o.has(k) {
+			return "", true
+		}
+		s, ok := asStr(o.get(k))
+		return s, ok && s != ""
+	}
+	file, fok := str("file")
+	root, rok := str("root_file")
+	key, kok := str("key")
+	if !fok || !rok || file == "" || !SecretPathOK(root, file) {
+		v.err("%s: file (root_file yoksa mutlak, varsa ona göre) ve root_file (mutlak) yalnız harf, rakam, . _ - / içerebilir; '..' olmaz", w)
+		return nil
+	}
+	if !kok || !SecretKeyOK(key) {
+		v.err("%s: key, dosyadaki AD=değer satırının adı olmalı", w)
+		return nil
+	}
+	p := "setting_card." + id + ".secret"
+	return []string{p + "=" + label, p + "_file=" + file, p + "_root=" + root, p + "_key=" + key}
+}
+
 func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, []string, []string) {
 	ids := map[string]bool{}
 	if !d.has("setting_cards") {
@@ -247,6 +307,9 @@ func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, 
 		}
 		if co.has("summary") {
 			out = append(out, validateCardSummary(v, w+".summary", id, co.get("summary"), actions)...)
+		}
+		if co.has("secret") {
+			out = append(out, validateCardSecret(v, w+".secret", id, co.get("secret"))...)
 		}
 	}
 	return ids, order, out

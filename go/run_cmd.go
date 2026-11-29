@@ -71,6 +71,25 @@ func runCommand(args []string) int {
 	return cli.Run(fs.Arg(0), fs.Arg(1), fs.Arg(2))
 }
 
+// secretCommand: keylab secret -servers <klasör> -components <klasör> <paket> <kart> <sunucu>: kartın parolasını panoya kopyalar.
+func secretCommand(args []string) int {
+	fs := flag.NewFlagSet("secret", flag.ContinueOnError)
+	servers := fs.String("servers", "", "sunucular klasörü")
+	comps := fs.String("components", "", "components klasörü")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 3 || *servers == "" || *comps == "" {
+		fmt.Fprintln(os.Stderr, "kullanım: keylab secret -servers <klasör> -components <klasör> <paket> <kart> <sunucu>")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	cli := &runner.CLI{ComponentsDir: *comps, LockPath: filepath.Join(filepath.Dir(filepath.Clean(*comps)), "components.lock"), ServersDir: *servers,
+		Ctx: ctx, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	return cli.CopySecret(fs.Arg(0), fs.Arg(1), fs.Arg(2), runner.SecretHold)
+}
+
 // subcommand: GUI'nin pty altında başlattığı etkileşimli alt komutlar. İstem metinleri kabuk motoruyla aynıdır.
 //
 //	keylab run …                         paket eylemi
@@ -89,6 +108,8 @@ func subcommand(args []string) (int, bool) {
 	switch args[0] {
 	case "run":
 		return runCommand(args[1:]), true
+	case "secret":
+		return secretCommand(args[1:]), true
 	case "keycopy":
 		if len(args) != 5 {
 			fmt.Fprintln(os.Stderr, "kullanım: keylab keycopy <kullanıcı> <ip> <port> <anahtar>")

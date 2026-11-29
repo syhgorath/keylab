@@ -216,6 +216,12 @@ export function initJobs(hooks) {
   }
   // Sunucu silme: onay penceresinden sonra motor terminalde koşar; hata (ör. çalışan eylem) onay penceresinde gösterilsin diye sonuç döner
   const openRemoval = (name, confirm, ack) => window.KeyLabTerminal.openTask({ server: name, task: "remove", confirm, ack });
+  // uygulama parolasını panoya alma: sudo parolası terminalde yazılır, değer arayüze hiç gelmez
+  async function openSecret(server, pkg, card) {
+    const started = await window.KeyLabTerminal.openTask({ server, task: "secret", package: pkg, card });
+    if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return; }
+    toast(`${server}: sudo parolasını terminalde yazın; değer panoya kopyalanacak`);
+  }
 
   async function serverTaskDone(d) {
     if (d.action === "remove") {
@@ -236,6 +242,7 @@ export function initJobs(hooks) {
   // görev terminali bitince: sonuç kartları yenilenir ve sonuç bildirilir; modal gerekmez
   window.addEventListener("keylab:taskexit", async e => {
     const d = e.detail || {}; if (!d.server || !d.action) return;
+    if (d.action === "secret") { toast(d.code === 0 ? `${d.server}: parola görevi bitti` : `${d.server}: ✖ parola kopyalanamadı; ayrıntı terminal sekmesinde`); return; }
     if (!d.pkg) { await serverTaskDone(d); return; }
     let r = null;
     try { r = await refreshServer(d.server); } catch (err) { /* sunucu yanıt vermezse sayfa bir sonraki yenilemede toparlanır */ }
@@ -390,7 +397,7 @@ export function initJobs(hooks) {
   const openWrite = openAction, openTerm = openAction, openCheck = openAction;
   const openChain = gated((server, pkg, action) => startDirect(server, pkg, action, true));
   return {
-    openRun, openWrite, openTerm, openChain, openCheck, openServerTask, openRemoval, jobBusy, watchJob, closeRun, openJob, adoptJob,
+    openRun, openWrite, openTerm, openChain, openCheck, openSecret, openServerTask, openRemoval, jobBusy, watchJob, closeRun, openJob, adoptJob,
     setMode: m => { runMode = m; },          // openRun'dan sonra çağıran akışlar (silme, görev, yükseltme) kipi belirler
     setUpgradeTo: v => { runUpgTo = v; },
   };

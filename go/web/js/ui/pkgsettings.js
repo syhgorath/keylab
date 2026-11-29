@@ -22,7 +22,7 @@ export function cardsOf(p) {
   const all = p.settings || [], out = [];
   for (const c of p.settingCards || []) {
     const rows = all.filter(x => x.card === c.id);
-    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale });
+    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "" });
   }
   const known = new Set(out.map(c => c.id));
   for (const x of all) {
@@ -73,7 +73,7 @@ export function initPkgSettings(hooks) {
     const rm = a && a.st === "on" && (p.actions || []).find(x => x.id === c.id + "_kaldir" && x.review);
     return `<div class="card app-card set-app" data-setcard="${esc(c.id)}" data-st="${a ? a.st : "settings"}">
       <div class="app-top"><div class="app-ico" aria-hidden="true">${a ? a.icon : "⚙️"}</div><div class="app-titles"><div class="app-title"><span>${esc(c.label)}</span><span class="set-badges">${a ? a.badge : ""}${cardBadge(c)}</span></div><p class="app-desc">${esc(c.description)}</p></div></div>
-      ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}">Ayarlar</button></div></div></div>`;
+      ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}">Ayarlar</button></div></div></div>`;
   }).join("");
 
   const pkgNow = () => appState.srv && (appState.srv.packages || []).find(x => x.id === cur.pkg);
