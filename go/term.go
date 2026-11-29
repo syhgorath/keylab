@@ -67,6 +67,8 @@ type TermSession struct {
 	exited chan struct{} // süreç bitip son çıktısı okununca kapanır
 	// drained: readLoop PTY'deki son parçayı da okuyup bitince kapanır
 	drained chan struct{}
+	// slave: ebeveyndeki slave ucu; süreç bitip çıktısı okunana dek AÇIK tutulur (macOS son kapanışta okunmamış çıktıyı atar)
+	slave *os.File
 }
 
 func appendRing(ring, chunk []byte, max int) []byte {
@@ -122,7 +124,14 @@ func (s *TermSession) waitLoop(a *App) {
 			exitCode = 1
 		}
 	}
-	// Süreç, çıktısı okunmadan bitebilir (Linux): PTY'yi kapatmadan ve "exit" demeden önce okuyucunun son parçayı almasını bekle
+	// Süreç, çıktısı okunmadan bitebilir: okuyucu bekleyen çıktıyı alana dek slave açık kalır, sonra kapatılır ki okuyucu sonu görsün.
+	// PTY'yi kapatmadan ve "exit" demeden önce okuyucunun son parçayı alması beklenir.
+	if s.slave != nil {
+		for end := time.Now().Add(termDrain); pendingOutput(s.slave) > 0 && time.Now().Before(end); {
+			time.Sleep(2 * time.Millisecond)
+		}
+		_ = s.slave.Close()
+	}
 	select {
 	case <-s.drained:
 	case <-time.After(termDrain):
@@ -168,13 +177,11 @@ func startTermProcess(name string, args []string, dir string, env []string, rows
 		_ = ptmx.Close()
 		return nil, fmt.Errorf("başlatılamadı: %w", err)
 	}
-	_ = slave.Close() // çocuk devraldı, ebeveynde kapat
-
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	ts := &TermSession{
 		ID: hex.EncodeToString(b), Started: time.Now().UTC(), lastActive: time.Now(),
-		ptmx: ptmx, cmd: cmd, subs: map[chan termEvent]struct{}{}, exited: make(chan struct{}), drained: make(chan struct{}),
+		ptmx: ptmx, cmd: cmd, subs: map[chan termEvent]struct{}{}, exited: make(chan struct{}), drained: make(chan struct{}), slave: slave,
 	}
 	return ts, nil
 }
