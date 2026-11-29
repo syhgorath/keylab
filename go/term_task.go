@@ -22,6 +22,11 @@ import (
 // known_hosts, misafir mod). Renkli çıktı terminalde istenir (TERM xterm-256color).
 func taskEnv() []string {
 	env := termEnv()
+	for _, k := range []string{"DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"} { // Linux'ta pano ("Parolayı kopyala")
+		if v := os.Getenv(k); v != "" {
+			env = append(env, k+"="+v)
+		}
+	}
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "KEYLAB_") || strings.HasPrefix(kv, "SSHPOCKET_") {
 			env = append(env, kv)
@@ -182,6 +187,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		Item    string `json:"item"`
 		Chain   bool   `json:"chain"`
 		Task    string `json:"task"`
+		Card    string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
 		Confirm string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
 		Ack     bool   `json:"ack"`     // yalnız silme: özel anahtarın silineceği onayı
 		Rows    uint16 `json:"rows"`
@@ -190,7 +196,8 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
 	packaged := reName.MatchString(req.Package) && reAction.MatchString(req.Action)
 	server := reAction.MatchString(req.Task) && req.Package == "" && req.Action == "" && !req.Chain
-	if err != nil || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server) {
+	secret := req.Task == "secret" && reName.MatchString(req.Package) && reName.MatchString(req.Card) && req.Action == "" && !req.Chain
+	if err != nil || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server && !secret) {
 		http.Error(w, "geçersiz istek", http.StatusBadRequest)
 		return
 	}
@@ -205,6 +212,8 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	switch req.Task {
 	case "":
 		ts, code, err = a.openTaskX(req.Chain, req.Server, req.Package, req.Action, req.Item, req.Rows, req.Cols)
+	case "secret":
+		ts, code, err = a.openSecret(req.Server, req.Package, req.Card, req.Rows, req.Cols)
 	case "remove":
 		ts, code, err = a.openRemove(req.Server, req.Confirm, req.Ack, req.Rows, req.Cols)
 	default:
@@ -217,4 +226,34 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": ts.ID, "server": ts.Server, "kind": ts.Kind, "title": ts.Title, "pkg": ts.Pkg, "action": ts.Action,
 		"started": ts.Started.Format(time.RFC3339)})
+}
+
+// openSecret: "Parolayı kopyala" görevi. Yalnız bu sunucuda paketin sır bildiren kartı için açılır; dosya yolu istekten gelmez, motor paketten okur.
+func (a *App) openSecret(server, pkg, card string, rows, cols uint16) (*TermSession, int, error) {
+	if !platform.DefaultPTY().TerminalSupported() {
+		return nil, http.StatusNotImplemented, fmt.Errorf("Windows'ta gömülü terminal henüz yok (WSL 2 kullanabilirsiniz)")
+	}
+	s, ok := a.findServerQuiet(server)
+	if !ok || !s.Valid {
+		return nil, http.StatusConflict, fmt.Errorf("sunucu yok ya da yapılandırması geçersiz")
+	}
+	declared := false
+	for _, p := range a.packageInfosFor(s, "") {
+		if p.ID != pkg {
+			continue
+		}
+		for _, c := range p.SettingCards {
+			declared = declared || (c.ID == card && c.Secret != "")
+		}
+	}
+	if !declared {
+		return nil, http.StatusConflict, fmt.Errorf("bu kartta kopyalanacak parola yok")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	root := filepath.Dir(a.compDir)
+	args := []string{"secret", "-servers", a.serversDir, "-components", a.compDir, pkg, card, server}
+	return a.startTask(server, pkg, "secret", pkg+" · parola", "secret:"+pkg+"."+card, taskProgram(exe), args, root, rows, cols)
 }

@@ -44,7 +44,10 @@ type settingCardDecl struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
 	Description string `json:"description"`
-	Summary     *struct {
+	Secret      *struct {
+		Label string `json:"label"`
+	} `json:"secret"`
+	Summary *struct {
 		Action string `json:"action"`
 		Items  []struct {
 			Key    string `json:"key"`
@@ -65,6 +68,7 @@ type SettingCard struct {
 	Note        string       `json:"note,omitempty"` // sağlık bilgisi neden yok
 	Stale       bool         `json:"stale,omitempty"`
 	Health      []HealthItem `json:"health,omitempty"`
+	Secret      string       `json:"secret,omitempty"` // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
 }
 
 // HealthItem: tek sağlık değeri. State: "ok", "warn" ya da boş (beklenti bildirilmemiş ya da değer bilinmiyor).
@@ -89,6 +93,9 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 			continue
 		}
 		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description}
+		if d.Secret != nil {
+			c.Secret = d.Secret.Label
+		}
 		if d.Summary != nil {
 			read, ok := byID[d.Summary.Action]
 			if ok && read.Applicable && len(read.Effects) == 0 {

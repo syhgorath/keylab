@@ -14,7 +14,7 @@ import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 //          logs, lynis — Günlükler/Lynis sayfası API'leri }
 //   →  { openServer, renderServer, goLogs, goLynis, openEditAddr, resetCatalog }
 export function initServer(hooks) {
-  const { openRun, openWrite, openTerm, openChain, openCheck, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis } = hooks;
+  const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis } = hooks;
 
   const TAB_ORDER = ["linux-hardening", "utility", "kurulum"];
 
@@ -444,6 +444,7 @@ export function initServer(hooks) {
     // eylem düğmelerinde onclick (addEventListener değil): art arda iki çizim aynı düğmeye iki dinleyici bağlamasın — tek tık tek eylem başlatır
     setTimeout(() => $$("#srv-body [data-write]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.write.split("|"); openWrite(appState.srvName, pid, aid); }; }), 0);
     setTimeout(() => $$("#srv-body [data-term]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.term.split("|"); openTerm(appState.srvName, pid, aid); }; }), 0);
+    setTimeout(() => $$("#srv-body [data-secret]").forEach(b => { b.onclick = () => { const [pid, cid] = b.dataset.secret.split("|"); openSecret(appState.srvName, pid, cid); }; }), 0);
     setTimeout(() => $$("#srv-body [data-review]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.review.split("|"); openChain(appState.srvName, pid, aid); }; }), 0);
     setTimeout(() => $$("#srv-body [data-run]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.run.split("|"); openRun(appState.srvName, pid, aid); }; }), 0);
     if (!p) { $("#srv-body").innerHTML = '<div class="card"><div class="card-body small muted">Bu sunucu için paket bulunamadı.</div></div>'; return; }
