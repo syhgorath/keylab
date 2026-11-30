@@ -41,9 +41,10 @@ type settingDecl struct {
 
 // settingCardDecl: component.json "setting_cards" öğesi.
 type settingCardDecl struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	Description string `json:"description"`
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Description string   `json:"description"`
+	Flow        []string `json:"flow"`
 	Secret      *struct {
 		Label string `json:"label"`
 	} `json:"secret"`
@@ -69,6 +70,7 @@ type SettingCard struct {
 	Stale       bool         `json:"stale,omitempty"`
 	Health      []HealthItem `json:"health,omitempty"`
 	Secret      string       `json:"secret,omitempty"` // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
+	Flow        []string     `json:"flow,omitempty"`   // "Kur" düğmesinin sırayla koştuğu adımlar
 }
 
 // HealthItem: tek sağlık değeri. State: "ok", "warn" ya da boş (beklenti bildirilmemiş ya da değer bilinmiyor).
@@ -93,6 +95,9 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 			continue
 		}
 		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description}
+		if len(d.Flow) >= 2 && !slices.ContainsFunc(d.Flow, func(s string) bool { _, ok := byID[s]; return !ok }) {
+			c.Flow = d.Flow
+		}
 		if d.Secret != nil {
 			c.Secret = d.Secret.Label
 		}

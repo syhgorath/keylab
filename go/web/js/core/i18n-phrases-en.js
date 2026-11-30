@@ -3,6 +3,7 @@
    (değişken/eylem adları, dosya yolları) ve kullanıcı verisi çevrilmez. Eksik ifade Türkçe kalır; tabloya eklenerek genişletilir. */
 window.KeyLabPhrasesEN = {
   exact: {
+    "Kur sırasıyla:": "Set up runs in order:",
     "İki adımlı giriş (2FA)": "Two-step login (2FA)", "Sunucu girişte doğrulama kodu istiyor: kodu ortak oturum açılırken terminalde bir kez yazarsınız.": "The server asks for a verification code at login: you type it once in the terminal when the shared session opens.", "Sunucu SSH girişinde doğrulama kodu istiyorsa açın. Bu yalnız KeyLab'ın davranışını değiştirir; sunucuda 2FA kurmaz.": "Turn on if the server asks for a verification code at SSH login. This only changes how KeyLab behaves; it does not set up 2FA on the server.", "Ortak oturum": "Shared session", "Oturum aç": "Open session", "Oturumu kapat": "Close session",
     "Toplu işlem…": "Bulk action…", "Toplu işlem": "Bulk action", "İptal et": "Cancel run", "Sunucu süzgeci": "Server filter",
     "Listedeki sunucularda aynı salt okunur eylemi çalıştır": "Run the same read-only action on the listed servers",

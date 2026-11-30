@@ -16,6 +16,7 @@ import (
 
 // Chain: zincirin adımları.
 type Chain struct {
+	Flow   []string // ayar kartının bildirdiği adımlar (`setting_cards[].flow`); doluysa Pre kullanılmaz
 	Pre    []string // eylemin önkoşulları (salt okunur; önizleme)
 	Action string   // değiştiren eylem
 	Post   []string // eylemin dokunduğu ayar kartlarının okumaları (kontrol)
@@ -24,7 +25,32 @@ type Chain struct {
 
 // Steps: koşulma sırasıyla bütün adımlar.
 func (c Chain) Steps() []string {
+	if len(c.Flow) > 0 {
+		return append(append([]string(nil), c.Flow...), c.Post...)
+	}
 	return append(append(append([]string(nil), c.Pre...), c.Action), c.Post...)
+}
+
+// cardFlow: eylem bir kartın uygulama eylemiyse ve o kart bu eylemi içeren bir akış bildiriyorsa akışın adımları.
+func cardFlow(info []string, action string) []string {
+	cards := map[string]bool{} // bu eylemin uygulandığı kartlar
+	for _, line := range info {
+		key, val, ok := strings.Cut(line, "=")
+		if id, apply := strings.CutSuffix(key, ".apply"); ok && apply && strings.HasPrefix(id, "setting.") && has(strings.Split(val, ","), action) {
+			if card := manifest.InfoGet(info, id+".card"); card != "" {
+				cards[card] = true
+			}
+		}
+	}
+	for _, line := range info {
+		key, val, ok := strings.Cut(line, "=")
+		if card, flow := strings.CutSuffix(key, ".flow"); ok && flow && cards[strings.TrimPrefix(card, "setting_card.")] {
+			if steps := strings.Split(val, ","); has(steps, action) {
+				return steps
+			}
+		}
+	}
+	return nil
 }
 
 // ChainPlan: zinciri manifestten çıkarır. İki tür vardır: bir ayar kartının uygulama eylemi ("Kur": düğme e/h onayıdır, sonunda kontrol) ve
@@ -36,6 +62,20 @@ func ChainPlan(info []string, action, platform string) (Chain, error) {
 		return c, errors.New("Zincir yalnız değişiklik yapan eylem içindir.")
 	}
 	reads, linked := affectedReads(info, action)
+	if flow := cardFlow(info, action); flow != nil {
+		for _, step := range flow {
+			if !manifest.ActionOnPlatform(info, step, platform) {
+				return c, fmt.Errorf("Akış adımı '%s' bu sunucunun platformuna uygulanmaz.", step)
+			}
+		}
+		c.Flow = flow
+		for _, r := range reads {
+			if !has(flow, r) && postRead(info, r, platform) && !has(c.Post, r) {
+				c.Post = append(c.Post, r)
+			}
+		}
+		return c, nil
+	}
 	c.Ask = !linked
 	if c.Ask && (manifest.ActionGet(info, action, "confirm") != "yes-no" || manifest.ActionGet(info, action, "requires") == "") {
 		return c, fmt.Errorf("'%s' zincirlenmez: bir ayar kartının uygulama eylemi ya da önizlemesi olan e/h onaylı bir eylem olmalı.", action)
@@ -65,13 +105,18 @@ func ChainPlan(info []string, action, platform string) (Chain, error) {
 		}
 	}
 	for _, r := range reads {
-		confirm := manifest.ActionGet(info, r, "confirm")
-		if !has(c.Post, r) && !has(c.Pre, r) && !Mutating(info, r) && (confirm == "" || confirm == "none") && manifest.ActionOnPlatform(info, r, platform) &&
-			manifest.ActionGet(info, r, "terminal") != "yes" && manifest.ActionGet(info, r, "fresh_login") != "yes" {
+		if !has(c.Post, r) && !has(c.Pre, r) && postRead(info, r, platform) {
 			c.Post = append(c.Post, r)
 		}
 	}
 	return c, nil
+}
+
+// postRead: zincir sonunda kontrol olarak koşabilecek okuma (salt okunur, onaysız, sıradan).
+func postRead(info []string, r, platform string) bool {
+	confirm := manifest.ActionGet(info, r, "confirm")
+	return !Mutating(info, r) && (confirm == "" || confirm == "none") && manifest.ActionOnPlatform(info, r, platform) &&
+		manifest.ActionGet(info, r, "terminal") != "yes" && manifest.ActionGet(info, r, "fresh_login") != "yes"
 }
 
 // affectedReads: eylemin dokunduğu okumalar: onu apply_via'da sayan ayarların okuması ile o ayarların kartlarındaki (diğer ayarların ve sağlık
@@ -137,25 +182,79 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 	ec.chain = true
 	steps := c.Steps()
 	done := false // değiştiren eylem başarıyla bitti
+	pending := "" // son adımın bildirdiği "onay bekliyor" bilgisi (pending=yes|no)
+	var ran []string
 	for i, a := range steps {
+		inFlow := i < len(c.Flow)
+		fresh := manifest.ActionGet(info, a, "fresh_login") == "yes"
 		label := "Kontrol"
 		switch {
 		case i < len(c.Pre):
 			label = "Önizleme"
 		case a == c.Action:
 			label = "Uygulama"
+		case inFlow && fresh:
+			label = "Yeni girişle onay"
+		case inFlow && manifest.ActionGet(info, a, "terminal") == "yes":
+			label = "Terminal adımı"
+		case inFlow && Mutating(info, a):
+			label = "Hazırlık"
+		case inFlow:
+			label = "Önizleme"
 		}
 		ec.say("\n── Adım %d/%d · %s: %s ──\n", i+1, len(steps), label, a)
+		if inFlow && fresh && pending == "no" {
+			ec.say("✔ Onay bekleyen değişiklik yok; yeni giriş gerekmiyor, adım atlandı.\n")
+			continue
+		}
+		if inFlow && (fresh || manifest.ActionGet(info, a, "terminal") == "yes") {
+			ec.dropTypeahead() // önceki adımlar sürerken yazılanlar bu adımın sorularına gitmesin
+		}
+		var finish func(bool)
+		if fresh {
+			if ec.FreshLogin == nil {
+				ec.say("⛔ Bu adım yeni bir giriş ister; burada açılamıyor.\n")
+				return 1
+			}
+			f, err := ec.FreshLogin()
+			if err != nil {
+				ec.say("%v\n", err)
+				ec.notConfirmed(a)
+				return 1
+			}
+			finish = f
+		}
 		// Düğmeye basmak yıkıcı OLMAYAN eylemin "devam edilsin mi" onayıdır; sunucu adı onayı ve değişken uyarıları yine terminalde sorulur.
 		// (yıkıcı eylemde onay kuralı her zaman "type-server-name"dir: doğrulayıcı yükseltir, ChainPlan da denetler)
-		ec.autoYes = !c.Ask && a == c.Action && manifest.ActionGet(info, a, "confirm") == "yes-no"
+		// akışta düğme, adımların evet/hayır onayıdır
+		ec.autoYes = !c.Ask && (inFlow || a == c.Action) && manifest.ActionGet(info, a, "confirm") == "yes-no"
 		res := ExecAction(ec, info, id, ver, a)
 		ec.autoYes = false
+		if finish != nil {
+			finish(res.RC == 0)
+		}
 		if res.RC != Refused {
 			record(a, res)
 		}
+		if res.RC == 0 && inFlow {
+			ran = append(ran, a)
+			if p := resultValue(res.Result, "pending"); p != "" {
+				pending = p
+				if p == "yes" {
+					// sunucu yeni girişte doğrulama kodu isteyecek: onaydan ÖNCE işaretlenir (onaylanmasa da sunucu geri dönene dek geçerli)
+					if resultValue(res.Result, "totp") == "yes" && ec.MarkTwoFA != nil {
+						ec.MarkTwoFA()
+					}
+					if left := resultValue(res.Result, "remaining_seconds"); left != "" && strings.Trim(left, "0123456789") == "" {
+						ec.say("⏳ Değişiklik onay bekliyor: kalan süre %s sn.\n", left)
+					}
+				}
+			}
+		}
 		if res.RC != 0 {
-			if done {
+			if inFlow && fresh {
+				ec.notConfirmed(a)
+			} else if done && !inFlow {
 				ec.say("⚠️  Uygulama tamamlandı; kontrol adımı başarısız (%s). Kartta \"Kontrol et\" ile yeniden okuyabilirsiniz.\n", a)
 			} else {
 				ec.say("⛔ %s adımında durdu (%s); sonraki adımlar çalıştırılmadı.\n", label, a)
@@ -164,8 +263,25 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 		}
 		done = done || a == c.Action
 	}
+	if len(c.Flow) > 0 {
+		steps = append(ran, c.Post...)
+	}
 	ec.say("\n✅ Tamamlandı: %s\n", strings.Join(steps, " → "))
 	return 0
+}
+
+func (ec *ExecCtx) notConfirmed(action string) {
+	ec.say("⛔ Onaylanmadı (%s). Onay bekleyen değişiklik süre dolunca sunucuda geri alınır; süre dolmadan '%s' eylemini yeniden çalıştırabilirsiniz.\n", action, action)
+}
+
+// resultValue: sonuç satırlarından bir anahtarın değeri ("" = bildirilmemiş).
+func resultValue(result []string, key string) string {
+	for _, l := range result {
+		if k, v, ok := strings.Cut(l, "="); ok && k == key {
+			return v
+		}
+	}
+	return ""
 }
 
 // becomePassword: sudo parolasını bu koşuda BİR KEZ sorar (terminalde yankısız). Boş yanıt: sunucu parola istemiyor.

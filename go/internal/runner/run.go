@@ -37,8 +37,11 @@ type ExecCtx struct {
 	Stdin                                                          io.Reader // onaylar ve sudo istemi
 	Stdout                                                         io.Writer // komut çıktısı
 	Stderr                                                         io.Writer // bilgi/hata iletileri
-	Now                                                            func() int64
-	LogKeep                                                        int
+	// akış zinciri: yeni giriş açma (dönen işlev adım bitince çağrılır) ve sunucuyu "iki adımlı giriş" olarak işaretleme
+	FreshLogin func() (func(bool), error)
+	MarkTwoFA  func()
+	Now        func() int64
+	LogKeep    int
 
 	rd    *bufio.Reader
 	scope string // bu koşunun kapsamı (bkz. scopeFor)
@@ -592,7 +595,7 @@ func (ec *ExecCtx) execTerminal(info []string, action, vf, work, sdir string) in
 }
 
 // statChar: girdi bir karakter aygıtı (terminal) mı.
-func statChar(f *os.File, ok bool) (bool, error) {
+var statChar = func(f *os.File, ok bool) (bool, error) {
 	if !ok || f == nil {
 		return false, nil
 	}

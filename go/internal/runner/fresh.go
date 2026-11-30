@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	"keylab/internal/envx"
+	"keylab/internal/servers"
 	"keylab/internal/sshsession"
 )
 
@@ -73,4 +76,18 @@ func (c *CLI) freshLogin(user, host, port, key string) (func(success bool), erro
 		}
 		cleanup()
 	}, nil
+}
+
+// markTwoFA: server.env'e TWOFA=yes yazar (sonraki işler ortak oturum ister). Eski biçimli sunucu klasörüne dokunulmaz.
+func markTwoFA(dir string, errw io.Writer) {
+	if st, err := os.Stat(filepath.Join(dir, "server.env")); err == nil && st.Mode().IsRegular() {
+		if v, _ := servers.Get(dir, "TWOFA"); v == "yes" {
+			return
+		}
+		if err := servers.Set(dir, "TWOFA", "yes"); err == nil {
+			fmt.Fprintln(errw, "🔐 Bu sunucu 'İki adımlı giriş' olarak işaretlendi.")
+			return
+		}
+	}
+	fmt.Fprintln(errw, "Uyarı: sunucu 'İki adımlı giriş' olarak işaretlenemedi; sunucu sayfasından açın.")
 }

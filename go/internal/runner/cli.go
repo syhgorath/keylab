@@ -289,6 +289,8 @@ func (c *CLI) Run(id, action, server string) int {
 	if c.Now != nil {
 		ec.Now = func() int64 { return c.Now().Unix() }
 	}
+	ec.FreshLogin = func() (func(bool), error) { return c.freshLogin(user, ip, port, key) }
+	ec.MarkTwoFA = func() { markTwoFA(dir, errw) }
 	// report: koşulan bir adımın kaydı (gizli bilgi yok: tarih|paket|sürüm|eylem|sonuç) ve özeti
 	report := func(action string, res ExecResult) {
 		outcome := "fail"
