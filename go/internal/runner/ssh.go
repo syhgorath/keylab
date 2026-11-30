@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"keylab/internal/envx"
+	"keylab/internal/sshsession"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,11 @@ import (
 func SSHOptions() []string {
 	return append([]string{"-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10",
 		"-o", "PreferredAuthentications=publickey", "-o", "PasswordAuthentication=no"}, envx.KnownHostsOption()...)
+}
+
+// SSHOptionsFor, SSHOptions + bu hedefin açık ortak bağlantısı (varsa; port knocking ve 2FA isteyen sunucular, bkz. internal/sshsession).
+func SSHOptionsFor(user, host, port string) []string {
+	return append(sshsession.Options(user, host, port), SSHOptions()...)
 }
 
 func runCapture(name string, args []string, stdin io.Reader) (stdout, stderr []byte, err error) {
@@ -103,7 +109,7 @@ func osField(text, key string) string {
 
 // DetectProfile: "ubuntu-26.04" (ID-VERSION_ID). Hata durumunda ssh'ın stderr metni de verilir (ipucu için).
 func DetectProfile(host, port, user, key string) (profile, sshStderr string, err error) {
-	args := append(SSHOptions(), "-p", port, "-i", key, user+"@"+host, "cat /etc/os-release")
+	args := append(SSHOptionsFor(user, host, port), "-p", port, "-i", key, user+"@"+host, "cat /etc/os-release")
 	out, se, rerr := runCapture("ssh", args, nil)
 	if rerr != nil {
 		return "", string(se), rerr
@@ -117,7 +123,7 @@ func DetectProfile(host, port, user, key string) (profile, sshStderr string, err
 
 // DetectSudoWS: sunucuda /usr/bin/sudo.ws çalıştırılabilir mi (Ubuntu'da klasik sudo; sudo-rs yanında).
 func DetectSudoWS(host, port, user, key string) bool {
-	args := append(SSHOptions(), "-p", port, "-i", key, user+"@"+host, "test -x /usr/bin/sudo.ws && echo SSHPOCKET_SUDO_WS=yes")
+	args := append(SSHOptionsFor(user, host, port), "-p", port, "-i", key, user+"@"+host, "test -x /usr/bin/sudo.ws && echo SSHPOCKET_SUDO_WS=yes")
 	out, _, err := runCapture("ssh", args, nil)
 	if err != nil {
 		return false
@@ -161,7 +167,7 @@ func shQuoteQ(s string) string {
 
 // WarnClockSkew: sunucu saati yerel saatten 60 sn'den fazla farklıysa uyarı yazar; ENGELLEMEZ. now nil ise gerçek saat.
 func WarnClockSkew(host, port, user, key string, now func() int64, out io.Writer) {
-	args := append(SSHOptions(), "-p", port, "-i", key, user+"@"+host, "date +%s; timedatectl show -p Timezone -p NTPSynchronized 2>/dev/null")
+	args := append(SSHOptionsFor(user, host, port), "-p", port, "-i", key, user+"@"+host, "date +%s; timedatectl show -p Timezone -p NTPSynchronized 2>/dev/null")
 	so, _, err := runCapture("ssh", args, nil)
 	if err != nil {
 		return
@@ -249,6 +255,8 @@ func SSHHint(stderrText []byte) string {
 		return "Host key doğrulanamadı. Önce sshpocket'in Bağlan seçeneğiyle bu sunucuya bir kez bağlanıp host key'i kabul edin."
 	case has("Too many authentication failures"):
 		return "Çok fazla kimlik doğrulama denemesi (sunucuda MaxAuthTries düşük olabilir). ssh-agent'ta çok anahtar varsa ssh-add -D ile temizleyin."
+	case has("Permission denied (keyboard-interactive"):
+		return "Sunucu iki adımlı giriş istiyor. Sunucu sayfasında 'İki adımlı giriş' açık olmalı ve ortak oturum açılmalı."
 	case has("Permission denied"):
 		return "Anahtar reddedildi. Doğru anahtar mı (server.env KEY), sunucuda authorized_keys içinde mi, parolalı anahtar ajanda mı (ssh-add -l)?"
 	case has("timed out"):

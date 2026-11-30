@@ -162,6 +162,8 @@ func subcommand(args []string) (int, bool) {
 		return platform.DefaultVolumes().Eject(os.Stdout, usb), true
 	case "report":
 		return reportCommand(args[1:]), true
+	case "session-open":
+		return sessionOpenCommand(args[1:]), true
 	case "server-remove":
 		if len(args) != 3 {
 			fmt.Fprintln(os.Stderr, "kullanım: keylab server-remove <servers-klasörü> <ad>")

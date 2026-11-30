@@ -25,6 +25,7 @@ import (
 	"keylab/internal/envx"
 	"keylab/internal/platform"
 	"keylab/internal/servers"
+	"keylab/internal/sshsession"
 )
 
 const (
@@ -256,10 +257,16 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 	}
 
 	// Knock (etkin değilse hiçbir şey yapmaz): süreç içinde gönderilir, kabuk kullanılmaz
-	kctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := cli.SendKnockWith(kctx, a.knockSecrets(), a.serversDir, server); err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("knock gönderilemedi: %v", a.knockErr(err))
+	shared := sshsession.Options(s.User, s.Host, s.Port) // açık ortak oturum varsa terminal de ondan geçer (kod yeniden sorulmaz)
+	if shared != nil && !sshsession.Alive(s.User, s.Host, s.Port) {
+		shared = nil
+	}
+	if shared == nil {
+		kctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := cli.SendKnockWith(kctx, a.knockSecrets(), a.serversDir, server); err != nil {
+			return nil, http.StatusBadGateway, fmt.Errorf("knock gönderilemedi: %v", a.knockErr(err))
+		}
 	}
 
 	key := s.keyPath
@@ -273,7 +280,7 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 			key = k
 		}
 	}
-	argv := append([]string{"ssh", "-tt", "-o", "ServerAliveInterval=30"}, envx.KnownHostsOption()...)
+	argv := append(append([]string{"ssh", "-tt", "-o", "ServerAliveInterval=30"}, shared...), envx.KnownHostsOption()...)
 	if st, err := os.Stat(key); err == nil && st.Mode().IsRegular() {
 		argv = append(argv, "-i", key)
 	}

@@ -77,3 +77,46 @@ test("görev: sayfa yenilenince /api/term/list'ten görev sekmesi türü ve adı
   const names = h.$$("#term-dock .term-chip .mono").map(n => n.textContent);
   assert.deepEqual(names, ["⚙ utility · durum", ">_ web1"]); assert.deepEqual(h.errors, []); h.close();
 });
+
+/* ---------------- ortak oturum (port knocking / 2FA): 428 → önce giriş görevi, sonra iş yeniden ---------------- */
+const need = { status: 428, body: "bu sunucu ortak oturum istiyor" };
+const sequence = replies => { let i = 0; return () => replies[Math.min(i++, replies.length - 1)]; };
+const sess = { id: "s1", kind: "task", title: "web1 · oturum" }, run = { id: "k2", kind: "task", title: "linux-hardening · apply" };
+const until = async (h, f) => { for (let i = 0; i < 60 && !f(); i++) { await new Promise(r => setTimeout(r, 25)); await h.settle(); } assert.ok(f(), "beklenen durum oluşmadı"); };
+
+test("oturum: 428 gelince oturum görevi açılır, bitince iş bir kez yeniden istenir ve oturum sekmesi kapanır", async () => {
+  const h = await boot({ hash: "", overrides: api({ "/api/term/task": sequence([need, sess, run]) }) });
+  const p = h.win.KeyLabTerminal.openTask(SPEC);
+  await until(h, () => (h.win.__esObj || []).length === 1);
+  assert.deepEqual(posts(h, "/api/term/task").map(b => b.task || b.action), ["apply", "session"]);
+  h.win.__esObj[0].emit("exit", "0");
+  await until(h, () => posts(h, "/api/term/task").length === 3);
+  assert.deepEqual(plain(await p), { ok: true, id: "k2" });
+  assert.deepEqual(posts(h, "/api/term/task")[1], { server: "web1", task: "session", rows: 24, cols: 80 });
+  assert.deepEqual(posts(h, "/api/term/task")[2], posts(h, "/api/term/task")[0]);
+  await h.settle();
+  assert.deepEqual(h.$$("#term-tabs .term-chip .mono").map(n => n.textContent), ["⚙ linux-hardening · apply"]);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("oturum: giriş başarısızsa iş yeniden istenmez, oturum sekmesi nedeni göstermek için kalır", async () => {
+  const h = await boot({ hash: "", overrides: api({ "/api/term/task": sequence([need, sess, run]) }) });
+  const p = h.win.KeyLabTerminal.openTask(SPEC);
+  await until(h, () => (h.win.__esObj || []).length === 1);
+  h.win.__esObj[0].emit("exit", "1");
+  const r = await p; await h.settle();
+  assert.equal(r.ok, false); assert.match(r.error, /oturum açılamadı/);
+  assert.equal(posts(h, "/api/term/task").length, 2); assert.equal(h.$$("#term-tabs .term-chip").length, 1);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("oturum: girişten sonra yine 428 gelirse döngüye girmez", async () => {
+  const h = await boot({ hash: "", overrides: api({ "/api/term/task": sequence([need, sess, need]) }) });
+  const p = h.win.KeyLabTerminal.openTask(SPEC);
+  await until(h, () => (h.win.__esObj || []).length === 1);
+  h.win.__esObj[0].emit("exit", "0");
+  const r = await p; await h.settle();
+  assert.deepEqual(plain(r), { ok: false, error: "bu sunucu ortak oturum istiyor" });
+  assert.equal(posts(h, "/api/term/task").length, 3); assert.equal(h.$$("#term-tabs .term-chip").length, 0);
+  assert.deepEqual(h.errors, []); h.close();
+});

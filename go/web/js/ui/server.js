@@ -81,6 +81,21 @@ export function initServer(hooks) {
   // Bağlantı hazırlığı satırı: st = ok | warn | todo | idle (ok dışında adım numarası görünür)
   const prepRow = (n, st, title, badge, desc, btn) => `<div class="prep-row"><div class="prep-dot ${st}" aria-hidden="true">${st === "ok" ? "✓" : st === "warn" ? "!" : n}</div><div class="prep-txt"><div class="prep-title">${title}${badge ? ` <span class="prep-badge ${st}">${badge}</span>` : ""}</div><div class="small muted">${desc}</div></div>${btn || ""}</div>`;
 
+  // iki adımlı giriş anahtarı ve (knock ya da 2FA isteyen sunucuda) ortak oturumun durumu
+  function sessionRows(s) {
+    const x = appState.srv && appState.srv.session;
+    if (!x || !x.supported) return [];
+    const off = s.valid ? "" : "disabled";
+    const rows = [prepRow(6, x.twofa ? "ok" : "idle", "İki adımlı giriş (2FA)", x.twofa ? "açık" : "", x.twofa ? "Sunucu girişte doğrulama kodu istiyor: kodu ortak oturum açılırken terminalde bir kez yazarsınız." : "Sunucu SSH girişinde doğrulama kodu istiyorsa açın. Bu yalnız KeyLab'ın davranışını değiştirir; sunucuda 2FA kurmaz.", `<button class="btn sm" data-twofa="${x.twofa ? "0" : "1"}" ${off}>${x.twofa ? "Kapat" : "Aç"}</button>`)];
+    if (x.needed) rows.push(prepRow(7, x.active ? "ok" : "idle", "Ortak oturum", x.active ? "açık" : "", x.active ? `Eylemler ve terminal bu oturumdan geçer. ${x.idleMin} dakika boşta kalınca ya da KeyLab kapanınca kapanır.` : `Bir kez giriş yapılır; ${x.idleMin} dakika boşta kalana dek eylemler aynı oturumdan geçer. İlk eylemde kendiliğinden de açılır.`, x.active ? `<button class="btn sm" data-session="close">Oturumu kapat</button>` : `<button class="btn sm" data-session="open" ${off}>Oturum aç</button>`));
+    return rows;
+  }
+  async function sessionPost(body) {
+    const name = appState.srvName;
+    try { await json("/api/server-session", { name, ...body }); await reloadServer(); }
+    catch (e) { toast("Hata: " + e.message); }
+  }
+
   function renderOzet(s, pk) {
     const k = (appState.srv && appState.srv.knock) || {}, pr = (appState.srv && appState.srv.prep) || {};
     const knockOn = !!k.enabled;
@@ -103,6 +118,7 @@ export function initServer(hooks) {
         ? prepRow(4, steps[2][1], t("srv_vault_title", "Passphrase (şifreli kasa)"), inVault ? t("srv_vault_in", "kasada kayıtlı") : "", t("srv_vault_desc", "Misafir (USB) modda Keychain kullanılmaz. Passphrase'i Ayarlar > Şifreli passphrase kasası'ndan ekleyin: açılışta ana parolayı yazınca anahtar kendiliğinden ajana yüklenir. Keychain'i kendi güvendiğiniz Mac'inizde Ayarlar > Bu Mac'te Keychain ile açabilirsiniz."), `<button class="btn sm" data-go-settings>${esc(t("srv_vault_go", "Kasaya git"))}</button>`)
         : prepRow(4, steps[2][1], "Keychain parolası", pr.passphrase ? "bu Mac'te kayıtlı" : "", "Anahtarın passphrase'ini Keychain'e kaydeder, günceller ya da siler (parolasız anahtarda gerekmez).", s.hasKey ? btn("keychain", "Ayarla…") : ""),
       prepRow(5, knockOn ? (k.hasSeq ? "ok" : "warn") : "idle", "Port knocking", knockOn ? (k.hasSeq ? esc(k.hint || "dizi kayıtlı") : "bu Mac'te dizi yok") : "", knockOn ? (k.hasSeq ? `Açık · ${esc(k.proto)}, ${esc(k.delay)} ms. Bağlanmadan önce otomatik gönderilir.${guest ? " " + esc(t("srv_knock_guest_in", "Dizi şifreli kasada tutulur; kasa açıkken kullanılır.")) : ""}` : guest ? esc(t("srv_knock_guest_missing", "Knock açık ama dizi şifreli kasada yok; yeniden girin (kasa açık olmalı).")) : "Knock açık ama dizi bu bilgisayarın Keychain'inde yok; yeniden girin.") : guest ? esc(t("srv_knock_guest", "Sunucu SSH portunu knock dizisiyle açıyorsa (isteğe bağlı). Misafir (USB) modda dizi Keychain'e değil şifreli kasaya kaydedilir; önce Ayarlar > Şifreli passphrase kasası'ndan kasayı oluşturun.")) : "Sunucu SSH portunu knock dizisiyle açıyorsa (isteğe bağlı).", btn("knock", knockOn ? "Değiştir…" : "Ayarla…")),
+      ...sessionRows(s),
     ].join("");
     const test = pk.some(p => p.id === "utility") ? `<div class="prep-test"><div class="prep-dot test" aria-hidden="true">⚡</div><div class="prep-txt"><div class="prep-title">Bağlantıyı dene</div><div class="small muted">Salt okunur <span class="mono">utility durum</span> çalıştırır: ssh bağlantısı, platform ve saat denetlenir.</div></div><button class="btn primary" data-test ${s.valid && s.hasKey ? "" : "disabled"}>Dene ve doğrula</button></div>` : "";
 
@@ -132,6 +148,12 @@ export function initServer(hooks) {
     $("#srv-body [data-go-lynis]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));
     $$("#srv-body [data-task]").forEach(b => b.addEventListener("click", () => (b.dataset.task === "knock" ? openKnock(appState.srvName) : openTask(appState.srvName, b.dataset.task))));
     $("#srv-body [data-test]")?.addEventListener("click", () => openRun(appState.srvName, "utility", "durum"));
+    $("#srv-body [data-twofa]")?.addEventListener("click", e => sessionPost({ action: "twofa", enabled: e.currentTarget.dataset.twofa === "1" }));
+    $("#srv-body [data-session]")?.addEventListener("click", async e => {
+      if (e.currentTarget.dataset.session === "close") return sessionPost({ action: "close" });
+      const r = await window.KeyLabTerminal.openShared(appState.srvName);
+      if (!r.ok) toast("Oturum açılamadı: " + r.error);
+    });
   }
 
   /* ---------------- Süzgeçli geçişler ve bağlantı bilgisi ---------------- */
