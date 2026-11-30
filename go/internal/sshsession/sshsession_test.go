@@ -91,9 +91,30 @@ func TestOptionsOnlyForActiveTarget(t *testing.T) {
 	if v, ok := AnsibleArgs("u", "h", "22", " -o X=1 "); !ok || v != "-C -o ControlMaster=no -o ControlPath="+p+" -o X=1" {
 		t.Fatalf("Ansible: %q", v)
 	}
-	if Alive("u", "h", "22") {
-		t.Fatal("karşılığı olmayan soket canlı sayılmamalı")
+	// dinleyeni olan ama yanıt vermeyen soket silinmez; dinleyeni olmayan (bayat) soket silinir
+	os.Remove(p)
+	l, err := net.Listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
 	}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	if Alive("u", "h", "22") || !Active("u", "h", "22") {
+		t.Fatal("yanıt vermeyen soket canlı sayılmamalı ama silinmemeli")
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	l.Close()
+	if Alive("u", "h", "22") || Active("u", "h", "22") {
+		t.Fatal("bayat soket canlı sayılmamalı ve silinmeli")
+	}
+	staleSocket(t, p)
 	if err := Close("u", "h", "22"); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,76 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"time"
+
+	"keylab/internal/envx"
+	"keylab/internal/sshsession"
+)
+
+// `fresh_login: true` eylemi: YENİ bir SSH girişiyle koşar (ör. iki adımlı giriş kurulumunun onayı: paket, kurulumdan önce açılmış bağlantıyı
+// reddeder). Eski ortak bağlantıya dokunulmaz; yeni giriş ya da eylem başarısız olursa geri alma için elde kalır.
+
+// Sunucu 30 saniyede sınırlı sayıda deneme kabul eder ve kullanılmış doğrulama kodu yeniden geçmez.
+var (
+	freshAttempts = 3
+	freshWait     = 30 * time.Second
+)
+
+// freshLogin: yeni girişi terminalde açar. Dönen işlev eylem bitince çağrılır: başarıda yeni bağlantı eskisinin yerine geçer, aksi hâlde kapatılır.
+func (c *CLI) freshLogin(user, host, port, key string) (func(success bool), error) {
+	tty, ok := c.Stdin.(*os.File)
+	if st, err := statChar(tty, ok); err != nil || !st {
+		return nil, errors.New("Bu adım yeni bir giriş ister; yalnız terminalde çalışır.")
+	}
+	cleanup := func() {}
+	if sshsession.Dir() == "" { // uygulama dışından (komut satırı) çalıştırma: yalnız bu koşuya ait geçici soket klasörü
+		stop, err := sshsession.Init()
+		if err != nil || sshsession.Dir() == "" {
+			return nil, errors.New("Bu adım yeni bir giriş ister; bu sistemde ortak oturum kurulamıyor.")
+		}
+		cleanup = stop
+	}
+	ctx := c.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	_ = sshsession.Alive(user, host, port) // kapanmış eski bağlantının bayat dosyası temizlensin
+	path := sshsession.BeginFresh(user, host, port)
+	say := func(format string, a ...any) { fmt.Fprintf(c.Stderr, format, a...) }
+	say("🔐 Bu adım için YENİ bir giriş açılıyor (%s@%s:%s). Eski oturum açık kalır.\n", user, host, port)
+	say("   Doğrulama kodu sorulursa telefondaki YENİ kodu yazın; az önce kullandığınız kod kabul edilmez.\n")
+	for i := 1; ; i++ {
+		cmd := exec.CommandContext(ctx, "ssh", sshsession.FreshArgs(user, host, port, key, envx.KnownHostsOption())...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, c.Stderr, c.Stderr
+		if cmd.Run() == nil && sshsession.Alive(user, host, port) {
+			break
+		}
+		_ = os.Remove(path)
+		if i >= freshAttempts || ctx.Err() != nil {
+			sshsession.Discard(user, host, port)
+			cleanup()
+			return nil, errors.New("Yeni giriş yapılamadı; adım çalıştırılmadı. Eski oturum (açıksa) duruyor.")
+		}
+		say("⏳ Giriş olmadı. Yeni kod için %d saniye bekleniyor (deneme %d/%d)…\n", int(freshWait.Seconds()), i+1, freshAttempts)
+		select {
+		case <-ctx.Done():
+		case <-time.After(freshWait):
+		}
+	}
+	return func(success bool) {
+		if success {
+			if err := sshsession.Promote(user, host, port); err != nil {
+				say("Uyarı: yeni oturum yerine alınamadı: %v\n", err)
+			}
+		} else {
+			sshsession.Discard(user, host, port)
+			say("Adım başarısız: yeni giriş kapatıldı, eski oturum (açıksa) duruyor.\n")
+		}
+		cleanup()
+	}, nil
+}

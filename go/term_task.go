@@ -75,8 +75,12 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	if err != nil {
 		return nil, code, err
 	}
-	if code, err := a.requireSession(server); err != nil {
-		return nil, code, err
+	// yeni giriş isteyen adım oturumunu kendisi açar: önceden ortak oturum istenirse kod iki kez sorulurdu
+	ai, _, ferr := a.findActionItem(server, pkg, action, item)
+	if ferr != nil || !ai.Fresh || chain {
+		if code, err := a.requireSession(server); err != nil {
+			return nil, code, err
+		}
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -94,10 +98,8 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	}
 	// komut adı kullanıcı girdisinden gelmez: kendi ikilimiz
 	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols)
-	if err == nil {
-		if ai, _, ferr := a.findActionItem(server, pkg, action, item); ferr == nil && ai.Live {
-			ts.markSecret()
-		}
+	if err == nil && ferr == nil && ai.Live {
+		ts.markSecret()
 	}
 	return ts, code, err
 }

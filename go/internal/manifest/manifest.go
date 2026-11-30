@@ -396,7 +396,10 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 		if live && ao.get("outputs") != nil {
 			v.err("%s: terminal eyleminde outputs olamaz (çıktı kaydedilmez)", name)
 		}
-		for _, k := range []string{"requires_sudo", "interactive", "terminal"} {
+		if live && ao.get("fresh_login") == true {
+			v.err("%s: terminal ve fresh_login birlikte olamaz", name)
+		}
+		for _, k := range []string{"requires_sudo", "interactive", "terminal", "fresh_login"} {
 			if ao.has(k) && !isBoolV(ao.get(k)) {
 				v.err("%s: %s bool olmalı", name, k)
 			}
@@ -445,6 +448,9 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 		actLines = append(actLines, "action."+name+".interactive="+yesNo(ao.get("interactive") == true))
 		if live { // yalnız bildirilmişse: eski bildirimlerin çıktısı değişmez
 			actLines = append(actLines, "action."+name+".terminal=yes")
+		}
+		if ao.get("fresh_login") == true {
+			actLines = append(actLines, "action."+name+".fresh_login=yes")
 		}
 		actLines = append(actLines, "action."+name+".confirm="+effective)
 		actLines = append(actLines, "action."+name+".confirm_raised="+yesNo(effective != confirm))
