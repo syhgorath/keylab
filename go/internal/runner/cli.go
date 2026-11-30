@@ -246,6 +246,15 @@ func (c *CLI) Run(id, action, server string) int {
 	if err := Agent(prefix, key, addRetry); err != nil {
 		return refuse(err.Error())
 	}
+	// fresh_login: sunucuya dokunan her şey (algılama dahil) yeni girişten geçsin diye giriş algılamadan ÖNCE açılır
+	succeeded := false
+	if manifest.InfoGet(info, "action."+action+".fresh_login") == "yes" && !c.Chain {
+		finish, err := c.freshLogin(user, ip, port, key)
+		if err != nil {
+			return refuse(err.Error())
+		}
+		defer func() { finish(succeeded) }()
+	}
 	profile, sshErr, derr := DetectProfile(ip, port, user, key)
 	if derr != nil {
 		say("Sunucunun işletim sistemi algılanamadı (ssh).\n")
@@ -317,6 +326,7 @@ func (c *CLI) Run(id, action, server string) int {
 		return res.RC
 	}
 	report(action, res)
+	succeeded = res.RC == 0
 	return res.RC
 }
 

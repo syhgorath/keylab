@@ -39,6 +39,7 @@ type ActionInfo struct {
 	Review       bool              `json:"review,omitempty"`  // "Önizle ve uygula": önizleme → terminalde e/h → eylem tek koşuda
 	OutKeys      []string          `json:"outKeys,omitempty"` // bildirilen sonuç anahtarları (outputs.keys)
 	Live         bool              `json:"live,omitempty"`    // manifest `terminal: true`: yalnız görev terminalinde; çıktısı kaydedilmez
+	Fresh        bool              `json:"fresh,omitempty"`   // manifest `fresh_login: true`: yeni girişle koşar (giriş soruları görev terminalinde)
 	LastTime     string            `json:"lastTime,omitempty"`
 	LastResult   string            `json:"lastResult,omitempty"`
 	Keys         map[string]string `json:"keys,omitempty"`
@@ -231,6 +232,7 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 		Actions map[string]struct {
 			Effects      []string `json:"effects"`
 			Terminal     bool     `json:"terminal"`
+			FreshLogin   bool     `json:"fresh_login"`
 			RequiresSudo bool     `json:"requires_sudo"`
 			Confirm      string   `json:"confirm"`
 			Requires     []string `json:"requires"`
@@ -354,11 +356,12 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 			}
 		}
 		ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
-		if ai.Live = x.Terminal; ai.Live && ai.Runnable { // arka plan işi çıktıyı saklar: yalnız terminalde
+		ai.Live, ai.Fresh = x.Terminal, x.FreshLogin
+		if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
 			ai.Runnable, ai.Terminal = false, true
 		}
 		// motorun inceleme zinciri kuralının aynısı (runner.ChainPlan); yürütücü yine her adımda bütün kapıları denetler
-		ai.Review = c.Runner == "ansible" && !ai.Live && ai.Applicable && len(ai.MissingVars) == 0 && len(ai.Effects) > 0 && !ai.Destructive &&
+		ai.Review = c.Runner == "ansible" && !ai.Live && !ai.Fresh && ai.Applicable && len(ai.MissingVars) == 0 && len(ai.Effects) > 0 && !ai.Destructive &&
 			ai.Confirm == "yes-no" && len(ai.Requires) > 0 && !cardAction[id]
 		for _, rq := range ai.Requires {
 			r, ok := c.Actions[rq]

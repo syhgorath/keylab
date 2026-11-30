@@ -8,14 +8,19 @@ package sshsession
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"keylab/internal/envx"
@@ -71,13 +76,84 @@ func Dir() string {
 }
 
 // Path, bu hedefin soket yolu ("" = ortak bağlantı kapalı). Adres, kullanıcı ya da port değişirse yol da değişir.
+// Bu süreçte yeni giriş denenirken (BeginFresh) yeni soketin yolu döner.
 func Path(user, host, port string) string {
+	std := stdPath(user, host, port)
+	if std == "" {
+		return ""
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if p, ok := fresh[std]; ok {
+		return p
+	}
+	return std
+}
+
+func stdPath(user, host, port string) string {
 	d := Dir()
 	if d == "" {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(user + "@" + host + ":" + port))
 	return filepath.Join(d, hex.EncodeToString(sum[:8]))
+}
+
+// Yeni giriş: bu süreçte hedefin soketi geçici olarak ikinci bir yola alınır; eski bağlantıya dokunulmaz.
+var (
+	mu    sync.Mutex
+	fresh = map[string]string{} // asıl yol → yeni girişin yolu
+)
+
+// BeginFresh, hedef için ikinci soket yolunu seçer ("" = ortak bağlantı kapalı). Ardından Path/Options/OpenArgs bu yolu kullanır.
+func BeginFresh(user, host, port string) string {
+	std := stdPath(user, host, port)
+	if std == "" {
+		return ""
+	}
+	// Ad HER SEFERİNDE farklı: OpenSSH kapanırken ya da `-O stop` alınca kurulduğu yolu siler; asıl yola taşınmış eski bağlantı aynı adı
+	// kullansaydı sonraki yeni girişin soketini silerdi.
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	p := std + "n" + hex.EncodeToString(b[:])
+	mu.Lock()
+	fresh[std] = p
+	mu.Unlock()
+	return p
+}
+
+func endFresh(user, host, port string) (std, p string, ok bool) {
+	std = stdPath(user, host, port)
+	mu.Lock()
+	defer mu.Unlock()
+	p, ok = fresh[std]
+	delete(fresh, std)
+	return std, p, ok
+}
+
+// Discard, yeni girişi kapatır; eski bağlantı olduğu gibi kalır.
+func Discard(user, host, port string) {
+	if _, p, ok := endFresh(user, host, port); ok {
+		if _, err := os.Lstat(p); err == nil {
+			_ = closePath(p)
+		}
+	}
+}
+
+// Promote, yeni girişi hedefin asıl bağlantısı yapar. Eski bağlantı yeni iş almayı bırakır (`-O stop`): üzerindeki açık terminaller kopmaz.
+func Promote(user, host, port string) error {
+	std, p, ok := endFresh(user, host, port)
+	if !ok {
+		return nil
+	}
+	if _, err := os.Lstat(std); err == nil {
+		if control(std, "stop") != nil {
+			_ = os.Remove(std) // karşılığı olmayan eski soket
+		}
+	}
+	return os.Rename(p, std)
 }
 
 // Active, soket dosyası var mı (ucuz denetim; bağlantının canlılığı için Alive).
@@ -97,9 +173,21 @@ func control(path, op string) error {
 	return exec.CommandContext(ctx, "ssh", "-F", "/dev/null", "-o", "ControlPath="+path, "-O", op, "keylab").Run()
 }
 
-// Alive, bağlantı gerçekten açık mı.
+// Alive, bağlantı gerçekten açık mı. Dinleyeni olmayan (bayat) soket dosyası silinir: taşınmış bağlantı kapanırken asıl yolu silmez.
 func Alive(user, host, port string) bool {
-	return Active(user, host, port) && control(Path(user, host, port), "check") == nil
+	if !Active(user, host, port) {
+		return false
+	}
+	p := Path(user, host, port)
+	if control(p, "check") == nil {
+		return true
+	}
+	if c, err := net.DialTimeout("unix", p, time.Second); err == nil {
+		_ = c.Close()
+	} else if errors.Is(err, syscall.ECONNREFUSED) {
+		_ = os.Remove(p)
+	}
+	return false
 }
 
 // Options, açık bağlantı varsa ssh'ı ondan geçiren seçenekler (yoksa nil). ControlMaster=no: bu çağrılar bağlantı AÇMAZ.
@@ -138,6 +226,10 @@ func closePath(p string) error {
 		}
 		return fmt.Errorf("ortak bağlantı kapatılamadı: %w", err)
 	}
+	// başka addan taşınmış bağlantı kapanırken bu yolu silmez: dosya kalmasın
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 
@@ -164,6 +256,11 @@ func IdleMinutes() int {
 		return n
 	}
 	return defaultIdle
+}
+
+// FreshArgs, yeni giriş için OpenArgs: tek istem (kullanılmış doğrulama kodu hemen yeniden denenip deneme hakkı harcanmasın).
+func FreshArgs(user, host, port, key string, knownHosts []string) []string {
+	return append([]string{"-o", "NumberOfPasswordPrompts=1"}, OpenArgs(user, host, port, key, knownHosts)...)
 }
 
 // OpenArgs, bağlantıyı açan ssh argümanları. Terminalde çalışır: host key sorusu, anahtar parolası ve ikinci adım orada yanıtlanır.

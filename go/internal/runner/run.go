@@ -475,6 +475,9 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		ec.say("  ↳ Sudo istemi beklenirken zaman aşımı: sudo parolası yanlış olabilir ya da sunucudaki sudo Ansible ile uyumsuz olabilir\n")
 		ec.say("    (Ubuntu 26.04'te varsayılan sudo-rs parolalı kullanımda takılır). Parolayı kontrol edin; sudo'yu elle deneyin (ssh ile: sudo -v).\n")
 	}
+	if rc != 0 && strings.Contains(string(logText), "Permission denied (keyboard-interactive") {
+		ec.say("  ↳ Sunucu iki adımlı giriş istiyor ve açık oturum yok: sunucu sayfasında 'İki adımlı giriş' açık olmalı; oturum açıp yeniden deneyin.\n")
+	}
 	if rc != 0 && (strings.Contains(string(logText), "Incorrect sudo password") || strings.Contains(string(logText), "Missing sudo password")) {
 		if ec.chain {
 			ec.say("  ↳ Sudo parolası reddedildi. Düğmeye yeniden basıp doğru parolayı yazın.\n")
