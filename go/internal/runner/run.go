@@ -18,6 +18,7 @@ import (
 
 	"keylab/internal/manifest"
 	"keylab/internal/platform"
+	"keylab/internal/sshsession"
 )
 
 // Refused: çalıştırılmadan reddedildi (kapı/değişken/onay/hazırlık).
@@ -106,6 +107,9 @@ func (ec *ExecCtx) ansibleEnv(timeout string) []string {
 		"ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_TIMEOUT="+timeout, "PATH="+ec.BinDir+":"+os.Getenv("PATH"))
 	if extra, ok := ansibleExtraArgsEnv(ec.PkgDir); ok { // taşınabilir mod: Ansible'ın ssh'ı da USB'deki known_hosts'u kullanır
 		env = append(env, "ANSIBLE_SSH_EXTRA_ARGS="+extra)
+	}
+	if args, ok := sshsession.AnsibleArgs(ec.User, ec.Host, ec.Port, os.Getenv("ANSIBLE_SSH_ARGS")); ok { // açık ortak bağlantı: Ansible da ondan geçer
+		env = append(env, "ANSIBLE_SSH_ARGS="+args)
 	}
 	return env
 }
@@ -474,7 +478,7 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 }
 
 func sshBase(ec *ExecCtx) []string {
-	return append(SSHOptions(), "-p", ec.Port, "-i", ec.Key)
+	return append(SSHOptionsFor(ec.User, ec.Host, ec.Port), "-p", ec.Port, "-i", ec.Key)
 }
 
 func (ec *ExecCtx) remoteRm(rpath string) {

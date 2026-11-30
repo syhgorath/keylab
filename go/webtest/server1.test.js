@@ -201,3 +201,25 @@ test("özet: geçersiz sunucuda hazırlık düğmeleri kapalı; adım düğmeler
   h = await boot({ hash: "#s=web1", overrides: { ...srv(d => { d.server.hasKey = true; }), "/api/knock": { enabled: false, hasSeq: false, proto: "tcp", delay: "300", ports: "" } } });
   await h.click('[data-task="knock"]'); assert.ok(h.$("#dlg").classList.contains("open")); assert.equal(h.$("#dlg-title").textContent, "Port knocking"); assert.equal(h.$("#dlg-sub").textContent, "web1"); h.close();
 });
+
+test("özet: iki adımlı giriş ve ortak oturum satırları; düğmeler /api/server-session'a gider", async () => {
+  const state = o => ({ supported: true, twofa: false, needed: false, active: false, idleMin: 15, ...o });
+  const rows = h => h.$$("#srv-body .prep-row .prep-title").map(n => n.textContent.trim()).filter(x => /İki adımlı|Ortak oturum/.test(x));
+  const sent = h => h.calls.filter(c => c.path === "/api/server-session").map(c => c.body);
+  const off = await boot({ hash: "#s=web1", overrides: { ...srv(d => { d.session = state({ supported: false }); }) } });
+  assert.deepEqual(rows(off), []); off.close();
+  const h = await boot({ hash: "#s=web1", overrides: { ...srv(d => { d.session = state(); }), "/api/server-session": { ok: true } } });
+  assert.equal(rows(h).length, 1);
+  await h.click("#srv-body [data-twofa]");
+  assert.deepEqual(sent(h), [{ name: "web1", action: "twofa", enabled: true }]);
+  assert.deepEqual(h.errors, []); h.close();
+  const g = await boot({ hash: "#s=web1", overrides: { ...srv(d => { d.session = state({ twofa: true, needed: true, active: true }); }), "/api/server-session": { ok: true } } });
+  assert.equal(rows(g).length, 2); assert.match(txt(g, "#srv-body .prep-list"), /15 dakika boşta/);
+  await g.click('#srv-body [data-session="close"]');
+  assert.deepEqual(sent(g), [{ name: "web1", action: "close" }]);
+  assert.deepEqual(g.errors, []); g.close();
+  const k = await boot({ hash: "#s=web1", overrides: { ...srv(d => { d.session = state({ needed: true }); }), "/api/term/task": { id: "s9", kind: "task", title: "web1 · oturum" } } });
+  await k.click('#srv-body [data-session="open"]');
+  assert.deepEqual(k.calls.filter(c => c.path === "/api/term/task").map(c => c.body.task), ["session"]);
+  assert.deepEqual(k.errors, []); k.close();
+});

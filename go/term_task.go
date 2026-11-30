@@ -75,6 +75,9 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	if err != nil {
 		return nil, code, err
 	}
+	if code, err := a.requireSession(server); err != nil {
+		return nil, code, err
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("ikilinin yolu bulunamadı: %w", err)
@@ -214,6 +217,8 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		ts, code, err = a.openTaskX(req.Chain, req.Server, req.Package, req.Action, req.Item, req.Rows, req.Cols)
 	case "secret":
 		ts, code, err = a.openSecret(req.Server, req.Package, req.Card, req.Rows, req.Cols)
+	case "session":
+		ts, code, err = a.openSession(req.Server, req.Rows, req.Cols)
 	case "remove":
 		ts, code, err = a.openRemove(req.Server, req.Confirm, req.Ack, req.Rows, req.Cols)
 	default:
@@ -248,6 +253,9 @@ func (a *App) openSecret(server, pkg, card string, rows, cols uint16) (*TermSess
 	}
 	if !declared {
 		return nil, http.StatusConflict, fmt.Errorf("bu kartta kopyalanacak parola yok")
+	}
+	if code, err := a.requireSession(server); err != nil {
+		return nil, code, err
 	}
 	exe, err := os.Executable()
 	if err != nil {

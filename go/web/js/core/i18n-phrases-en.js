@@ -3,6 +3,7 @@
    (değişken/eylem adları, dosya yolları) ve kullanıcı verisi çevrilmez. Eksik ifade Türkçe kalır; tabloya eklenerek genişletilir. */
 window.KeyLabPhrasesEN = {
   exact: {
+    "İki adımlı giriş (2FA)": "Two-step login (2FA)", "Sunucu girişte doğrulama kodu istiyor: kodu ortak oturum açılırken terminalde bir kez yazarsınız.": "The server asks for a verification code at login: you type it once in the terminal when the shared session opens.", "Sunucu SSH girişinde doğrulama kodu istiyorsa açın. Bu yalnız KeyLab'ın davranışını değiştirir; sunucuda 2FA kurmaz.": "Turn on if the server asks for a verification code at SSH login. This only changes how KeyLab behaves; it does not set up 2FA on the server.", "Ortak oturum": "Shared session", "Oturum aç": "Open session", "Oturumu kapat": "Close session",
     "Toplu işlem…": "Bulk action…", "Toplu işlem": "Bulk action", "İptal et": "Cancel run", "Sunucu süzgeci": "Server filter",
     "Listedeki sunucularda aynı salt okunur eylemi çalıştır": "Run the same read-only action on the listed servers",
     "Hızlı komutlar (salt okunur; tıklayınca hemen çalışır)": "Quick commands (read-only; run immediately on click)",
@@ -226,6 +227,8 @@ window.KeyLabPhrasesEN = {
     [/^(\d+) uyarı daha$/, "$1 more warnings"], [/^(\d+) kullandı(.*)$/, "$1 used$2"], [/^(\d+) kullanmadı$/, "$1 unused"],
     [/^(\d+) çevrimiçi$/, "$1 online"], [/^(\d+) kapalı$/, "$1 offline"], [/^(\d+) dosya$/, "$1 files"], [/^(\d+) kayıt$/, "$1 records"],
     [/^(\d+) salt okunur$/, "$1 read-only"], [/^(\d+) değiştirir$/, "$1 modifying"], [/^(\d+) yıkıcı$/, "$1 destructive"],
+    [/^Eylemler ve terminal bu oturumdan geçer\. (\d+) dakika boşta kalınca ya da KeyLab kapanınca kapanır\.$/, "Actions and the terminal use this session. It closes after $1 idle minutes or when KeyLab quits."],
+    [/^Bir kez giriş yapılır; (\d+) dakika boşta kalana dek eylemler aynı oturumdan geçer\. İlk eylemde kendiliğinden de açılır\.$/, "You log in once; actions use the same session until it has been idle for $1 minutes. It also opens by itself on the first action."],
     [/^(\d+) tanımlı$/, "$1 defined"], [/^(\d+) eylem$/, "$1 actions"], [/^Sunucular \((\d+)\)$/, "Servers ($1)"],
     [/^Tümü \((\d+)\)$/, "All ($1)"], [/^USB'de var \((\d+)\)$/, "On USB ($1)"], [/^Kurulabilir \((\d+)\)$/, "Installable ($1)"],
     [/^Güncellenebilir \((\d+)\)$/, "Upgradable ($1)"], [/^taban (.+)$/, "floor $1"], [/^⬆ (.+) çıktı$/, "⬆ $1 available"],

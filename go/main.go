@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"keylab/internal/envx"
 	"keylab/internal/platform"
+	"keylab/internal/sshsession"
 	"net"
 	"net/http"
 	"os"
@@ -265,7 +266,12 @@ func main() {
 	app := &App{serversDir: sd, compDir: cd, stateDir: st, token: hex.EncodeToString(tb), bootTok: hex.EncodeToString(bb), host: ln.Addr().String(), up: map[string]bool{}, conn: map[string]string{}, jobs: map[string]*Job{}}
 	app.stale = stale
 	app.loadUISettings()
-	app.addCleanup("agent", agentStop) // önce özel ajanı kapat, sonra geçici klasörü sil
+	sessionStop, serr := sshsession.Init()
+	if serr != nil {
+		fmt.Fprintln(os.Stderr, "Uyarı: ortak SSH oturumu kapalı (geçici klasör kurulamadı):", serr)
+	}
+	app.addCleanup("sessions", sessionStop) // açık ortak bağlantılar önce kapanır
+	app.addCleanup("agent", agentStop)      // önce özel ajanı kapat, sonra geçici klasörü sil
 	app.addCleanup("tmp", traceCleanup)
 	sigc := make(chan os.Signal, 1)
 	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -335,7 +341,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		ki, _ := (&cli.Servers{Dir: app.serversDir}).KnockStatus(name) // dizinin değeri yok; yalnızca "bu Mac'te kayıtlı mı"
-		_ = json.NewEncoder(w).Encode(map[string]any{"server": s, "packages": app.packageInfos(s), "knock": ki, "prep": app.prepState(s)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"server": s, "packages": app.packageInfos(s), "knock": ki, "prep": app.prepState(s), "session": app.sessionStateOf(name)})
 	}))
 	mux.HandleFunc("/api/lynis", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("server")
@@ -704,6 +710,7 @@ func main() {
 	}))
 	mux.HandleFunc("/api/knock", app.guard(app.knockHandler))
 	mux.HandleFunc("/api/server-edit", app.guard(app.serverEditHandler))
+	mux.HandleFunc("/api/server-session", app.guard(app.serverSessionHandler))
 	url := fmt.Sprintf("http://%s/?t=%s", app.host, app.token)
 	fmt.Println("sshpocket (Go deneme):", url)
 	fmt.Println("sunucular:", sd, "| components:", cd, "| durum:", st, "| durdurmak için Ctrl-C")

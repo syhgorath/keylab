@@ -121,7 +121,7 @@ func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
 	if err != nil {
 		return refuse(err.Error())
 	}
-	args := append(append(SSHOptions(), "-p", port, "-i", priv), user+"@"+ip, secretRemote(root, file, key))
+	args := append(append(SSHOptionsFor(user, ip, port), "-p", port, "-i", priv), user+"@"+ip, secretRemote(root, file, key))
 	cmd := exec.CommandContext(ec.ctx(), "ssh", args...)
 	var out bytes.Buffer
 	cmd.Stdin = strings.NewReader(pw + "\n")

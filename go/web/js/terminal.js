@@ -190,7 +190,7 @@
       if (!tr0.ok) throw new Error(String(tr0.status));
       ticket = String((await tr0.json()).ticket || "");
     } catch {
-      if (!s.closed) { s.closed = true; s.note = "✖ " + tr("term_ticket_fail", "Akış bileti alınamadı; oturum süresi dolmuş olabilir."); if (s === active) setNote(s.note); renderBars(); }
+      if (!s.closed) { s.closed = true; s.done?.(-1); s.note = "✖ " + tr("term_ticket_fail", "Akış bileti alınamadı; oturum süresi dolmuş olabilir."); if (s === active) setNote(s.note); renderBars(); }
       return;
     }
     if (s.closed) return; // bilet beklenirken oturum kapatıldı
@@ -202,6 +202,8 @@
     es.addEventListener("exit", ev => {
       s.closed = true; es.close();
       const code = String(parseInt(ev.data, 10) || 0); // yalnız sayı
+      s.code = Number(code);
+      s.done?.(s.code);
       s.term.write("\r\n\x1b[90m[" + (s.kind === "task" ? tr("term_task_done", "eylem bitti") : tr("term_exited", "oturum bitti")) + ": " + code + "]\x1b[0m\r\n");
       renderBars();
       if (s.kind === "task") window.dispatchEvent(new CustomEvent("keylab:taskexit", { detail: { server: s.server, pkg: s.pkg, action: s.action, code: parseInt(code, 10) || 0 } }));
@@ -230,6 +232,7 @@
 
   function disposeSession(s, kill) {
     s.closed = true;
+    s.done?.(-1);
     try { s.es && s.es.close(); } catch {}
     try { s.ro && s.ro.disconnect(); } catch {}
     if (kill && s.id) post("/api/term/close", { id: s.id }).catch(() => {});
@@ -296,7 +299,7 @@
 
   // eylemi (paket eylemi: `keylab run …`) görev sekmesi olarak başlatır; parola ve onaylar terminalde yazılır. spec: { server, package, action, item?, snapshot?, confirm?, ackDestructive? }
   // → { ok: true, id } ya da { ok: false, error }. Bitince window "keylab:taskexit" olayı gönderilir.
-  async function openTask(spec) {
+  async function openTask(spec, retried) {
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { const m = tr("term_lib_missing", "xterm.js yüklenemedi."); alert(m); return { ok: false, error: m }; }
     if (sessions.length >= MAX) {
       const m = tr("term_max", "En fazla 4 terminal oturumu açık olabilir; birini kapatın.");
@@ -310,18 +313,44 @@
     let res;
     try {
       const r = await post("/api/term/task", { ...spec, rows: s.term.rows, cols: s.term.cols });
+      // 428: sunucu ortak oturum istiyor (port knocking / iki adımlı giriş). Önce giriş terminalde yapılır, sonra iş bir kez yeniden istenir.
+      if (r.status === 428 && !retried && spec.task !== "session") {
+        drop(s);
+        const opened = await openShared(spec.server);
+        return opened.ok ? openTask(spec, true) : opened;
+      }
       if (!r.ok) throw new Error((await r.text()).trim() || r.status);
       res = await r.json();
     } catch (e) { // başlamadı: boş bir sekme bırakma, nedeni çağıran gösterir
-      disposeSession(s, false); sessions = sessions.filter(x => x !== s);
-      if (active === s) { active = null; const rest = sessions[sessions.length - 1]; if (rest) show(rest); else { modal().classList.remove("open"); setNote(""); } }
-      renderBars();
+      drop(s);
       return { ok: false, error: e.message };
     }
     if (!sessions.includes(s)) { post("/api/term/close", { id: res.id }).catch(() => {}); return { ok: false, error: "kapatıldı" }; }
     s.id = res.id; connect(s); renderBars();
     if (active === s && modalOpen()) s.term.focus();
     return { ok: true, id: res.id };
+  }
+
+  // boş kalan ya da işi biten sekmeyi kaldırır
+  function drop(s) {
+    disposeSession(s, false); sessions = sessions.filter(x => x !== s);
+    if (active === s) { active = null; const rest = sessions[sessions.length - 1]; if (rest) show(rest); else { modal().classList.remove("open"); setNote(""); } }
+    renderBars();
+  }
+
+  // ortak oturum görevini açar ve bitmesini bekler; başarılıysa sekmesi kapanır, başarısızsa neden görünsün diye kalır
+  async function openShared(server) {
+    const started = await openTask({ server, task: "session" });
+    if (!started.ok) return started;
+    const s = sessions.find(x => x.id === started.id);
+    // sonuç: çıkış kodu; sekme kapatılırsa ya da akış hiç açılamazsa -1
+    const code = await new Promise(done => {
+      if (!s || s.closed) return done(s && typeof s.code === "number" ? s.code : -1);
+      s.done = done;
+    });
+    if (code !== 0) return { ok: false, error: tr("term_session_fail", "oturum açılamadı") };
+    drop(s);
+    return { ok: true };
   }
 
   async function adopt() { // sayfa yenilenmişse sunucuda yaşayan oturumları çubuğa geri getir
@@ -346,5 +375,5 @@
   initQuick();
   adopt();
 
-  window.KeyLabTerminal = { open, openTask, close: () => active && closeSession(active), minimize };
+  window.KeyLabTerminal = { open, openTask, openShared, close: () => active && closeSession(active), minimize };
 })();

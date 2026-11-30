@@ -398,6 +398,9 @@ func (a *App) startJobX(batch bool, server, pkg, action, item string, snapshot b
 	if err0 != nil {
 		return nil, code, err0
 	}
+	if code, err := a.requireSession(server); err != nil {
+		return nil, code, err
+	}
 	root := filepath.Dir(filepath.Clean(a.compDir))
 	exe, err := os.Executable() // eylemi Go yürütücüsü (internal/runner) çalıştırır: kendi ikilimiz, `run` alt komutu
 	if err != nil {
