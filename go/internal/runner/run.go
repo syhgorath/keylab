@@ -178,6 +178,11 @@ func (ec *ExecCtx) refuse(msg string) int {
 
 var reRemoteTmp = regexp.MustCompile(`^/tmp/sshpocket-[A-Za-z0-9]{8}$`)
 
+var reHex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// remoteUserScript: remoteScript'in sudo'suz karşılığı (terminal eylemi): özet doğrulanan kopya kullanıcının geçici klasöründen koşar.
+const remoteUserScript = `d=$(mktemp -d) || exit 96; trap "rm -rf \"$d\"" EXIT; cp -- "$1" "$d/s.sh" || exit 96; h=$(sha256sum "$d/s.sh" | cut -d" " -f1); [ "$h" = "$2" ] || { echo "ÖZET UYUŞMUYOR: betik çalıştırılmadı (sunucudaki kopya imzalı paketteki betikle aynı değil)." >&2; exit 97; }; shift 2; bash "$d/s.sh" "$@"`
+
 const remoteScript = `d=$(mktemp -d) || exit 96; trap "rm -rf \"$d\"" EXIT; install -o root -g root -m 0700 -- "$1" "$d/s.sh" || exit 96; h=$(sha256sum "$d/s.sh" | cut -d" " -f1); [ "$h" = "$2" ] || { echo "ÖZET UYUŞMUYOR: betik çalıştırılmadı (sunucudaki kopya imzalı paketteki betikle aynı değil)." >&2; exit 97; }; shift 2; bash "$d/s.sh" "$@"`
 
 // runTee, komutu çalıştırır; stdout+stderr birleşik olarak hem ec.Stdout'a hem günlüğe (log açıksa) yazılır. Çıkış kodu:
@@ -375,6 +380,9 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		return ec.refuse(err.Error()), sdir
 	}
 
+	if manifest.ActionGet(info, action, "terminal") == "yes" {
+		return ec.execTerminal(info, action, vf, work, sdir), sdir
+	}
 	if runner == "script" {
 		return ec.execScript(info, action, vf, work, sdir), sdir
 	}
@@ -490,33 +498,124 @@ func (ec *ExecCtx) remoteRm(rpath string) {
 	_ = cmd.Run()
 }
 
-// execScript: betik SUNUCUDA çalışır (Mac'te yabancı kod çalışmaz).
-func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int {
+// scriptPayload: paketin betiği, değişken satırlarıyla birlikte work klasöründe hazırlanır. rargs: kabuk için tırnaklanmış betik argümanları.
+// fail boş değilse eylem o iletiyle reddedilir.
+func (ec *ExecCtx) scriptPayload(info []string, action, vf, work string) (payload, script, rargs, fail string) {
 	words := strings.Fields(manifest.ActionGet(info, action, "cmd"))
 	if len(words) == 0 {
-		return ec.refuse("Betik bulunamadı, sembolik bağ ya da çok büyük (en çok 256 KB): ")
+		return "", "", "", "Betik bulunamadı, sembolik bağ ya da çok büyük (en çok 256 KB): "
 	}
-	script := filepath.Join(ec.PkgDir, words[0])
-	st, err := os.Lstat(script)
-	sst, serr := os.Stat(script)
+	path := filepath.Join(ec.PkgDir, words[0])
+	st, err := os.Lstat(path)
+	sst, serr := os.Stat(path)
 	if err != nil || serr != nil || !sst.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0 || sst.Size() > 262144 {
-		return ec.refuse("Betik bulunamadı, sembolik bağ ya da çok büyük (en çok 256 KB): " + words[0])
+		return "", "", "", "Betik bulunamadı, sembolik bağ ya da çok büyük (en çok 256 KB): " + words[0]
 	}
 	envLines, errs, code := manifest.Env(vf, ec.Server, action, ec.Profile)
 	if code != 0 {
 		for _, e := range errs {
 			fmt.Fprintln(ec.Stderr, e)
 		}
-		return ec.refuse("Betik hazırlanamadı (değişkenler).")
+		return "", "", "", "Betik hazırlanamadı (değişkenler)."
 	}
-	body, _ := os.ReadFile(script)
-	payload := filepath.Join(work, "payload.sh")
+	body, _ := os.ReadFile(path)
+	payload = filepath.Join(work, "payload.sh")
 	if err := os.WriteFile(payload, []byte(strings.Join(envLines, "\n")+"\n"+string(body)), 0o600); err != nil {
-		return ec.refuse("Betik hazırlanamadı (değişkenler).")
+		return "", "", "", "Betik hazırlanamadı (değişkenler)."
 	}
-	rargs := ""
 	for _, w := range words[1:] {
 		rargs += " " + shQuoteQ(w)
+	}
+	return payload, words[0], rargs, ""
+}
+
+// upload: hazırlanan betiği sunucuda yalnız giriş kullanıcısının okuyabildiği geçici dosyaya yazar.
+func (ec *ExecCtx) upload(r io.Reader) (rpath, fail string) {
+	args := append(sshBase(ec), ec.User+"@"+ec.Host, `umask 077; f=$(mktemp /tmp/sshpocket-XXXXXXXX) && cat > "$f" && printf %s "$f"`)
+	cmd := exec.Command("ssh", args...)
+	cmd.Stdin = r
+	out, err := cmd.Output()
+	if err != nil {
+		return "", "Betik sunucuya yazılamadı."
+	}
+	rpath = strings.TrimRight(string(out), "\n")
+	if !reRemoteTmp.MatchString(rpath) {
+		return "", "Sunucudaki geçici betik yolu beklenmedik: çalıştırılmadı."
+	}
+	return rpath, ""
+}
+
+// execTerminal: `terminal: true` eylemi. Betik sunucuda giriş kullanıcısıyla, gerçek terminalde (ssh -tt) koşar. Çıktısı (ör. QR kodu, kurtarma
+// kodları) ssh'tan doğrudan bu terminale gider: günlüğe, sonuç dosyasına ya da arayüz kayıtlarına kopyalanmaz; yalnız çıkış kodu kaydedilir.
+func (ec *ExecCtx) execTerminal(info []string, action, vf, work, sdir string) int {
+	tty, ok := ec.Stdin.(*os.File)
+	if st, err := statChar(tty, ok); err != nil || !st {
+		return ec.refuse("Bu adım yalnız terminalde çalışır (etkileşimli girdi gerekir).")
+	}
+	payload, script, rargs, fail := ec.scriptPayload(info, action, vf, work)
+	if fail != "" {
+		return ec.refuse(fail)
+	}
+	logPath := filepath.Join(sdir, "last-run.log")
+	note := fmt.Sprintf("komut: ssh -tt -p %s %s@%s bash%s  (betik: %s; terminal adımı, çıktı KAYDEDİLMEZ)\n", ec.Port, ec.User, ec.Host, rargs, script)
+	if err := os.WriteFile(logPath, []byte(note), 0o600); err != nil {
+		return Refused
+	}
+	os.Chmod(logPath, 0o600)
+	pf, err := os.Open(payload)
+	if err != nil {
+		return Refused
+	}
+	defer pf.Close()
+	hash, herr := fileHash(payload)
+	if herr != nil || !reHex64.MatchString(hash) {
+		return ec.refuse("Betiğin özeti hesaplanamadı (sha256sum/shasum yok).")
+	}
+	rpath, fail := ec.upload(pf)
+	if fail != "" {
+		return ec.refuse(fail)
+	}
+	defer ec.remoteRm(rpath)
+	rcmd := fmt.Sprintf("bash -c '%s' bash %s %s%s", remoteUserScript, rpath, hash, rargs)
+	args := append(sshBase(ec), "-tt", "-o", "LogLevel=ERROR", ec.User+"@"+ec.Host, rcmd)
+	cmd := exec.CommandContext(ec.ctx(), "ssh", args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, ec.Stdout, ec.Stderr
+	cmd.WaitDelay = 500 * time.Millisecond
+	rc := exitCode(cmd.Run())
+	if rc == 97 {
+		ec.say("⛔ Sunucudaki betik özeti yerelle uyuşmadı: betik ÇALIŞTIRILMADI. Sunucuda /tmp'ye başka bir süreç yazmış olabilir; sunucuyu inceleyin.\n")
+	}
+	return rc
+}
+
+// statChar: girdi bir karakter aygıtı (terminal) mı.
+func statChar(f *os.File, ok bool) (bool, error) {
+	if !ok || f == nil {
+		return false, nil
+	}
+	st, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	return st.Mode()&os.ModeCharDevice != 0, nil
+}
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	return 127
+}
+
+// execScript: betik SUNUCUDA çalışır (Mac'te yabancı kod çalışmaz).
+func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int {
+	payload, script, rargs, fail := ec.scriptPayload(info, action, vf, work)
+	if fail != "" {
+		return ec.refuse(fail)
 	}
 	logPath := filepath.Join(sdir, "last-run.log")
 	if err := os.WriteFile(logPath, nil, 0o600); err != nil {
@@ -528,7 +627,7 @@ func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int 
 		return Refused
 	}
 	defer lf.Close()
-	fmt.Fprintf(lf, "komut: ssh -p %s %s@%s bash -s --%s  (betik: %s)\n", ec.Port, ec.User, ec.Host, rargs, words[0])
+	fmt.Fprintf(lf, "komut: ssh -p %s %s@%s bash -s --%s  (betik: %s)\n", ec.Port, ec.User, ec.Host, rargs, script)
 
 	pf, err := os.Open(payload)
 	if err != nil {
@@ -536,16 +635,9 @@ func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int 
 	}
 	defer pf.Close()
 	if manifest.ActionGet(info, action, "sudo") == "yes" {
-		args := append(sshBase(ec), ec.User+"@"+ec.Host, `umask 077; f=$(mktemp /tmp/sshpocket-XXXXXXXX) && cat > "$f" && printf %s "$f"`)
-		cmd := exec.Command("ssh", args...)
-		cmd.Stdin = pf
-		out, err := cmd.Output()
-		if err != nil {
-			return ec.refuse("Betik sunucuya yazılamadı.")
-		}
-		rpath := strings.TrimRight(string(out), "\n")
-		if !reRemoteTmp.MatchString(rpath) {
-			return ec.refuse("Sunucudaki geçici betik yolu beklenmedik: çalıştırılmadı.")
+		rpath, fail := ec.upload(pf)
+		if fail != "" {
+			return ec.refuse(fail)
 		}
 		defer ec.remoteRm(rpath)
 		sudoProg := "sudo"
@@ -553,13 +645,13 @@ func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int 
 			sudoProg = ec.BecomeExe
 		}
 		hash, herr := fileHash(payload)
-		if herr != nil || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(hash) {
+		if herr != nil || !reHex64.MatchString(hash) {
 			return ec.refuse("Betiğin özeti hesaplanamadı (sha256sum/shasum yok).")
 		}
 		ec.say("🔑 Sudo parolası istenecek: aşağıdaki istem sunucudaki sudo parolasıdır (sudo parola istemiyorsa yalnızca Enter).\n")
 		ec.say("   Parola yalnızca sunucunun sudo isteminde girilir; sshpocket'e, günlüğe ya da komut satırına yazılmaz.\n")
 		rcmd := fmt.Sprintf("%s bash -c '%s' bash %s %s%s", sudoProg, remoteScript, rpath, hash, rargs)
-		args = append(sshBase(ec), "-t", ec.User+"@"+ec.Host, rcmd)
+		args := append(sshBase(ec), "-t", ec.User+"@"+ec.Host, rcmd)
 		rc := ec.runTee(exec.Command("ssh", args...), lf)
 		if rc == 97 {
 			ec.say("⛔ Sunucudaki betik özeti yerelle uyuşmadı: betik ÇALIŞTIRILMADI. Sunucuda /tmp'ye başka bir süreç yazmış olabilir; sunucuyu inceleyin.\n")

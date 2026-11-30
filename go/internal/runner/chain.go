@@ -56,9 +56,15 @@ func ChainPlan(info []string, action, platform string) (Chain, error) {
 		}
 		c.Pre = append(c.Pre, r)
 	}
+	for _, step := range append(append([]string(nil), c.Pre...), action) {
+		if manifest.ActionGet(info, step, "terminal") == "yes" {
+			return c, fmt.Errorf("'%s' terminal adımı; zincirlenmez.", step)
+		}
+	}
 	for _, r := range reads {
 		confirm := manifest.ActionGet(info, r, "confirm")
-		if !has(c.Post, r) && !has(c.Pre, r) && !Mutating(info, r) && (confirm == "" || confirm == "none") && manifest.ActionOnPlatform(info, r, platform) {
+		if !has(c.Post, r) && !has(c.Pre, r) && !Mutating(info, r) && (confirm == "" || confirm == "none") && manifest.ActionOnPlatform(info, r, platform) &&
+			manifest.ActionGet(info, r, "terminal") != "yes" {
 			c.Post = append(c.Post, r)
 		}
 	}

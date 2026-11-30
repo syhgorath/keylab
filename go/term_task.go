@@ -93,7 +93,13 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 		kind = "chain:"
 	}
 	// komut adı kullanıcı girdisinden gelmez: kendi ikilimiz
-	return a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols)
+	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols)
+	if err == nil {
+		if ai, _, ferr := a.findActionItem(server, pkg, action, item); ferr == nil && ai.Live {
+			ts.markSecret()
+		}
+	}
+	return ts, code, err
 }
 
 // startTask: görev terminali başlatır. Aynı sunucuda aynı anda tek görev; toplam oturum sınırı ssh oturumlarıyla ortaktır.

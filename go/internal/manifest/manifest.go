@@ -344,10 +344,12 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 			v.err("%s: cmd geçersiz (kabuk meta karakteri/satır sonu yok, boş olamaz)", name)
 			cmd = ""
 		}
-		if runnerS == "script" && cmd != "" {
+		// terminal: true — betik sunucuda gerçek terminalde koşar ve çıktısı hiçbir yere kaydedilmez (paket runner'ı ne olursa olsun betik eylemi)
+		live := ao.get("terminal") == true
+		if (runnerS == "script" || live) && cmd != "" {
 			sw := strings.Fields(cmd)
 			if !reScript.MatchString(sw[0]) || strings.Contains(sw[0], "..") {
-				v.err("%s: script runner için cmd 'scripts/<ad>.sh [argümanlar]' ile başlamalı", name)
+				v.err("%s: script runner ve terminal eylemi için cmd 'scripts/<ad>.sh [argümanlar]' ile başlamalı", name)
 				cmd = ""
 			} else {
 				bad := false
@@ -388,7 +390,13 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 			v.err("%s: effects geçersiz (%s)", name, strings.Join(effectsList, "|"))
 			effects = nil
 		}
-		for _, k := range []string{"requires_sudo", "interactive"} {
+		if live && ao.get("requires_sudo") == true {
+			v.err("%s: terminal eylemi giriş kullanıcısıyla koşar; requires_sudo true olamaz", name)
+		}
+		if live && ao.get("outputs") != nil {
+			v.err("%s: terminal eyleminde outputs olamaz (çıktı kaydedilmez)", name)
+		}
+		for _, k := range []string{"requires_sudo", "interactive", "terminal"} {
 			if ao.has(k) && !isBoolV(ao.get(k)) {
 				v.err("%s: %s bool olmalı", name, k)
 			}
@@ -435,6 +443,9 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 		actLines = append(actLines, "action."+name+".effects="+strings.Join(effects, ","))
 		actLines = append(actLines, "action."+name+".sudo="+yesNo(ao.get("requires_sudo") == true))
 		actLines = append(actLines, "action."+name+".interactive="+yesNo(ao.get("interactive") == true))
+		if live { // yalnız bildirilmişse: eski bildirimlerin çıktısı değişmez
+			actLines = append(actLines, "action."+name+".terminal=yes")
+		}
 		actLines = append(actLines, "action."+name+".confirm="+effective)
 		actLines = append(actLines, "action."+name+".confirm_raised="+yesNo(effective != confirm))
 		actLines = append(actLines, fmt.Sprintf("action.%s.warnings=%d", name, len(warns)))
