@@ -68,6 +68,8 @@ type TermSession struct {
 	exited chan struct{} // süreç bitip son çıktısı okununca kapanır
 	// drained: readLoop PTY'deki son parçayı da okuyup bitince kapanır
 	drained chan struct{}
+	// secret: çıktısı saklanmaması gereken görev (terminal adımı): bitince halka tamponu, izleyene bir kez ulaştıktan sonra silinir
+	secret bool
 	// slave: ebeveyndeki slave ucu; süreç bitip çıktısı okunana dek AÇIK tutulur (macOS son kapanışta okunmamış çıktıyı atar)
 	slave *os.File
 }
@@ -141,6 +143,7 @@ func (s *TermSession) waitLoop(a *App) {
 	s.done = true
 	s.exit = exitCode
 	s.broadcast(termEvent{Kind: "exit", Data: fmt.Sprintf("%d", exitCode)})
+	s.forgetLocked()
 	s.mu.Unlock()
 	if a != nil {
 		a.auditTerm("exit", s.Server, s.ID)
@@ -364,6 +367,23 @@ func (a *App) reapTerms() {
 	}
 }
 
+// markSecret: bu görevin çıktısı saklanmaz.
+func (s *TermSession) markSecret() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.secret = true
+	s.forgetLocked()
+}
+
+// forgetLocked: saklanmaması gereken görev bittiyse ve çıktıyı alan bir izleyici varsa halka tamponu silinir (s.mu tutulurken).
+// Hiç izleyici bağlanmadıysa ilk bağlanana bir kez verilir (kısa süren adımın hata iletisi kaybolmasın).
+func (s *TermSession) forgetLocked() {
+	if s.secret && s.done && len(s.subs) > 0 {
+		clear(s.ring)
+		s.ring = nil
+	}
+}
+
 // subscribe: akışa abone olur; sınır aşılırsa ok=false. replay: o ana dek çıktı.
 func (s *TermSession) subscribe() (ch chan termEvent, replay []byte, done bool, exit int, ok bool) {
 	s.mu.Lock()
@@ -374,7 +394,9 @@ func (s *TermSession) subscribe() (ch chan termEvent, replay []byte, done bool, 
 	ch = make(chan termEvent, 256)
 	s.subs[ch] = struct{}{}
 	s.lastActive = time.Now()
-	return ch, append([]byte(nil), s.ring...), s.done, s.exit, true
+	replay = append([]byte(nil), s.ring...)
+	s.forgetLocked()
+	return ch, replay, s.done, s.exit, true
 }
 
 func (s *TermSession) unsubscribe(ch chan termEvent) {

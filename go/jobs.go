@@ -153,6 +153,8 @@ func (a *App) authorizeRunItem(server, pkg, action, item string, snapshot bool, 
 		return nil, "", http.StatusConflict, err
 	}
 	switch {
+	case ai.Live: // çıktısı kaydedilmemesi gereken adım arka plan işi olamaz (iş çıktısı bellekte ve günlükte tutulur)
+		return nil, "", http.StatusConflict, fmt.Errorf("bu adım yalnız terminalde çalışır")
 	case ai.Runnable || ai.Terminal:
 	case ai.Write:
 		if !snapshot {
