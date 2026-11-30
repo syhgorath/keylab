@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,10 +99,34 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	}
 	// komut adı kullanıcı girdisinden gelmez: kendi ikilimiz
 	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols)
-	if err == nil && ferr == nil && ai.Live {
+	if err == nil && (ferr == nil && ai.Live || chain && a.flowHasLiveStep(server, pkg, action)) {
 		ts.markSecret()
 	}
 	return ts, code, err
+}
+
+// flowHasLiveStep: bu eylemin kart akışında çıktısı kaydedilmemesi gereken (terminal) bir adım var mı.
+func (a *App) flowHasLiveStep(server, pkg, action string) bool {
+	s, ok := a.findServerQuiet(server)
+	if !ok {
+		return false
+	}
+	for _, p := range a.packageInfosFor(s, "") {
+		if p.ID != pkg {
+			continue
+		}
+		for _, c := range p.SettingCards {
+			if !slices.Contains(c.Flow, action) {
+				continue
+			}
+			for _, x := range p.Actions {
+				if x.Live && slices.Contains(c.Flow, x.ID) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // startTask: görev terminali başlatır. Aynı sunucuda aynı anda tek görev; toplam oturum sınırı ssh oturumlarıyla ortaktır.

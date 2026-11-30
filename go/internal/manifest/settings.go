@@ -20,6 +20,7 @@ const (
 	setKeysMax   = 20
 	setPrefixMax = 5
 	setApplyMax  = 5
+	setFlowMax   = 8
 	setIgnoreMax = 5
 	setSumMax    = 6
 	setSumLabel  = 30
@@ -29,7 +30,7 @@ const (
 
 var (
 	setFields     = []string{"id", "label", "var", "description", "risk", "risk_note", "apply_via", "state", "card", "value_labels"}
-	setCardFields = []string{"id", "label", "description", "summary", "secret"}
+	setCardFields = []string{"id", "label", "description", "summary", "secret", "flow"}
 	setSumFields  = []string{"action", "items"}
 	setItemFields = []string{"key", "label", "ok", "max_abs", "unit"}
 	setStateKeys  = []string{"action", "key", "keys", "compare", "source", "strip_prefix", "absent", "ignore", "not_applicable"}
@@ -205,6 +206,7 @@ func validateSettings(v *validator, d *obj, actions *obj, varSpecs map[string]va
 			v.err("setting_cards: '%s' kartını kullanan ayar yok", c)
 		}
 	}
+	checkFlows(v, out, actions)
 	return out
 }
 
@@ -269,6 +271,61 @@ func validateCardSecret(v *validator, w, id string, x any) []string {
 	return []string{p + "=" + label, p + "_file=" + file, p + "_root=" + root, p + "_key=" + key}
 }
 
+// validateCardFlow: kartın "Kur" düğmesinin sırayla koşacağı adımlar. Kartın uygulama eylemini içermesi settings okunduktan sonra denetlenir.
+func validateCardFlow(v *validator, w, id string, x any, actions *obj) []string {
+	steps, ok := uniqueStrings(x, setFlowMax)
+	ok = ok && len(steps) >= 2
+	for _, s := range steps {
+		ok = ok && actions.has(s)
+	}
+	if !ok {
+		v.err("%s 2-%d tanımlı eylem adından oluşan, yinelenmeyen liste olmalı", w, setFlowMax)
+		return nil
+	}
+	return []string{"setting_card." + id + ".flow=" + strings.Join(steps, ",")}
+}
+
+// checkFlows: her akış kartının bir uygulama eylemini içerir; yeni giriş isteyen en çok bir adım olur ve uygulamadan SONRA gelir.
+func checkFlows(v *validator, lines []string, actions *obj) {
+	val := map[string]string{}
+	for _, l := range lines {
+		k, x, _ := strings.Cut(l, "=")
+		val[k] = x
+	}
+	for _, l := range lines {
+		key, list, _ := strings.Cut(l, "=")
+		card, ok := strings.CutSuffix(key, ".flow")
+		if !ok || !strings.HasPrefix(card, "setting_card.") {
+			continue
+		}
+		card = strings.TrimPrefix(card, "setting_card.")
+		applies := map[string]bool{}
+		for k, x := range val {
+			if s, ok := strings.CutSuffix(k, ".card"); ok && x == card && strings.HasPrefix(s, "setting.") {
+				for _, a := range strings.Split(val[s+".apply"], ",") {
+					applies[a] = true
+				}
+			}
+		}
+		applied, fresh := false, 0
+		for _, step := range strings.Split(list, ",") {
+			applied = applied || applies[step]
+			if ao, ok := asObj(actions.get(step)); ok && ao.get("fresh_login") == true {
+				fresh++
+				if !applied {
+					v.err("setting_cards (%s).flow: yeni giriş isteyen adım (%s) uygulama eyleminden sonra gelmeli", card, step)
+				}
+			}
+		}
+		if !applied {
+			v.err("setting_cards (%s).flow kartın bir uygulama eylemini (apply_via) içermeli", card)
+		}
+		if fresh > 1 {
+			v.err("setting_cards (%s).flow en çok bir yeni giriş adımı içerebilir", card)
+		}
+	}
+}
+
 func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, []string, []string) {
 	ids := map[string]bool{}
 	if !d.has("setting_cards") {
@@ -310,6 +367,9 @@ func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, 
 		}
 		if co.has("secret") {
 			out = append(out, validateCardSecret(v, w+".secret", id, co.get("secret"))...)
+		}
+		if co.has("flow") {
+			out = append(out, validateCardFlow(v, w+".flow", id, co.get("flow"), actions)...)
 		}
 	}
 	return ids, order, out

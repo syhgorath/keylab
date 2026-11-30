@@ -1,0 +1,41 @@
+package manifest
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSettingCardFlowRules(t *testing.T) {
+	check := func(flow, applyVia string) (info, errs string, code int) {
+		dir := t.TempDir()
+		f := filepath.Join(dir, "component.json")
+		os.WriteFile(f, []byte(`{"id":"demo","version":"0.1.0","sshpocket_api":1,"runner":"ansible","profiles":[{"id":"ubuntu-26.04","status":"supported"}],
+		 "actions":{"a":{"cmd":"ansible-playbook a.yml","effects":["changes-config"]},"u":{"cmd":"ansible-playbook u.yml","effects":["changes-config"]},
+		            "n":{"cmd":"ansible-playbook n.yml","effects":["changes-config"],"fresh_login":true},"m":{"cmd":"ansible-playbook m.yml","effects":[],"fresh_login":true},
+		            "r":{"cmd":"ansible-playbook r.yml","effects":[],"outputs":{"format":"keyvalue-line","keys":["x"]}}},
+		 "vars":[{"name":"demo_x","type":"string","default":"","group":"G","description":"x"}],
+		 "setting_cards":[{"id":"k","label":"K","flow":`+flow+`}],
+		 "settings":[{"id":"s","card":"k","label":"S","var":"demo_x","description":"d","apply_via":`+applyVia+`,"state":{"action":"r","key":"x"}}]}`), 0o600)
+		i, e, c := ValidateFile(f, "demo", "0.1.0")
+		return strings.Join(i, "\n"), strings.Join(e, "\n"), c
+	}
+	info, errs, code := check(`["a","u","n"]`, `["u"]`)
+	if code != 0 || !strings.Contains(info, "setting_card.k.flow=a,u,n") {
+		t.Fatalf("geçerli akış: %d %s\n%s", code, errs, info)
+	}
+	for name, c := range map[string][3]string{
+		"tek adım":              {`["u"]`, `["u"]`, "2-8 tanımlı eylem"},
+		"yinelenen":             {`["u","u"]`, `["u"]`, "2-8 tanımlı eylem"},
+		"tanımsız":              {`["u","yok"]`, `["u"]`, "2-8 tanımlı eylem"},
+		"liste değil":           {`"u"`, `["u"]`, "2-8 tanımlı eylem"},
+		"uygulama eylemi yok":   {`["a","r"]`, `["u"]`, "uygulama eylemini"},
+		"onay uygulamadan önce": {`["n","u"]`, `["u"]`, "uygulama eyleminden sonra"},
+		"iki yeni giriş":        {`["u","n","m"]`, `["u"]`, "en çok bir yeni giriş"},
+	} {
+		if _, errs, code := check(c[0], c[1]); code == 0 || !strings.Contains(errs, c[2]) {
+			t.Errorf("%s: %d %q", name, code, errs)
+		}
+	}
+}

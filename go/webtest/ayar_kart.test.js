@@ -492,3 +492,19 @@ test("seçenek açıklaması: açılır listede ve Sunucuda satırında değerin
   assert.deepEqual(h.w.posts.map(p => p.value), ["agdan"]); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("kart akışı: uygulama düğmesi 'Kur' olur, adımlar sırasıyla yazar ve tek tık zinciri açar; akışsız kart değişmez", async () => {
+  const cards = JSON.parse(JSON.stringify(CARDS));
+  cards[1].flow = ["preview", "apply"];
+  const h = await open({ cards });
+  await openCard(h, "sistem");
+  assert.ok(btns(h).includes("Kur"), btns(h).join(","));
+  assert.equal(txt(h.$("#set-acts [data-flow]")), "Kur sırasıyla: preview → apply");
+  await h.click(btn(h, "Kur"));
+  const sent = h.calls.filter(c => c.method === "POST" && c.path === "/api/term/task").map(c => c.body);
+  assert.equal(sent.length, 1); assert.equal(sent[0].action, "apply"); assert.equal(sent[0].chain, true);
+  assert.deepEqual(h.errors, []); h.close();
+  const g = await open();
+  await openCard(g, "sistem");
+  assert.ok(!btns(g).includes("Kur")); assert.equal(g.$("#set-acts [data-flow]"), null);
+  assert.deepEqual(g.errors, []); g.close();
+});

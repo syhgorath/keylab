@@ -22,7 +22,7 @@ export function cardsOf(p) {
   const all = p.settings || [], out = [];
   for (const c of p.settingCards || []) {
     const rows = all.filter(x => x.card === c.id);
-    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "" });
+    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "", flow: c.flow || [] });
   }
   const known = new Set(out.map(c => c.id));
   for (const x of all) {
@@ -142,10 +142,12 @@ export function initPkgSettings(hooks) {
     const reads = readsOf(p, c);
     put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Kontrol et: ${esc(a.id)}` : "Kontrol et", "", "data-check",
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
-    const verb = a => (/_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : "Uygula");
+    const inFlow = a => (c.flow || []).includes(a.id);
+    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : "Uygula");
     put($("#set-acts"), `<button class="btn sm${applies.length ? "" : " primary"}" data-save${changed ? "" : " disabled"}>${cur.ack.size ? "Onayla ve kaydet" : "Kaydet"}</button>` +
       applies.map(a => btn(a, applies.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a), a.destructive ? "dangerbtn" : "primary", "data-chain",
-        (a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "")).join(""));
+        (a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "")).join("") +
+      (applies.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(esc).join(" → ")}</span></div>` : ""));
   }
 
   const say = (cls, text) => { const m = $("#set-msg"); m.className = "small " + cls; m.textContent = text; };
