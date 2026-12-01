@@ -17,7 +17,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false # tek üçüncü taraf bağımlılık (webview, yalnız -tags webview): önbellek kazanç sağlamıyor
@@ -68,7 +68,7 @@ jobs:
         target: [linux/amd64, linux/arm64, windows/amd64, darwin/arm64]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
