@@ -147,9 +147,17 @@ paket_kur() {
     tar -tzf "$arch" > "$work/liste.txt"
     roots="$(cut -d/ -f1 "$work/liste.txt" | sort -u)"
     [ "$roots" = "$id-$ver" ] || pdie "arşivde beklenmeyen kök dizin(ler): $roots"
-    if grep -qE "^$id-$ver/(\.github/|tools/|scripts/|test/|scans/|ornekler/|dist/|\.gitattributes)" "$work/liste.txt"; then
+    if grep -qE "^$id-$ver/(\.github/|tools/|test/|scans/|ornekler/|dist/|\.gitattributes)" "$work/liste.txt"; then
         pdie "arşivde geliştirme dosyaları var ($dir/.gitattributes export-ignore kurallarını kontrol edin)"
     fi
+    # scripts/: yalnız manifestte eylem cmd'si olarak bildirilen betikler (terminal: true / script runner) pakete girer; bakımcı betikleri (release, make-component-json, check-consistency...) girmez
+    decl="$work/scripts-bildirilen.txt"
+    python3 -I -c 'import json,sys
+for a in (json.load(open(sys.argv[1])).get("actions") or {}).values():
+    w = str(a.get("cmd","")).split()
+    if w and w[0].startswith("scripts/"): print(sys.argv[2] + "/" + w[0])' "$dir/component.json" "$id-$ver" > "$decl" || pdie "component.json eylemleri okunamadı: $dir"
+    stray="$(grep -E "^$id-$ver/scripts/" "$work/liste.txt" | grep -v '/$' | grep -vxFf "$decl" || true)"
+    [ -z "$stray" ] || pdie "arşivde geliştirme dosyaları var (scripts/ altında manifestte bildirilmeyen: $(echo "$stray" | tr '\n' ' ')); $dir/.gitattributes export-ignore kurallarını kontrol edin"
     "$KT/keylab" components -root "$KT" validate "$arch" --unsigned > "$work/validate.txt" 2>&1 \
         || { cat "$work/validate.txt" >&2; pdie "sözleşme uyum denetimi başarısız (yukarıdaki ❌ satırları)"; }
     echo "  arşiv: $(wc -l < "$work/liste.txt" | tr -d ' ') girdi; $(tail -n1 "$work/validate.txt")"
