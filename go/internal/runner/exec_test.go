@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"keylab/internal/manifest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,7 +76,7 @@ func TestParseResultMatchesShell(t *testing.T) {
 	// outputs.format olan eylem ara
 	var act, keys string
 	for rel, in := range infos {
-		for _, a := range splitFields(strings.Join(allValues(in, "action"), " ")) {
+		for _, a := range splitFields(strings.Join(manifest.InfoAll(in, "action"), " ")) {
 			if k := actionGet(in, a, "outputs.keys"); k != "" && actionGet(in, a, "outputs.format") == "keyvalue-line" {
 				info, act, keys = in, a, k
 				_ = rel
@@ -137,7 +138,7 @@ found:
 		}
 	}
 	// outputs.format olmayan eylem
-	for _, a := range splitFields(strings.Join(allValues(info, "action"), " ")) {
+	for _, a := range splitFields(strings.Join(manifest.InfoAll(info, "action"), " ")) {
 		if actionGet(info, a, "outputs.format") == "" {
 			got, err := ParseResult(info, a, filepath.Join(dir, "log"))
 			if got != nil || err != nil {
@@ -377,15 +378,6 @@ func infoGet(info []string, key string) string {
 		}
 	}
 	return ""
-}
-func allValues(info []string, key string) []string {
-	var out []string
-	for _, l := range info {
-		if strings.HasPrefix(l, key+"=") {
-			out = append(out, l[len(key)+1:])
-		}
-	}
-	return out
 }
 func actionGet(info []string, a, f string) string { return infoGet(info, "action."+a+"."+f) }
 func splitFields(s string) []string               { return strings.Fields(s) }

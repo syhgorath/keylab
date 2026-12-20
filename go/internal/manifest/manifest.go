@@ -48,14 +48,12 @@ const varDescMax = 2000
 
 func asStr(v any) (string, bool) { s, ok := v.(string); return s, ok }
 func asInt(v any) (int64, bool)  { n, ok := v.(int64); return n, ok }
-func asBool(v any) (bool, bool)  { b, ok := v.(bool); return b, ok }
 func asList(v any) ([]any, bool) { l, ok := v.([]any); return l, ok }
 func asObj(v any) (*obj, bool)   { o, ok := v.(*obj); return o, ok }
 func isStr(v any) bool           { _, ok := v.(string); return ok }
 func isInt(v any) bool           { _, ok := v.(int64); return ok }
 func isBoolV(v any) bool         { _, ok := v.(bool); return ok }
 func isListV(v any) bool         { _, ok := v.([]any); return ok }
-func isObjV(v any) bool          { _, ok := v.(*obj); return ok }
 func pyLen(s string) int         { return utf8.RuneCountInString(s) }
 func inStrs(v any, set []string) bool {
 	s, ok := v.(string)

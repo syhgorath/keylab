@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"keylab/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,16 +73,6 @@ func sshSign(t *testing.T, priv, ns string, data []byte) []byte {
 	return b
 }
 
-func keypair(t *testing.T, dir, name string) (priv, pub string) {
-	priv = filepath.Join(dir, name)
-	if o, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", priv).CombinedOutput(); err != nil {
-		t.Fatalf("keygen: %v %s", err, o)
-	}
-	b, _ := os.ReadFile(priv + ".pub")
-	f := strings.Fields(string(b))
-	return priv, f[0] + " " + f[1]
-}
-
 // fixtures: tüm dünya için sabit parçalar (anahtarlar, arşivler, indeks) — her senaryo bunlardan YENİ bir dünya kurar.
 type fixtures struct {
 	dir             string
@@ -97,8 +88,8 @@ func netName(url string) string { return strings.NewReplacer("/", "_", ":", "_")
 
 func newFixtures(t *testing.T) *fixtures {
 	f := &fixtures{dir: t.TempDir(), archives: map[string][]byte{}, sigs: map[string][]byte{}, gold: shellgold.Open(t, "cli")}
-	f.cPriv, f.compPub = keypair(t, f.dir, "c")
-	f.iPriv, f.idxPub = keypair(t, f.dir, "i")
+	f.cPriv, f.compPub = testutil.Keypair(t, f.dir, "c")
+	f.iPriv, f.idxPub = testutil.Keypair(t, f.dir, "i")
 	f.netDir = filepath.Join(f.dir, "net")
 	os.MkdirAll(f.netDir, 0o755)
 	for _, k := range [][2]string{{"alfa", "1.0.0"}, {"alfa", "1.1.0"}, {"beta", "1.0.0"}, {"gama", "1.0.0"}, {"delta", "2.0.0"}} {

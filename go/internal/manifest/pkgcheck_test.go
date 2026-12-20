@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -200,7 +201,7 @@ func makeArchive(t *testing.T, path string, files map[string]string, extra func(
 	for n := range files {
 		names = append(names, n)
 	}
-	sortStrings(names)
+	sort.Strings(names)
 	for _, n := range names {
 		tw.WriteHeader(&tar.Header{Name: n, Mode: 0o644, Size: int64(len(files[n])), Typeflag: tar.TypeReg})
 		tw.Write([]byte(files[n]))
@@ -211,16 +212,6 @@ func makeArchive(t *testing.T, path string, files map[string]string, extra func(
 	tw.Close()
 	gz.Close()
 	os.WriteFile(path, buf.Bytes(), 0o644)
-}
-
-func sortStrings(s []string) {
-	for i := range s {
-		for j := i + 1; j < len(s); j++ {
-			if s[j] < s[i] {
-				s[i], s[j] = s[j], s[i]
-			}
-		}
-	}
 }
 
 func TestValidatePackageArchives(t *testing.T) {
