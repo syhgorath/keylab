@@ -8,9 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -29,9 +27,7 @@ func goldRoot(t *testing.T) string {
 }
 
 var (
-	goldOnce  sync.Once
-	goldStore *shellgold.Store
-	reTmp     = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
+	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
 
 type gOut struct {
@@ -41,10 +37,11 @@ type gOut struct {
 
 // runShell: kabuk çalışmasının altın dosyalı hali (yan etkisiz testler için; anahtar = test adı + sıra).
 // Kabuğun dosya sistemine yazdığı sonucu okuyan testler runShellLive kullanır (kabuk motoru gerekir).
+var gold = shellgold.NewGold("shell")
+
 func goldDo[T any](t *testing.T, f func() T) T {
 	t.Helper()
-	goldOnce.Do(func() { goldStore = shellgold.Open(t, "shell") })
-	return shellgold.Do(t, goldStore, goldStore.Next(t), f)
+	return shellgold.GoldDo(gold, t, f)
 }
 
 // liveRoot: kabuk motoru varsa kökü döndürür (makineye/OS'a bağlı, altın dosyaya girmeyen denetimler için).
@@ -63,32 +60,9 @@ func runShell(t *testing.T, root string, env []string, stdin, prelude, fn string
 	return shOut{g.Code, g.Stdout, g.Stderr}
 }
 
-// ordered: harita gezintisini deterministik yapar (altın dosya anahtarı sıraya bağlı).
-type kv[V any] struct {
-	K string
-	V V
-}
-
-func ordered[V any](m map[string]V) []kv[V] {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	out := make([]kv[V], 0, len(keys))
-	for _, k := range keys {
-		out = append(out, kv[V]{k, m[k]})
-	}
-	return out
-}
-
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, _ := filepath.Abs("../../..")
-	if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/ComponentsGates.sh")); err != nil {
-		t.Skip("kabuk motoru yok")
-	}
-	return root
+	return shellgold.RequireEngine(t, "sistem/Helpers/ComponentsGates.sh")
 }
 
 type shOut struct {

@@ -124,3 +124,55 @@ func (s *Store) Next(t testing.TB) string {
 	s.seq[name]++
 	return fmt.Sprintf("%s#%d", name, s.seq[name])
 }
+
+// KabukYok: kabuk/Python referansı olmadan atlanan (canlı eşlik) testlerin ortak atlama iletisi; nasıl açılacağını söyler.
+const KabukYok = "kabuk motoru yok (canlı eşlik testi; açmak için depo kökünde: git archive kabuk-referansi referans | tar -x)"
+
+// RequireEngine: depo kökünü (paket klasöründen ../../..) verir; referans motorun marker dosyası yoksa testi atlar.
+func RequireEngine(t testing.TB, marker string) string {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "referans/kabuk", marker)); err != nil {
+		t.Skip(KabukYok)
+	}
+	return root
+}
+
+// Gold: tembel açılan altın dosya (paket başına bir tane; ad testdata/<ad>.json).
+type Gold struct {
+	name  string
+	once  sync.Once
+	store *Store
+}
+
+// NewGold: testdata/<ad>.json'u ilk kullanımda açacak altın dosya tanımı.
+func NewGold(name string) *Gold { return &Gold{name: name} }
+
+// GoldDo: g'nin altın dosyasında anahtar = test adı + sıra ile f'nin sonucunu oynatır (kayıt modunda f'yi koşturup yazar).
+func GoldDo[T any](g *Gold, t *testing.T, f func() T) T {
+	t.Helper()
+	g.once.Do(func() { g.store = Open(t, g.name) })
+	return Do(t, g.store, g.store.Next(t), f)
+}
+
+// KV, Ordered: harita gezintisini deterministik yapar (altın dosya anahtarı sıraya bağlıdır).
+type KV[V any] struct {
+	K string
+	V V
+}
+
+func Ordered[V any](m map[string]V) []KV[V] {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]KV[V], 0, len(keys))
+	for _, k := range keys {
+		out = append(out, KV[V]{k, m[k]})
+	}
+	return out
+}

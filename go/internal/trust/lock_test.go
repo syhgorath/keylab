@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 
 	"keylab/internal/shellgold"
@@ -16,11 +15,7 @@ import (
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, _ := filepath.Abs("../../..")
-	if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Components.sh")); err != nil {
-		t.Skip("kabuk motoru yok: " + root)
-	}
-	return root
+	return shellgold.RequireEngine(t, "sistem/Helpers/Components.sh")
 }
 
 // goldRoot: oynatmada kabuk motoru gerekmez (altın dosya); yalnız kayıt modunda gerekir.
@@ -34,9 +29,7 @@ func goldRoot(t *testing.T) string {
 }
 
 var (
-	goldOnce  sync.Once
-	goldStore *shellgold.Store
-	reTmp     = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
+	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
 
 type gOut struct {
@@ -45,10 +38,11 @@ type gOut struct {
 }
 
 // runShellG: runShell'in altın dosyalı hali (yan etkisiz, yalnız çıktı/çıkış kodu karşılaştıran testler için). Anahtar: test adı + sıra.
+var gold = shellgold.NewGold("shell")
+
 func goldDo[T any](t *testing.T, f func() T) T {
 	t.Helper()
-	goldOnce.Do(func() { goldStore = shellgold.Open(t, "shell") })
-	return shellgold.Do(t, goldStore, goldStore.Next(t), f)
+	return shellgold.GoldDo(gold, t, f)
 }
 
 func runShellG(t *testing.T, root string, env []string, libs []string, prelude string, fn string, args ...string) shOut {

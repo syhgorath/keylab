@@ -1,6 +1,7 @@
 package findings
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,6 +32,11 @@ func TestRealStateMatchesPython(t *testing.T) {
 		}
 		code, out := runPyLive(t, pyS, state, pkg, srv)
 		sc, err := Scores(state, pkg, srv)
+		if code == 2 && errors.Is(err, ErrBadArgs) {
+			// durum klasöründe paket/sunucu olmayan dizinler de olabilir (örn. browser-profile/<ad>): ikisi de geçersiz ad diye reddeder → eşlik sağlanmış
+			n++
+			continue
+		}
 		if err != nil || code != 0 || out != FormatScores(sc) {
 			t.Errorf("puan %s/%s: python=%d %q go=%q", pkg, srv, code, out, FormatScores(sc))
 		}

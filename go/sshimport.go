@@ -102,8 +102,7 @@ func (a *App) sshConfigHostsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ssh config okunamadı", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"exists": exists, "hosts": rows})
+	writeJSON(w, map[string]any{"exists": exists, "hosts": rows})
 }
 
 func (a *App) sshConfigImportHandler(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +122,5 @@ func (a *App) sshConfigImportHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ssh config okunamadı", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "results": rows})
+	writeJSON(w, map[string]any{"ok": true, "results": rows})
 }

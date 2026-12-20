@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 
 	"keylab/internal/shellgold"
@@ -24,7 +23,7 @@ func root(t *testing.T) string {
 	r, _ := filepath.Abs("../../..")
 	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
 		if _, err := os.Stat(filepath.Join(r, "referans/kabuk/sistem/Helpers/Servers.sh")); err != nil {
-			t.Skip("kabuk motoru yok")
+			t.Skip(shellgold.KabukYok)
 		}
 	}
 	return r
@@ -32,15 +31,14 @@ func root(t *testing.T) string {
 
 // ---- altın dosya (testdata/shell.json): kabuk sonuçları bir kez kaydedilir, testler Go'yu kayıtla karşılaştırır ----
 var (
-	goldOnce sync.Once
-	goldS    *shellgold.Store
-	reTmp    = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
+	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
+
+var gold = shellgold.NewGold("shell")
 
 func goldDo[T any](t *testing.T, f func() T) T {
 	t.Helper()
-	goldOnce.Do(func() { goldS = shellgold.Open(t, "shell") })
-	return shellgold.Do(t, goldS, goldS.Next(t), f)
+	return shellgold.GoldDo(gold, t, f)
 }
 
 func nt(s string) string { return reTmp.ReplaceAllString(s, "<T>") }

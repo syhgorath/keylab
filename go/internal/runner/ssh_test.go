@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,7 +103,7 @@ func TestAgentMatchesShell(t *testing.T) {
 func TestDetectProfileMatchesShell(t *testing.T) {
 	root := goldRoot(t)
 	fakeBin(t)
-	for _, p := range ordered(map[string]string{
+	for _, p := range shellgold.Ordered(map[string]string{
 		"ubuntu":        "NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"26.04\"\n",
 		"debian":        "ID=debian\nVERSION_ID=\"13\"\n",
 		"büyük harf":    "ID=Ubuntu\nVERSION_ID=\"22.04\"\n",
@@ -171,7 +172,7 @@ func TestWarnClockSkewMatchesShell(t *testing.T) {
 		off  int64
 		tail string
 	}
-	for _, p := range ordered(map[string]skewCase{
+	for _, p := range shellgold.Ordered(map[string]skewCase{
 		"uyarı yok": {10, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "60 sn": {60, ""},
 		"10 dk geride": {-600, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "10 dk ileride ntp kapalı": {600, "Timezone=UTC\nNTPSynchronized=no\n"},
 		"tam 1 saat": {-3600, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "3 saat": {10800, "NTPSynchronized=yes\n"},

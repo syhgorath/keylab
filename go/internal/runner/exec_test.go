@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"keylab/internal/manifest"
+	"keylab/internal/shellgold"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,7 +39,7 @@ func TestProgressParseMatchesShell(t *testing.T) {
 		"büyük sıra":              "SSHPOCKET_PROGRESS alan=a sira=10/12 durum=bitti degisen=0 uyari=3 kesin=no\n",
 	}
 	dir := t.TempDir()
-	for _, p := range ordered(logs) {
+	for _, p := range shellgold.Ordered(logs) {
 		name, content := p.K, p.V
 		f := filepath.Join(dir, "log")
 		os.WriteFile(f, []byte(content), 0o600)
@@ -238,7 +239,7 @@ func TestMaskMatchesShell(t *testing.T) {
 		"tek boş satır":         "\n",
 		"boş satırlar":          "a\n\nb\n",
 	}
-	for _, p := range ordered(cases) {
+	for _, p := range shellgold.Ordered(cases) {
 		name, in := p.K, p.V
 		sh := runShell(t, root, nil, in, "", "_comp_exec_mask")
 		got := Mask(in)

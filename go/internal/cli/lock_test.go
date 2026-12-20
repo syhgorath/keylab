@@ -48,7 +48,7 @@ func lockFixtures(t *testing.T) *lockFx {
 	root, _ := filepath.Abs("../../..")
 	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
 		if _, err := os.Stat(filepath.Join(root, "referans/kabuk/scripts/lock-component.sh")); err != nil {
-			t.Skip("kabuk motoru yok")
+			t.Skip(shellgold.KabukYok)
 		}
 	}
 	for _, b := range []string{"bash", "ssh-keygen", "tar", "python3"} {

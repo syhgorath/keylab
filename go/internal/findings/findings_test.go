@@ -8,9 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -28,15 +26,14 @@ func pyScript(t *testing.T, name string) string {
 }
 
 var (
-	goldOnce  sync.Once
-	goldStore *shellgold.Store
-	reTmp     = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
+	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
+
+var gold = shellgold.NewGold("python")
 
 func goldDo[T any](t *testing.T, f func() T) T {
 	t.Helper()
-	goldOnce.Do(func() { goldStore = shellgold.Open(t, "python") })
-	return shellgold.Do(t, goldStore, goldStore.Next(t), f)
+	return shellgold.GoldDo(gold, t, f)
 }
 
 type pyGold struct {
@@ -52,25 +49,6 @@ func runPy(t *testing.T, script string, args ...string) (int, string) {
 		return pyGold{c, reTmp.ReplaceAllString(o, "<T>")}
 	})
 	return g.Code, g.Out
-}
-
-// ordered: harita gezintisini deterministik yapar (altın dosya anahtarı sıraya bağlı).
-type kv[V any] struct {
-	K string
-	V V
-}
-
-func ordered[V any](m map[string]V) []kv[V] {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	out := make([]kv[V], 0, len(keys))
-	for _, k := range keys {
-		out = append(out, kv[V]{k, m[k]})
-	}
-	return out
 }
 
 func pyScriptLive(t *testing.T, name string) string {
@@ -160,7 +138,7 @@ func TestFindingsFixturesMatchPython(t *testing.T) {
 		"eşlemeli":          hdr + good + row("e2", "orta", "uyari", "x", "", "", "", "ubuntu") + row("e3", "orta", "uyari", "x", "ufw", "", "", "ubuntu"),
 		"tekrar":            hdr + good + good,
 	}
-	for _, p := range ordered(cases) {
+	for _, p := range shellgold.Ordered(cases) {
 		name, c := p.K, p.V
 		state := t.TempDir()
 		put(t, state, "linux-hardening/web1/out/web1/2026/bulgular.tsv", c, 1_700_000_000)

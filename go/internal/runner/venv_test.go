@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -70,7 +71,7 @@ func TestRequirementsHashedMatchesShell(t *testing.T) {
 		"sha512":          "a==1 \\\n  --hash=sha512:" + strings.Repeat("a", 128) + "\n",
 	}
 	dir := t.TempDir()
-	for _, p := range ordered(cases) {
+	for _, p := range shellgold.Ordered(cases) {
 		name, content := p.K, p.V
 		f := filepath.Join(dir, "r.txt")
 		os.WriteFile(f, []byte(content), 0o600)
