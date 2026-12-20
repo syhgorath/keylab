@@ -137,7 +137,7 @@ func (a *App) findServerQuiet(name string) (Server, bool) {
 	return Server{}, false
 }
 
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func shQuote(s string) string { return platform.ShQuote(s) }
 
 func (s Server) sshCmd() string {
 	k := ""

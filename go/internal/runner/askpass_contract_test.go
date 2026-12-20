@@ -5,25 +5,15 @@ package runner
 
 import (
 	"bytes"
+	"keylab/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func fakeSecurityFor(t *testing.T, body string) string {
-	t.Helper()
-	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls.log")
-	script := "#!/bin/bash\necho \"$*\" >> \"" + log + "\"\n" + body + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "security"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	return log
-}
-
 func TestAskpassContract(t *testing.T) {
-	log := fakeSecurityFor(t, `echo "keychain-parola"`)
+	log := testutil.FakeSecurity(t, `echo "keychain-parola"`)
 	state := filepath.Join(t.TempDir(), "durum")
 	t.Setenv("SSHPOCKET_ASKPASS", "1")
 	t.Setenv("ASKPASS_ACCOUNT", "USBMonitor_WEB1_Passphrase")
@@ -62,7 +52,7 @@ func TestAskpassContractEdges(t *testing.T) {
 		t.Fatalf("hesapsız: h=%v code=%d", h, code)
 	}
 	// özel servis adı verilebilir; Keychain'de yoksa (araç hata verir) kod 1 ve parola yazılmaz
-	log := fakeSecurityFor(t, "exit 44")
+	log := testutil.FakeSecurity(t, "exit 44")
 	t.Setenv("ASKPASS_ACCOUNT", "A")
 	t.Setenv("ASKPASS_SERVICE", "OzelServis")
 	var out bytes.Buffer

@@ -85,8 +85,6 @@ const (
 
 var reSecretLine = regexp.MustCompile(`(?i)((become|sudo|passw[a-z]*|parola|token|secret|api[_-]?key)[A-Za-z_ ]{0,20}[:=]\s*)\S.*`)
 
-func maskLine(l string) string { return reSecretLine.ReplaceAllString(l, "${1}****") }
-
 // maskLine2: çok satırlı metinde her satıra uygular
 func maskLine2(t string) string { return reSecretLine.ReplaceAllString(t, "${1}****") }
 

@@ -160,7 +160,7 @@ func TestLockMatchesShell(t *testing.T) {
 		ids := runShellG(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + lf}, []string{"Components.sh"}, "", "comp_ids")
 		want := strings.Fields(ids.stdout)
 		got := append([]string(nil), lock.IDs()...)
-		sortStr(got)
+		sort.Strings(got)
 		if strings.Join(want, ",") != strings.Join(got, ",") {
 			t.Errorf("%s: kimlikler kabuk=%v go=%v", name, want, got)
 		}
@@ -180,16 +180,6 @@ func TestLockMatchesShell(t *testing.T) {
 	l, err := LoadLock(filepath.Join(t.TempDir(), "yok"))
 	if err != nil || len(l.Entries) != 0 {
 		t.Errorf("olmayan dosya: %v %v", l, err)
-	}
-}
-
-func sortStr(s []string) {
-	for i := range s {
-		for j := i + 1; j < len(s); j++ {
-			if s[j] < s[i] {
-				s[i], s[j] = s[j], s[i]
-			}
-		}
 	}
 }
 
