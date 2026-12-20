@@ -457,7 +457,9 @@ func (c *pkgChecker) checkActions(root string, info map[string][]string) bool {
 		}
 		var issues []string
 		toks := strings.Fields(cmd)
-		if runner == "ansible" {
+		// terminal eylemi runner'dan bağımsız betik eylemidir (manifest.go ile aynı kural)
+		terminal := first(info, "action."+a+".terminal") == "yes"
+		if runner == "ansible" && !terminal {
 			if len(toks) == 0 || toks[0] != "ansible-playbook" {
 				c.fail("Eylemler", a+": cmd 'ansible-playbook' ile başlamalı")
 				continue
@@ -485,7 +487,7 @@ func (c *pkgChecker) checkActions(root string, info map[string][]string) bool {
 					c.fail("Eylemler", fmt.Sprintf("%s: playbook yok: %s", a, pb))
 				}
 			}
-		} else if runner == "script" {
+		} else if runner == "script" || terminal {
 			script := ""
 			if len(toks) > 0 {
 				script = filepath.Join(root, toks[0])
