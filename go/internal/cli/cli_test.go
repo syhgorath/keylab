@@ -27,7 +27,7 @@ func repoRoot(t *testing.T) string {
 	r, _ := filepath.Abs("../../..")
 	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
 		if _, err := os.Stat(filepath.Join(r, "referans/kabuk/sistem/Helpers/ComponentsCLI.sh")); err != nil {
-			t.Skip("kabuk motoru yok")
+			t.Skip(shellgold.KabukYok)
 		}
 	}
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {

@@ -19,7 +19,7 @@ var reDropped = regexp.MustCompile(`(?m)^  (✅|⚠️ |❌) (curl|tar|sha256 ar
 func shellDoctor(t *testing.T, path string, env ...string) (int, string) {
 	root, _ := filepath.Abs("../../..")
 	if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Doctor.sh")); err != nil {
-		t.Skip("kabuk motoru yok")
+		t.Skip(shellgold.KabukYok)
 	}
 	script := `export SISTEM_PATH="$1"; shift; for l in UI.sh Components.sh ComponentsVenv.sh Doctor.sh; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; doctor_run "$@"`
 	cmd := exec.Command("bash", "-c", script, "_", filepath.Join(root, "referans/kabuk/sistem"))

@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -258,7 +259,7 @@ func TestValidatePackageArchives(t *testing.T) {
 			tw.WriteHeader(&tar.Header{Name: "abc-1.0.0/bag", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink, Mode: 0o777})
 		}, true},
 	}
-	for _, p := range ordered(cases) {
+	for _, p := range shellgold.Ordered(cases) {
 		name, c := p.K, p.V
 		arc := filepath.Join(tmp, c.name)
 		makeArchive(t, arc, c.files, c.extra)

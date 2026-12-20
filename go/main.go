@@ -288,8 +288,7 @@ func main() {
 	mux.Handle("/", app.root(http.FileServer(http.FS(sub))))
 	mux.HandleFunc("/api/home", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		pk, serial := app.packages()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"servers": app.servers(false), "packages": pk, "indexSerial": serial})
+		writeJSON(w, map[string]any{"servers": app.servers(false), "packages": pk, "indexSerial": serial})
 	}))
 	// gömülü terminal (bkz. term.go): hepsi guard'lı; POST uç noktaları CSRF başlığı ister
 	mux.HandleFunc("/api/term/open", app.guard(app.termOpenHandler))
@@ -350,12 +349,10 @@ func main() {
 			return
 		}
 		report, list := app.findings(name)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"server": name, "report": report, "lynis": app.lynis(name), "findings": list})
+		writeJSON(w, map[string]any{"server": name, "report": report, "lynis": app.lynis(name), "findings": list})
 	}))
 	mux.HandleFunc("/api/packages", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"packages": app.packageOverview(), "servers": app.servers(false)})
+		writeJSON(w, map[string]any{"packages": app.packageOverview(), "servers": app.servers(false)})
 	}))
 	mux.HandleFunc("/api/run", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -408,8 +405,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"files": files, "state": state})
+		writeJSON(w, map[string]any{"files": files, "state": state})
 	}))
 	mux.HandleFunc("/api/server-rename", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -498,8 +494,7 @@ func main() {
 			http.Error(w, err.Error(), code)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": j.ID})
+		writeJSON(w, map[string]any{"id": j.ID})
 	}))
 	mux.HandleFunc("/api/vars", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -632,12 +627,10 @@ func main() {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	mux.HandleFunc("/api/about", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.aboutInfo())
+		writeJSON(w, app.aboutInfo())
 	}))
 	mux.HandleFunc("/api/profiles", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.profiles())
+		writeJSON(w, app.profiles())
 	}))
 	mux.HandleFunc("/api/server-draft", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -649,12 +642,10 @@ func main() {
 			http.Error(w, "geçersiz", http.StatusBadRequest)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.draft(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS)))
+		writeJSON(w, app.draft(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS)))
 	}))
 	mux.HandleFunc("/api/logs", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.logs())
+		writeJSON(w, app.logs())
 	}))
 	mux.HandleFunc("/api/log", app.guard(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

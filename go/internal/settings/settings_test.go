@@ -25,7 +25,7 @@ func shellRun(t *testing.T, conf string, env []string, fn string, args ...string
 	t.Helper()
 	root, _ := filepath.Abs("../../..")
 	if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Settings.sh")); err != nil {
-		t.Skip("kabuk motoru yok")
+		t.Skip(shellgold.KabukYok)
 	}
 	cmd := exec.Command("bash", append([]string{"-c", `. "$1/Helpers/Settings.sh"; shift; "$@"`, "_", filepath.Join(root, "referans/kabuk/sistem"), fn}, args...)...)
 	cmd.Env = append(append(os.Environ(), "SSHPOCKET_CONF="+conf, "SSHPOCKET_STATUS=", "SSHPOCKET_STATUS_TIMEOUT=", "SSHPOCKET_UI="), env...)

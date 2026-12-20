@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,7 @@ func repo(t *testing.T) string {
 	t.Helper()
 	r, _ := filepath.Abs("../../..")
 	if _, err := os.Stat(filepath.Join(r, "referans/kabuk/sistem/Helpers/ComponentsReport.sh")); err != nil {
-		t.Skip("kabuk motoru yok")
+		t.Skip(shellgold.KabukYok)
 	}
 	return r
 }

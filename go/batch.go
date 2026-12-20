@@ -339,8 +339,7 @@ func (a *App) batchOptionsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"options": a.batchOptions(servers), "total": len(servers)})
+	writeJSON(w, map[string]any{"options": a.batchOptions(servers), "total": len(servers)})
 }
 
 func (a *App) batchCancelHandler(w http.ResponseWriter, r *http.Request) {

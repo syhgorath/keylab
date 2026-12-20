@@ -323,8 +323,7 @@ func (a *App) backupExportHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	f, omitted := a.backupExport()
 	a.backupAudit(fmt.Sprintf("export sunucu=%d gizli_degisken_disarida=%d", len(f.Servers), omitted))
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"file": f, "omittedSecrets": omitted})
+	writeJSON(w, map[string]any{"file": f, "omittedSecrets": omitted})
 }
 
 func (a *App) backupImportHandler(w http.ResponseWriter, r *http.Request) {
@@ -350,6 +349,5 @@ func (a *App) backupImportHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "applied": req.Apply, "results": rows})
+	writeJSON(w, map[string]any{"ok": true, "applied": req.Apply, "results": rows})
 }

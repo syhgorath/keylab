@@ -3,6 +3,7 @@ package manifest
 import (
 	"bytes"
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,7 +101,7 @@ func TestVarsFileOpsMatchShell(t *testing.T) {
 		{"set", "1x", "x"}, {"set", "", "x"},
 		{"unset", "a", ""}, {"unset", "b", ""}, {"unset", "yok", ""}, {"unset", "A", ""},
 	}
-	for _, ip := range ordered(inits) {
+	for _, ip := range shellgold.Ordered(inits) {
 		iname, content := ip.K, ip.V
 		for _, o := range ops {
 			dir := t.TempDir()

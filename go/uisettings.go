@@ -86,6 +86,5 @@ func (a *App) uiSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET/POST", http.StatusMethodNotAllowed)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]int{"maxJobs": a.maxJobs(), "min": minMaxJobs, "max": maxMaxJobs, "default": defaultMaxJobs})
+	writeJSON(w, map[string]int{"maxJobs": a.maxJobs(), "min": minMaxJobs, "max": maxMaxJobs, "default": defaultMaxJobs})
 }

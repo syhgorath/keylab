@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"keylab/internal/manifest"
 	"keylab/internal/runner"
 	"keylab/internal/trust"
@@ -60,6 +59,5 @@ func (a *App) pythonHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "geçersiz paket", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(a.pythonStatusFor(pkg))
+	writeJSON(w, a.pythonStatusFor(pkg))
 }

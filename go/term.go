@@ -447,8 +447,7 @@ func (a *App) termOpenHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), code)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"id": ts.ID, "server": ts.Server, "started": ts.Started.Format(time.RFC3339)})
+	writeJSON(w, map[string]any{"id": ts.ID, "server": ts.Server, "started": ts.Started.Format(time.RFC3339)})
 }
 
 func (a *App) termStreamHandler(w http.ResponseWriter, r *http.Request) {
@@ -603,6 +602,5 @@ func (a *App) termListHandler(w http.ResponseWriter, r *http.Request) {
 		ts.mu.Unlock()
 	}
 	a.tmu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(res)
+	writeJSON(w, res)
 }

@@ -41,7 +41,7 @@ func TestEjectMatchesShell(t *testing.T) {
 	root, _ := filepath.Abs("../../..")
 	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
 		if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Eject.sh")); err != nil {
-			t.Skip("kabuk motoru yok")
+			t.Skip(shellgold.KabukYok)
 		}
 	}
 	gold := shellgold.Open(t, "shell")

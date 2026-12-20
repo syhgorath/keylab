@@ -257,8 +257,7 @@ func (a *App) quitFinishHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "çıkış adımları henüz bitmedi", http.StatusConflict)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	writeJSON(w, map[string]any{"ok": true})
 	if f, ok := w.(http.Flusher); ok {
 		f.Flush()
 	}
