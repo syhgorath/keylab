@@ -54,12 +54,11 @@ func goodApp(ver string) []zent {
 }
 
 type appFx struct {
-	e       *env
-	app     string
-	u       *Updater
-	steps   []string
-	pubZip  func(ver string, zipBytes []byte, signWith, ns string)
-	version string
+	e      *env
+	app    string
+	u      *Updater
+	steps  []string
+	pubZip func(ver string, zipBytes []byte, signWith, ns string)
 }
 
 func newAppFx(t *testing.T) *appFx {

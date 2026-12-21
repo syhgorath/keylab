@@ -14,10 +14,6 @@ import (
 // ssh-keygen -Y verify referanstır. Özellik: Go'nun KABUL ettiği her imzayı ssh-keygen de kabul etmeli;
 // geçerli imzaların ikisi de kabul etmeli.
 
-type sshEnv struct {
-	dir, key, pub string
-}
-
 func needSSHKeygen(t *testing.T) {
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen yok")

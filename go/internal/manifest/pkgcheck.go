@@ -218,7 +218,7 @@ func safeExtract(archive, dest string) error {
 			return fmt.Errorf("arşiv çok büyük (açılmış > 50 MB)")
 		}
 		var data []byte
-		if h.Typeflag == tar.TypeReg || h.Typeflag == tar.TypeRegA {
+		if h.Typeflag == tar.TypeReg {
 			data, err = io.ReadAll(io.LimitReader(tr, 50*1024*1024+1))
 			if err != nil {
 				return err
@@ -237,7 +237,7 @@ func safeExtract(archive, dest string) error {
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return err
 			}
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}

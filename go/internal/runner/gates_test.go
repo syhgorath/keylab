@@ -115,13 +115,6 @@ func realInfos(t *testing.T, root string) map[string][]string {
 	return out
 }
 
-func errStr(e error) string {
-	if e == nil {
-		return ""
-	}
-	return e.Error()
-}
-
 func TestStatelessGatesMatchShell(t *testing.T) {
 	root := repoRoot(t)
 	for rel, info := range realInfos(t, root) {
@@ -241,10 +234,7 @@ func TestVarGatesMatchShell(t *testing.T) {
 	for rel, info := range realInfos(t, root) {
 		joined := strings.Join(info, "\n")
 		pv := manifest.InfoGet(info, "platform_var")
-		var plats []string
-		for _, c := range manifest.InfoAll(info, "platform_choice") {
-			plats = append(plats, c)
-		}
+		plats := manifest.InfoAll(info, "platform_choice")
 		contents := []string{"\x00", "", "x=1\n"}
 		for _, p := range plats {
 			contents = append(contents, fmt.Sprintf("%s=%s\n", pv, p))
