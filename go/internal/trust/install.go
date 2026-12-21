@@ -130,7 +130,7 @@ func CheckArchive(archive, prefix string) error {
 
 func typeChar(t byte) byte {
 	switch t {
-	case tar.TypeReg, tar.TypeRegA:
+	case tar.TypeReg:
 		return '-'
 	case tar.TypeDir:
 		return 'd'
@@ -188,7 +188,7 @@ func extractTo(archive, dest string) error {
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return err
 			}
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			total += h.Size
 			if total > maxUnpacked {
 				return errors.New("arşiv çok büyük")
@@ -414,7 +414,8 @@ func place(componentsDir, id, ver, archive, base string) (string, error) {
 	}
 	os.Rename(filesTmp, filepath.Join(base, ver+".files"))
 	cur := filepath.Join(base, "current.tmp")
-	if err := os.WriteFile(cur, []byte(ver+"\n"), 0o644); err == nil {
+	err = os.WriteFile(cur, []byte(ver+"\n"), 0o644)
+	if err == nil {
 		err = os.Rename(cur, filepath.Join(base, "current"))
 	}
 	if err != nil || InstalledVersion(componentsDir, id) != ver {

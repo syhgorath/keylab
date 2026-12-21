@@ -427,12 +427,10 @@ func TestPortOpenAndStatus(t *testing.T) {
 }
 
 func TestKnockSendOrderTCP(t *testing.T) {
-	var ls []net.Listener
 	var ports []string
 	got := make(chan string, 10)
 	for i := 0; i < 3; i++ {
 		l, _ := net.Listen("tcp", "127.0.0.1:0")
-		ls = append(ls, l)
 		_, p, _ := net.SplitHostPort(l.Addr().String())
 		ports = append(ports, p)
 		go func(p string) {

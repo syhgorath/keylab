@@ -124,7 +124,7 @@ func cleanItems(in []ItemInfo) []ItemInfo {
 
 var reAction = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
-var reVer = regexp.MustCompile(`^[0-9A-Za-z._-]{1,32}$`)
+var reVer = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$`) // alfasayısalla başlar: "." / ".." (yol kaçışı), gizli klasör ve baştaki "-" (bayrak) sürüm OLAMAZ (reName ile aynı ilke)
 
 // eylemlerin gösterim sırası (component.json sözlüğü sırasız); bilinmeyenler sona, alfabetik
 var actionOrder = []string{"durum", "audit", "preview", "kur", "apply", "yukselt", "geri_yukle",

@@ -73,21 +73,20 @@ func newWorld(t *testing.T) *world {
 }
 
 type scenario struct {
-	name       string
-	pkgDir     string // gerçek ya da sentetik paket dizini
-	action     string
-	user       string
-	profile    string
-	stdin      string
-	results    []string // results dosyasına eklenecek satırlar; %d = şimdi - 10
-	vars       string   // "\x00" = dosya yok
-	env        map[string]string
-	runset     string
-	becomeExe  string
-	noBin      bool
-	badHost    bool
-	noAgent    bool
-	skipVerify bool
+	name      string
+	pkgDir    string // gerçek ya da sentetik paket dizini
+	action    string
+	user      string
+	profile   string
+	stdin     string
+	results   []string // results dosyasına eklenecek satırlar; %d = şimdi - 10
+	vars      string   // "\x00" = dosya yok
+	env       map[string]string
+	runset    string
+	becomeExe string
+	noBin     bool
+	badHost   bool
+	noAgent   bool
 }
 
 type runOut struct {
