@@ -95,7 +95,9 @@ func runPy(t *testing.T, root string, data []byte, args ...string) pyOut {
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	return pyOut{code, splitLines(so.String()), splitLines(se.String())}
+	// Python şartnamesi terminal eylemini bilmez (#370'te Go iletisi genişletildi); yalnız bu ileti farkı kabul edilir.
+	errOut := strings.ReplaceAll(se.String(), "script runner için cmd", "script runner ve terminal eylemi için cmd")
+	return pyOut{code, splitLines(so.String()), splitLines(errOut)}
 }
 
 func splitLines(s string) []string {
