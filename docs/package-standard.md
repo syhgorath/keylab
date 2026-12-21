@@ -1,17 +1,20 @@
-# sshpocket paket standardı (v1)
+# KeyLab paket standardı (v1)
 
-> **Durum: v1 KABUL EDİLDİ (kararlar §13), henüz uygulanmadı.** Amaç, "sshpocket'ın içinde çalışacak bir paket nasıl olmalı?" sorusunu
-> **bir kez, yazılı** cevaplamak; yükleyici (Aşama 2) ve menü (Aşama 3) bu belgeye göre yazılır.
+> **Durum: v1 KABUL EDİLDİ ve UYGULANDI** (kararlar §13). Uygulama: `go/internal/manifest` (doğrulama), `go/internal/runner` (çalıştırma),
+> `go/internal/trust` (kilit/imza). Amaç, "KeyLab'ın içinde çalışacak bir paket nasıl olmalı?" sorusunu **bir kez, yazılı** cevaplamak.
 > Ayrıntılı gerekçeler ve bileşen modelinin tamamı için bkz. [components-design.md](components-design.md);
-> bu belge onun **paket yazarına dönük, normatif** özetidir. Çelişki olursa bu belge (onaylandıktan sonra) kazanır.
+> bu belge onun **paket yazarına dönük, normatif** özetidir. Çelişki olursa bu belge kazanır.
+>
+> **Ad notu:** ürünün eski adı sshpocket'tir. Uyumluluk için şunlar **aynen kalır**: bildirimdeki `sshpocket_api` alanı, imza ad alanları
+> `sshpocket-component` / `sshpocket-release`, `SSHPOCKET_*` sonuç/ortam satırları ve hedefteki `/tmp/sshpocket-XXXXXXXX` geçici dosya adı.
 
 ## 1. Fikir
 
-Bir **paket**, sshpocket'a şunu söyleyen imzalı bir arşivdir: *"Ben şuyum, şu sunuculara uyarım, şu eylemleri yaparım,
-şu değişkenleri alırım, şunlara ihtiyacım var."* sshpocket de pakete şunu söyler: *"Şu sunucuya, şu bağlantı bilgisiyle,
-şu onaylardan sonra."* sshpocket paketin **içini bilmez**; yalnızca bildirimi doğrular, kapıları uygular ve eylemi çalıştırır.
+Bir **paket**, KeyLab'a şunu söyleyen imzalı bir arşivdir: *"Ben şuyum, şu sunuculara uyarım, şu eylemleri yaparım,
+şu değişkenleri alırım, şunlara ihtiyacım var."* KeyLab de pakete şunu söyler: *"Şu sunucuya, şu bağlantı bilgisiyle,
+şu onaylardan sonra."* KeyLab paketin **içini bilmez**; yalnızca bildirimi doğrular, kapıları uygular ve eylemi çalıştırır.
 
-Hedef (kabul ölçütü): **ikinci bir paket (örn. "Docker kur") sshpocket kodunda hiçbir değişiklik yapmadan**, yalnızca
+Hedef (kabul ölçütü): **ikinci bir paket (örn. "Docker kur") KeyLab kodunda hiçbir değişiklik yapmadan**, yalnızca
 kilit dosyasına bir satır eklenerek menüye gelir.
 
 ## 2. Terimler
@@ -21,8 +24,8 @@ kilit dosyasına bir satır eklenerek menüye gelir.
 | **Paket** | Bu standarda uyan, imzalı, sürümlü arşiv (bugünkü adıyla "bileşen"). |
 | **Bildirim** | Paketin kökündeki `component.json` (makine-okunur kaynak). `component.yml` isteğe bağlı insan-okunur kaynaktır. |
 | **Eylem** | Bildirimde tanımlı, menüden tetiklenen tek iş (audit, preview, apply, …). |
-| **Kilit dosyası** | sshpocket reposundaki `components.lock`: hangi paket, hangi sürüm, hangi özet, hangi imzacı. |
-| **Kontrol makinesi** | sshpocket'ın çalıştığı Mac. |
+| **Kilit dosyası** | KeyLab reposundaki `components.lock`: hangi paket, hangi sürüm, hangi özet, hangi imzacı. |
+| **Kontrol makinesi** | KeyLab'ın çalıştığı Mac. |
 | **Hedef** | Eylemin uygulandığı sunucu. |
 
 ## 3. Paket biçimi
@@ -31,14 +34,14 @@ kilit dosyasına bir satır eklenerek menüye gelir.
 - **Arşiv kökü:** tek dizin `<id>-<sürüm>/`; bildirim `<id>-<sürüm>/component.json`.
 - **İmza:** `ssh-keygen -Y sign`, ad alanı **`sshpocket-component`** (çekirdek güncellemesi `sshpocket-release`; ad alanları
   bilerek ayrı, bir paket imzası çekirdek güncellemesi olarak yeniden oynatılamaz).
-- **Doğrulama (sshpocket yapar):** yalnızca HTTPS; imza `components.lock`'taki `signers` ile; sha256 kilitle aynı; arşivde
+- **Doğrulama (KeyLab yapar):** yalnızca HTTPS; imza `components.lock`'taki `signers` ile; sha256 kilitle aynı; arşivde
   `..`, mutlak yol, symlink/hardlink ve kök dizin dışı içerik yok; `component.json`'daki `id`/`version` dosya adı ve etiketle aynı;
   kurulu sürümden **eski sürüm kurulmaz**.
 - **Kurulum yeri:** `components/<id>/<sürüm>/`, etkin sürüm `components/<id>/current` (düz metin dosyası; exFAT'ta symlink yok).
   Eski sürüm kalır. **Her çalıştırmadan önce** dosya özetleri yeniden doğrulanır.
 - **Bir paket = bir `component.json`:** çok bileşenli repo ya da tek arşivde birden çok paket yoktur; birden çok iş (ör. saat/NTP ayarı ve uygulama kurulumu) aynı pakette **farklı eylemler** olarak yaşar (eylem adları paket içinde benzersiz; ör. `utility` paketinde `durum`, `ntp_durum`, `ntp_ayarla`, `kurulum_durum`, `kur`). Sonuç öneki `<id>.<eylem>`'dir.
 - **Kimlik, repo ve yeniden adlandırma:** kilit her kimliği bir **repoya** sabitler; indeks aynı repoyu göstermezse karar `other-repo` olur ve hiçbir şey kurulmaz (başka repoya sessiz kayma engellenir). Bir repo yeniden adlandırılırsa GitHub yönlendirmesine **güvenmeyin**: kilit ve indeks yeni adı göstermeli. Kimlik, eski repo adına geri dönerse (ör. `utility`) mevcut kilitler geçerli kalır ve ek bir kilit geçişi gerekmez; kimliğin repo adı değişirse kilidi taşıyan yeni bir KeyLab sürümü gerekir. Eski sürümün Release/imza dosyaları, repo arşivlense bile erişilebilir kalmalıdır.
-- **İçerik kuralları:** paket, kullanıcı verisi (key, parola, sunucu bilgisi) **içermez**; sshpocket de pakete bunları dosya
+- **İçerik kuralları:** paket, kullanıcı verisi (key, parola, sunucu bilgisi) **içermez**; KeyLab de pakete bunları dosya
   olarak teslim etmez (bkz. §7).
 
 ## 4. Bildirim: `component.json`
@@ -49,7 +52,7 @@ Alan tablosu (`*` zorunlu):
 |---|---|---|
 | `id` * | string `^[a-z][a-z0-9-]*$` | Paket kimliği; kilit dosyası ve klasör adıyla aynı |
 | `version` * | semver | Etiket ve dosya adıyla aynı |
-| `sshpocket_api` * | tamsayı | Bu belgenin sürümü (şimdi `1`); sshpocket desteklemiyorsa reddeder |
+| `sshpocket_api` * | tamsayı | Bu belgenin sürümü (şimdi `1`); KeyLab desteklemiyorsa reddeder |
 | `name`, `description` | string | Menüde gösterilir |
 | `runner` * | `ansible` \| `script` | Eylemin nasıl çalıştırılacağı (§7) |
 | `requires.control` | nesne | `python` aralığı, gerekli paketler (hash'li `requirements.txt`) |
@@ -59,6 +62,9 @@ Alan tablosu (`*` zorunlu):
 | `vars[]` | nesne listesi | §6 |
 | `inventory_group` | string | Yalnızca `ansible` runner: hedefin konacağı grup |
 | `invoke.append[]` | nesne listesi | `cmd`'ye eklenecek argümanlar (§7) |
+
+`sections` (isteğe bağlı, **deneysel**): Go doğrulayıcı biçimini denetler ve `section.*` satırları üretir (`go/internal/manifest/sections.go`), ancak
+**arayüz bu alanı henüz kullanmıyor**; paket sayfası `vars[].group` ve `items` ile çizilir. Paketlerde kullanmayın; taslak: `go/PAKET-BOLUMLERI-TASLAK.md`.
 
 Örnek (kısaltılmış):
 ```json
@@ -80,14 +86,14 @@ Alan tablosu (`*` zorunlu):
 
 | Alan | Anlamı |
 |---|---|
-| `cmd` * | Paket köküne göre çalıştırılacak komut; sshpocket kabuğa **dizge olarak vermez**, sözcüklere ayırıp doğrudan çalıştırır |
+| `cmd` * | Paket köküne göre çalıştırılacak komut; KeyLab kabuğa **dizge olarak vermez**, sözcüklere ayırıp doğrudan çalıştırır |
 | `effects` * | `[]` salt okunur · `installs-package` · `changes-config` · `destructive` (birden çok olabilir; menü **hepsini** gösterir) |
-| `requires_sudo` | sudo parolası gerekir; Ansible'ın kendi isteminden alınır (diske/komut satırına/Keychain'e yazılmaz). `ansible` runner'da bu eylemde sshpocket `--ask-become-pass` ekler (paketin `invoke.append`'e yazması gerekmez; yazdıysa ikilenmez): NOPASSWD sunucuda istemde Enter yeterli. `requires_sudo` yoksa/false ise istem çıkmaz. Ayar kartının zincirinde parola **bir kez** sorulur (yankısız), yalnız yürütücünün belleğinde tutulur ve Ansible'a boruyla (`--become-password-file /dev/fd/3`) verilir; boş yanıtta bayrak hiç eklenmez |
-| `requires[]` | Ön koşul eylemler; **zorlamayı sshpocket yapar** (önizleme başarılı olmadan `apply` açılmaz) |
+| `requires_sudo` | sudo parolası gerekir; Ansible'ın kendi isteminden alınır (diske/komut satırına/Keychain'e yazılmaz). `ansible` runner'da bu eylemde KeyLab `--ask-become-pass` ekler (paketin `invoke.append`'e yazması gerekmez; yazdıysa ikilenmez): NOPASSWD sunucuda istemde Enter yeterli. `requires_sudo` yoksa/false ise istem çıkmaz. Ayar kartının zincirinde parola **bir kez** sorulur (yankısız), yalnız yürütücünün belleğinde tutulur ve Ansible'a boruyla (`--become-password-file /dev/fd/3`) verilir; boş yanıtta bayrak hiç eklenmez |
+| `requires[]` | Ön koşul eylemler; **zorlamayı KeyLab yapar** (önizleme başarılı olmadan `apply` açılmaz) |
 | `confirm` | `none` \| `yes-no` \| `type-server-name` (yıkıcı/geri dönüşü zor işler için sunucu adı yazdırılır) |
-| `interactive` | Kullanıcıdan istem bekler; sshpocket gizli/sessiz çalıştırmaz, terminali devreder |
+| `interactive` | Kullanıcıdan istem bekler; KeyLab gizli/sessiz çalıştırmaz, terminali devreder |
 | `outputs` | Çıktı sözleşmesi (§8) |
-| `set` | Eylem düzeyi **sabit değişkenler** (nesne, en çok 8): `{"hardening_pve_apply": true}`. Bu eylem çalışırken sshpocket bu değerleri kullanıcının `.vars` değerinin **üstüne yazar**. Yalnızca `vars`'ta tanımlı **bool, int (min/max içinde), enum, string, path** değişkenler ve türüne uygun değerler olabilir; liste olamaz ve `outputs.dir_var` değişkeni ezilemez. Amaç: aynı playbook'un güvenli ve gerçek koşu eylemleri kullanıcı ayarından bağımsız olsun (örn. `*_preview` eylemi `…_apply=false`'u, `*_apply` eylemi `true`'yu zorlar; aksi halde kullanıcının `.vars`'ındaki `true` yüzünden "önizleme" gerçek koşuya dönüşür). `warn_if` yine zorlanan değere uygulanır |
+| `set` | Eylem düzeyi **sabit değişkenler** (nesne, en çok 8): `{"hardening_pve_apply": true}`. Bu eylem çalışırken KeyLab bu değerleri kullanıcının `.vars` değerinin **üstüne yazar**. Yalnızca `vars`'ta tanımlı **bool, int (min/max içinde), enum, string, path** değişkenler ve türüne uygun değerler olabilir; liste olamaz ve `outputs.dir_var` değişkeni ezilemez. Amaç: aynı playbook'un güvenli ve gerçek koşu eylemleri kullanıcı ayarından bağımsız olsun (örn. `*_preview` eylemi `…_apply=false`'u, `*_apply` eylemi `true`'yu zorlar; aksi halde kullanıcının `.vars`'ındaki `true` yüzünden "önizleme" gerçek koşuya dönüşür). `warn_if` yine zorlanan değere uygulanır |
 | `warnings[]` | Menüde gösterilecek açık notlar (örn. "önizleme firewall değişikliğini göstermez") |
 
 Kurallar: `effects` boş olmayan eylem onaysız çalışmaz; `destructive` ve `changes-config` en az `yes-no`, geri alınamayanlar
@@ -110,8 +116,8 @@ sonunda ayrıca kontrol adımı yoktur. `type-server-name` isteyen eylemde düğ
 ]
 ```
 - Türler: `string`, `bool`, `int`, `path`, `cidr`, `list[<tür>]`, `enum` (+ `values`).
-- sshpocket değeri **kendisi doğrular** (tür, aralık, `required`); geçersiz değer çalıştırmayı başlatmaz.
-- **Gizli değer yoktur:** `secret` türü bu sürümde **yok**. Parola/anahtar paket değişkeni olamaz; sshpocket bunları
+- KeyLab değeri **kendisi doğrular** (tür, aralık, `required`); geçersiz değer çalıştırmayı başlatmaz.
+- **Gizli değer yoktur:** `secret` türü bu sürümde **yok**. Parola/anahtar paket değişkeni olamaz; KeyLab bunları
   değişken dosyasına yazmaz. **İstisna: parola ÖZETİ** (örn. `grub-mkpasswd-pbkdf2` çıktısı): adı `_hash`, `_digest` veya
   `_checksum` ile biten `string` değişken özet taşıyabilir, **düz parola taşıyamaz** (paket, düz parolayı kabul etmemeli ve
   biçimi doğrulamalı). Özet de sunucu klasöründeki değişken dosyasında düz metin durur (izin 600, USB'deyse USB'nin şifrelenmesi önerilir);
@@ -123,18 +129,18 @@ sonunda ayrıca kontrol adımı yoktur. `type-server-name` isteyen eylemde düğ
 - **Platforma göre süzme ve gruplama (isteğe bağlı, geriye uyumlu):** büyük bir paket (örn. 100+ değişken) her sunucuda yalnızca ilgili değişkenleri göstersin diye:
   - Bildirim üst düzeyinde `"platform_var": "hardening_platform"`: platformu seçen değişkenin adı (tanımlı bir `string`/`enum` değişken; değeri sunucunun değişken dosyasından, yoksa bildirilen `default`'tan okunur).
   - Değişkende `"platforms": ["proxmox-host"]`: değişken yalnızca bu platformlarda görünür (1-10 küçük harfli kimlik). Alan yoksa her platformda görünür. Platform belirlenemezse süzme yapılmaz.
-  - Eylemde `"platforms": ["proxmox-host"]`: eylem yalnızca bu platformlarda menüde görünür ve `--components run` ile çalışır; diğerlerinde menüden gizlenir, CLI "bu platformda kullanılamaz" diyerek ssh'a hiç gitmeden çıkar (kod 2). Aynı kimlik kuralları (1-10 benzersiz, küçük harfli). Platformlu bir eylemin `requires` ön koşulu, onun platformlarının hepsinde görünmelidir (aksi halde manifest reddedilir). Eski sshpocket alanı yok sayar: eylem her platformda görünür.
+  - Eylemde `"platforms": ["proxmox-host"]`: eylem yalnızca bu platformlarda menüde görünür ve `--components run` ile çalışır; diğerlerinde menüden gizlenir, CLI "bu platformda kullanılamaz" diyerek ssh'a hiç gitmeden çıkar (kod 2). Aynı kimlik kuralları (1-10 benzersiz, küçük harfli). Platformlu bir eylemin `requires` ön koşulu, onun platformlarının hepsinde görünmelidir (aksi halde manifest reddedilir). Eski KeyLab alanı yok sayar: eylem her platformda görünür.
   - Değişkende `"group": "Proxmox"` (1-40 karakter): ekranda `[Proxmox]` etiketiyle gösterilir, aynı gruplar yan yana toplanır, grupsuz değişkenler önce gelir.
   - **Eylem düzeyi zorunlu değişkenler (isteğe bağlı):** eylemde `"requires_vars": ["hardening_ssh_allow_from"]` (1-8 tanımlı değişken adı): listedeki değişken değerler dosyasında **boş ya da yoksa** o eylem ssh'a/ansible'a gitmeden reddedilir, mesaj hangi değişkenin boş olduğunu ve hangi dosyaya ne yazılacağını söyler. `required`'dan farkı: yalnızca o eylemleri kapatır (`audit`, `rollback_*` gibi diğerleri çalışır). Alan yoksa davranış değişmez.
-  - **Sunucu eklerken platform seçimi (isteğe bağlı):** üst düzeyde `"platform_choices": [{"id","label","description","auto_detect","defaults","apply_vars","apply_warnings"}]` (1-10 kimlik) ve `"onboarding_vars": [...]` (sunucu eklenirken sorulacak, `warn_if` taşımayan değişkenler). `defaults` platforma göre güvenli varsayılanlar (`warn_if`'li değişken yazamaz); `apply_vars` yalnızca `bool`/`enum` değişkenler ve `apply_warnings` ZORUNLU. KeyLab bunları yalnız terminalde sorulan bir onaydan (e/h ya da sunucu adı) sonra o koşuya geçirir; ayar kartı düğmesiyle onaylanan adımda geçirmez. Doğrulayıcı bu alanları okur ve bozuksa reddeder; bildirim ayrıntısı `platform_choice.<id>.*`, `onboarding_var` satırlarıdır. Seçim ekranı ve `apply_vars` uygulaması sonraki PR'larda; `sshpocket_api` artmaz, eski sshpocket alanları yok sayar.
-  - **Sunucu menüsünde kategori (isteğe bağlı, geriye uyumlu):** üst düzeyde `"menu": {"category": "hardening|kurulum|paketler", "title": "...", "order": 0-999}`. `category` SABİT listeden seçilir: `hardening` → "🛡️ Sertleştirme" (10), `kurulum` → "🧰 Kurulum merkezi" (20), `paketler` → "🛡️ Paketler (sertleştirme vb.)" (90, `menu` yoksa varsayılan). Sunucu menüsünde yalnız kurulu paketi olan kategoriler kendi satırıyla görünür; satıra girince yalnız o kategorinin paketleri `order`'a göre (eşitlikte kilit sırası) listelenir. `title` (≤60) ve `order` isteğe bağlıdır. Bilinmeyen kategori ya da alan doğrulamada reddedilir; `sshpocket_api` artmaz, `menu`'yü bilmeyen eski sshpocket alanı yok sayar ve paketi tek "Paketler" satırında gösterir.
+  - **Sunucu eklerken platform seçimi (isteğe bağlı):** üst düzeyde `"platform_choices": [{"id","label","description","auto_detect","defaults","apply_vars","apply_warnings"}]` (1-10 kimlik) ve `"onboarding_vars": [...]` (sunucu eklenirken sorulacak, `warn_if` taşımayan değişkenler). `defaults` platforma göre güvenli varsayılanlar (`warn_if`'li değişken yazamaz); `apply_vars` yalnızca `bool`/`enum` değişkenler ve `apply_warnings` ZORUNLU. KeyLab bunları yalnız terminalde sorulan bir onaydan (e/h ya da sunucu adı) sonra o koşuya geçirir; ayar kartı düğmesiyle onaylanan adımda geçirmez. Doğrulayıcı bu alanları okur ve bozuksa reddeder; bildirim ayrıntısı `platform_choice.<id>.*`, `onboarding_var` satırlarıdır. Seçim ekranı ve `apply_vars` uygulaması sonraki PR'larda; `sshpocket_api` artmaz, eski KeyLab alanları yok sayar.
+  - **Sunucu menüsünde kategori (isteğe bağlı, geriye uyumlu):** üst düzeyde `"menu": {"category": "hardening|kurulum|paketler", "title": "...", "order": 0-999}`. `category` SABİT listeden seçilir: `hardening` → "🛡️ Sertleştirme" (10), `kurulum` → "🧰 Kurulum merkezi" (20), `paketler` → "🛡️ Paketler (sertleştirme vb.)" (90, `menu` yoksa varsayılan). Sunucu menüsünde yalnız kurulu paketi olan kategoriler kendi satırıyla görünür; satıra girince yalnız o kategorinin paketleri `order`'a göre (eşitlikte kilit sırası) listelenir. `title` (≤60) ve `order` isteğe bağlıdır. Bilinmeyen kategori ya da alan doğrulamada reddedilir; `sshpocket_api` artmaz, `menu`'yü bilmeyen eski KeyLab alanı yok sayar ve paketi tek "Paketler" satırında gösterir.
   - **Yazılım kataloğu (isteğe bağlı, geriye uyumlu):** üst düzeyde `"item_var": "yazilim"` (+ çoklu mod varsa `"mode_var": "mod"`; ikisi de tanımlı, birbirinden farklı `string`/`enum` değişken) ve `"items": [{"id","label","description","modes","actions","params"}]` (1-30 öğe; `id` küçük harf/rakam/`-`/`_`, benzersiz; `modes` 1-5 kimlik; `actions` tanımlı eylem adları ve her birinin `requires` ön koşulu da listede olmalı; `params` en çok 12 tanımlı değişken adı: yazılımın koşuya özel alabileceği parametreler). `item_var`/`mode_var` enum ise `id` ve `modes` değerleri `values` içinde olmalıdır. Paket paneli açılırken önce yazılım (ve birden çok modu varsa mod) seçtirilir, sonra yalnız o yazılımın eylemleri listelenir; seçim eylem çalışırken **koşuya özel** `item_var=<id>` / `mode_var=<mod>` olarak verilir (`.vars` dosyasına yazılmaz, onaydan önce ve `last-run.log`'da "bu koşuya özel" olarak görünür). Kapı `item_var`, `mode_var` ve **seçili yazılımın `params` listesindeki** değişken adlarını kabul eder (parametre değerinin türü/aralığı/`required` kuralı her zamanki gibi `component_run.py vars --set` ile doğrulanır; başka ad, parametre yazılımsız ya da başka yazılımın parametresi reddedilir); katalog dışı yazılım, yazılımın modu olmayan mod ya da yazılımın eylemi olmayan eylem hiçbir şey çalıştırmaz. Seçili yazılımın **📝 Değişkenler** ekranı (genel form) yalnız o yazılımın `params` alanlarını gösterir; tür, aralık, varsayılan ve açıklama değişken tanımından gelir, değerler normal `.vars` dosyasına yazılır (`params` yoksa tüm değişkenler görünür). Bildirim satırları: `item_var=`, `mode_var=`, `item=<id>|<etiket>`, `item.<id>.description|modes|actions|params`.
   - **Katalog sayfası (arayüz):** `items` bildiren HER paket için sunucu sayfasında genel bir "Uygulama kataloğu" çizilir (sayfa belirli bir paket kimliğine bağlı değildir). Her öğe bir kart olur: `label`/`description`, öğenin `params` değişkenleri ve durum rozeti. **Durum kuralı:** kurulu/kurulmadı, paketin `durum` eyleminin sonuç anahtarlarından okunur: `kurulu` = `kimlik[:mod]+kimlik[:mod]…` (kurulu öğeler; yoksa `yok`), isteğe bağlı `portlar` = `kimlik:port+…`. `durum` eylemi bu anahtarları çıktı anahtarlarında (`outputs.keys`) bildirmelidir; yoksa kartlar "durum okunmadı" gösterir. **Uyumluluk notu:** motor, `items` bildirmeyen ama `kurulum_durum` eylemi taşıyan `utility` paketi (0.2.0+) için, eski kurulum paketindeki yerleşik dört uygulama listesini (Docker, nginx, MariaDB, Redis) çizer ve kurulu bilgisini `durum` yerine `kurulum_durum`'dan okur; kart başı düğmeler kapalıdır, kurulum "Genel eylemler"den yapılır. Yeni paketler bunun yerine `items` bildirmelidir (genel yol). **Öğe eylemleri:** öğe `actions` listesinde `preview`/`kur`/`yukselt`/`kaldir` bildiriyorsa kartta bu düğmeler çıkar (kurulu değilse Kur, kuruluysa Yükselt ve Kaldır; Önizle her zaman) ve eylem YALNIZ uygulama içinde, kapılı bir iş olarak çalışır (aynı onaylar: snapshot, evet ya da sunucu adı, yıkıcıda geri alınamama onayı; macOS Terminal yolu yoktur). Seçim koşuya özel `-set <item_var>=<öğe>` ile verilir, değişken dosyasına yazılmaz. Öğe eylemi bildirmeyen paketlerde düğmeler kapalı kalır ve yalnız paket düzeyindeki "Genel eylemler" çalışır. **Önkoşul kapısı (requires) kapsamlıdır:** `items` bildiren pakette bir eylemin sonucu "<öğe>:<mod>" kapsamıyla kaydedilir (`results` dosyasında beşinci alan) ve `requires` YALNIZ aynı kapsamdaki taze, başarılı kaydı sayar; kapsam, koşuya özel seçim (`keylab run -set ad=değer`) > değer dosyası > varsayılan sırasıyla çalıştırıcıyla aynı birleştirmeyle bulunur. Yani docker için yapılmış önizleme nginx kurulumunun, native modda yapılmış önizleme docker kurulumunun önkoşulunu karşılamaz; eski (kapsamsız) kayıtlar `items` bildiren pakette önkoşul sayılmaz, önizleme yeniden yapılır. Öğesiz paketlerde davranış değişmez. Metinler düz metindir (arayüz HTML olarak yorumlamaz). **Uygulama başına okuma:** `<kimlik>_kurulu` (`evet`|`durmus`|`hayir`; isteğe bağlı `<kimlik>_mod`, `<kimlik>_port`) bildiren salt okunur eylemler de sayılır ve bu anahtarlar ile genel özetin `kurulu` listesinden **en yeni** okuma geçerlidir (`durmus` kurulu sayılır; başarısız okuma ve `unknown` sayılmaz). Böylece paket her uygulamayı kendi eylemiyle okuyabilir; genel özet eski kalsa da rozet doğru kalır. **Parola (`setting_cards[].secret`):** `{ "label": "Yönetici parolası", "root_file": "/etc/kurulum/ana", "file": "pihole/yonetici-parolasi", "key": "" }` bildiren kurulu uygulamanın kartında **Parolayı kopyala** düğmesi çıkar. KeyLab dosyayı sunucuda sudo ile okur (sudo parolası terminalde yazılır) ve değeri **yalnız bu bilgisayarın panosuna** yazar: ekrana, günlüğe, dosyaya ya da arayüze gelmez; 45 sn sonra (ya da Enter ile) pano silinir. `root_file` yoksa `file` mutlak yoldur; varsa `root_file` içeriği temel klasördür ve `file` ona göredir. `key` verilirse dosyadaki `AD=değer` satırı, verilmezse ilk satır okunur (tek satır, en çok 256 karakter). Yollar yalnız harf, rakam, `. _ - /` içerir. Bu alanı eski KeyLab sürümleri tanımaz. **Kaldırma:** paket `<kart kimliği>_kaldir` adlı, önizlemesi (`requires`) olan, yıkıcı olmayan `confirm: yes-no` bir eylem bildirir ve onu hiçbir ayarın `apply_via` listesine koymazsa, kurulu uygulamanın kartında **Kaldır** düğmesi çıkar: önizleme → terminalde e/h → kaldırma → o kartın okuması. Katalog listesinde olmayan bir **ayar kartı**, salt okunur bir eylemin `outputs.keys` listesinde `<kart kimliği>_kurulu` bildiriliyorsa uygulama kartı sayılır (rozet, süzgeç ve sayılar); genel özetin `kurulu` listesine eklenmesi gerekmez.
 
 **Terminal adımı (`actions.<ad>.terminal: true`):** etkileşimli ve **gizli çıktılı** adımlar için (ör. doğrulama uygulaması kaydı). `cmd` paketin `runner` değerinden bağımsız olarak `scripts/<ad>.sh [argümanlar]` biçimindedir; `requires_sudo: true` ve `outputs` yasaktır. KeyLab betiği (değişken satırlarıyla) sunucuya geçici dosya olarak yazar, özetini doğrular ve `ssh -tt` ile **giriş kullanıcısıyla** koşar; geçici dosya her çıkışta silinir. Girdi gerçek bir terminal değilse hiç bağlanılmaz. Çıktı hiçbir dosyaya kopyalanmaz: koşu kaydında yalnız komut satırı ve çıkış kodu bulunur; arayüzde yalnız görev terminali açılır (arka plan işi ve toplu işlem reddedilir) ve görev bitince uygulama belleğindeki terminal çıktısı silinir. Açık sekmedeki metin sekme kapanana dek tarayıcı penceresinde kalır. Bu adım tek tık zincirine yalnız kart akışıyla (`setting_cards[].flow`) girer.
 
 **Yeni girişle adım (`actions.<ad>.fresh_login: true`):** eylemin kurulumdan **sonra açılmış** bir bağlantıda koşması gerektiğinde (ör. iki adımlı giriş kurulumunun onayı). KeyLab eylemden önce ikinci bir ortak bağlantı açar (giriş soruları terminalde; her denemede tek istem, 30 sn arayla en çok 3 deneme), algılama dahil bütün adımlar o bağlantıdan geçer. Eski bağlantı kapatılmaz; eylem başarılıysa yeni bağlantı onun yerine geçer, başarısızsa kapatılır. Paket, bağlantının gerçekten yeni olduğunu sunucuda kendisi denetlemelidir. `terminal` ile birlikte kullanılamaz; arka plan işi ve toplu işlem reddeder; tek tık zincirine yalnız kart akışıyla girer. KeyLab'ın eski sürümleri alanı **yok sayıp eylemi eski bağlantıda koşar**; paket bunu reddetmelidir.
-  - **Gizlenen değişken silinmez:** dosyada yazılı değeri yine çalıştırmaya iletilir; `required` kuralı da gizli değişkenler için geçerlidir. Ekran, kaç değişkenin gizlendiğini yazar. Eski sshpocket sürümleri bu alanları yok sayar.
+  - **Gizlenen değişken silinmez:** dosyada yazılı değeri yine çalıştırmaya iletilir; `required` kuralı da gizli değişkenler için geçerlidir. Ekran, kaç değişkenin gizlendiğini yazar. Eski KeyLab sürümleri bu alanları yok sayar.
 - **Ayar kartları (`settings`, isteğe bağlı, geriye uyumlu):** sunucu sayfasında **istenen değer** ile sunucudan **son okunan gerçek değeri** yan yana gösterir. Yalnız **üst düzeyde** bildirilir (`items[]` içinde bilinmeyen alandır ve paket reddedilir). Yeni bir çalıştırma yolu açmaz: uygulamak `apply_via` eylemini, mevcut kapılarıyla (önkoşul, onay, snapshot) çalıştırmaktır; sayfa açılınca hiçbir okuma kendiliğinden başlamaz.
   ```json
   "setting_cards": [ { "id": "saat", "label": "Saat (NTP)", "description": "chrony ile saat eşitleme." } ],
@@ -156,7 +162,7 @@ sonunda ayrıca kontrol adımı yoktur. `type-server-name` isteyen eylemde düğ
 
 ## 7. Çalıştırma sözleşmesi
 
-sshpocket pakete **bağlamı** şöyle verir:
+KeyLab pakete **bağlamı** şöyle verir:
 
 | Runner | Bağlam |
 |---|---|
@@ -166,21 +172,21 @@ sshpocket pakete **bağlamı** şöyle verir:
 **`script` runner ayrıntıları**
 - `cmd` = `scripts/<ad>.sh [argümanlar]`: yol paket içinde, `..`/mutlak yol/sembolik bağ yok, en çok 256 KB; argümanlar düz sözcük (en çok 8). `invoke`, `inventory_group` ve `outputs.dir_var` kullanılamaz (betik sunucuda çalışır). Python ortamı (venv) gerekmez.
 - **Sudo gerekmiyorsa** (`requires_sudo` yok): betik ssh stdin'inden akar; betik stdin'i okuyamaz.
-- **`requires_sudo: true`**: betik sunucuda 0600 geçici dosyaya (`/tmp/sshpocket-XXXXXXXX`) yazılır; `ssh -t` ile tek sudo oturumunda önce **root'a ait 0700 klasöre kopyalanır, kopyanın SHA-256'sı yerelde hesaplanan özetle karşılaştırılır** (uyuşmazsa 97 ile durur, betik çalışmaz) ve ancak sonra çalıştırılır. Böylece yükleme ile sudo arasında dosya değiştirilse bile root yalnızca imzalı paketteki betiği çalıştırır. Sudo parolası **aynı terminalde, sudo isteminde** girilir (sshpocket'e/günlüğe yazılmaz); geçici dosya ve root klasörü her çıkışta silinir. `/tmp` `noexec` olsa bile çalışır (`bash <dosya>`). Ubuntu'da `sudo.ws` varsa o kullanılır.
+- **`requires_sudo: true`**: betik sunucuda 0600 geçici dosyaya (`/tmp/sshpocket-XXXXXXXX`) yazılır; `ssh -t` ile tek sudo oturumunda önce **root'a ait 0700 klasöre kopyalanır, kopyanın SHA-256'sı yerelde hesaplanan özetle karşılaştırılır** (uyuşmazsa 97 ile durur, betik çalışmaz) ve ancak sonra çalıştırılır. Böylece yükleme ile sudo arasında dosya değiştirilse bile root yalnızca imzalı paketteki betiği çalıştırır. Sudo parolası **aynı terminalde, sudo isteminde** girilir (KeyLab'e/günlüğe yazılmaz); geçici dosya ve root klasörü her çıkışta silinir. `/tmp` `noexec` olsa bile çalışır (`bash <dosya>`). Ubuntu'da `sudo.ws` varsa o kullanılır.
 - **Sonuç**: `outputs.format: keyvalue-line` ise betik tek satır yazar: `SSHPOCKET_RESULT <id>.<eylem> anahtar=değer …` (ansible ile aynı sözleşme ve sınırlar).
 - Önizleme: betik `--dry-run` gibi bir argümanı destekliyorsa iki eylem tanımlanır (`*_onizle`: `effects: []`, gerçek eylem `requires` ile ona bağlanır). Desteklemiyorsa değiştiren eylem `confirm: yes-no` (en az) ister.
 - Kapılar ansible ile **aynıdır** (host key, ajan, profil, root reddi, taze önkoşul, onay, `warn_if`); biri durdurursa SSH'a hiç gidilmez.
 
 Her iki runner için ortak kurallar:
 - **Parola/passphrase asla verilmez.** Passphrase Keychain→`ssh-agent`'tadır; sudo parolası yalnızca `interactive` istemle girilir.
-- Host key doğrulaması **kapatılmaz**; sunucuya daha önce sshpocket ile bağlanılmış olmalı.
+- Host key doğrulaması **kapatılmaz**; sunucuya daha önce KeyLab ile bağlanılmış olmalı.
 - Anahtarın agent'ta olduğu çalıştırmadan önce doğrulanır (`ssh-add -l`).
 - Root kullanıcıyla mutating eylem reddedilir; algılanan OS, seçili profille uyuşmuyorsa durulur.
-- Çıkış kodu: `0` başarı; sıfırdan farklı = başarısız. sshpocket çıktıyı kullanıcıya olduğu gibi gösterir.
+- Çıkış kodu: `0` başarı; sıfırdan farklı = başarısız. KeyLab çıktıyı kullanıcıya olduğu gibi gösterir.
 
 ## 8. Çıktı ve veri konumu
 
-- **Hassas çıktı USB'ye yazılmaz.** Çıktı klasörü kullanıcı klasörüdür (`~/.local/share/sshpocket/<id>/<sunucu>/`, dizin 0700,
+- **Hassas çıktı USB'ye yazılmaz.** Çıktı klasörü kullanıcı klasörüdür (varsayılan `~/.local/share/keylab/<id>/<sunucu>/`; `--state`/`$KEYLAB_STATE_DIR` ya da taşınabilir kipte sunucular klasörünün yanındaki `state/` başka yer seçer; eski bir `~/.local/share/sshpocket` varsa o kullanılır; dizin 0700,
   dosya 0600); paket bunu `outputs.dir_var` ile alır.
 - **Makine-okunur sonuç satırı** (log'dan bağımsız, Ansible çıktı biçimine bağlı olmayan tek satır):
   `SSHPOCKET_RESULT <id>.<eylem> key=value key=value …` — anahtarlar bildirimde `outputs.keys` ile **bildirilir**.
@@ -188,13 +194,13 @@ Her iki runner için ortak kurallar:
   `SSHPOCKET_PROGRESS alan=<ad> sira=<n>/<toplam> durum=basladi|bitti [degisen=<n> atlanan=<n> kesin=0|1 uyari=<n> bekle_tahmin=<sn>]`.
   `toplam` yalnız açık alanları sayar ve koşu boyunca sabittir; önizlemede `degisen` "uygulanırsa değişecek" demektir, `kesin=0` sayının
   tahmini olduğunu gösterir. Satır başı/tırnak varsayılmaz, bilinmeyen anahtarlar yok sayılır, satırda `SSHPOCKET_RESULT` geçmez.
-  Satır yoksa "ilerleme bilgisi yok" sayılır. sshpocket sonuç panelinde alan tablosunu gösterir (`bitti` olmayan alan ⏳).
+  Satır yoksa "ilerleme bilgisi yok" sayılır. KeyLab sonuç panelinde alan tablosunu gösterir (`bitti` olmayan alan ⏳).
 - `outputs.findings`: eylemin yazdığı bulgu listesi, **düz dosya adı** (`bulgular.tsv`; `/`, `..` yok, `.tsv`, ≤ 64 karakter). Dosya `summary.json`
   gibi aranır: `<kullanıcı durum klasörü>/<paket>/<sunucu>/` altında derinlik ≤ 5, birden çoksa en yeni. Biçimi aşağıda ("Bulgular").
-- `outputs.summary`: eylemin yazdığı özet dosyası (JSON); sshpocket okuyup gösterir.
+- `outputs.summary`: eylemin yazdığı özet dosyası (JSON); KeyLab okuyup gösterir.
 
 ### Bulgular (`bulgular.tsv`)
-Denetim eylemi (Lynis, …) `outputs.findings` ile bildirdiği dosyayı yazarsa sshpocket bulguları sunucu menüsünde listeler (🔎 Bulgular).
+Denetim eylemi (Lynis, …) `outputs.findings` ile bildirdiği dosyayı yazarsa KeyLab bulguları sunucu menüsünde listeler (🔎 Bulgular).
 UTF-8, sekmeyle ayrılmış, ilk satır başlık, dosya 0600 (kullanıcı klasöründe; USB'ye yazılmaz). Başlığın **ilk 10 sütunu bu sırayla** olmalıdır
 (sonda fazladan sütun yok sayılır); aksi halde dosya "bozuk" sayılıp gösterilmez, eylem sonucu etkilenmez.
 
@@ -227,13 +233,13 @@ Bir denetim eylemi (Lynis, OpenSCAP, …) çıktı klasöründe `summary.json` y
 | `tool` | `[A-Za-z0-9 ._-]{1,20}`; yoksa `hardening_index` varsa "Lynis", aksi halde "denetim". Araçlar birbirinin "önceki"si sayılmaz |
 | `date` | UTC `YYYY-MM-DDTHH:MM:SSZ`; yoksa dosyanın değişiklik zamanı |
 
-Geriye dönük uyum: `score` yoksa `hardening_index` okunur (linux-hardening). Dosyalar `~/.local/share/sshpocket/<paket>/<sunucu>/` altında aranır (derinlik ≤ 5); sunucudan gelen veriye güvenilmez, bozuk dosyalar sessizce atlanır. Başka bir araç eklemek için sshpocket'te kod değişikliği gerekmez, yalnızca bu biçimde `summary.json` yazmak yeter.
+Geriye dönük uyum: `score` yoksa `hardening_index` okunur (linux-hardening). Dosyalar `~/.local/share/keylab/<paket>/<sunucu>/` altında aranır (derinlik ≤ 5); sunucudan gelen veriye güvenilmez, bozuk dosyalar sessizce atlanır. Başka bir araç eklemek için KeyLab'te kod değişikliği gerekmez, yalnızca bu biçimde `summary.json` yazmak yeter.
 - Her uygulamanın kaydı (tarih, sunucu, paket+sürüm, sonuç) `servers/<ad>/` altında, **gizli bilgi içermeden** tutulur.
 
 ### 8.x Eylem günlükleri (kalıcı)
-Çalışan her eylem (kapılar geçip gerçekten başladıysa) `~/.local/share/sshpocket/<paket>/<sunucu>/logs/<YYYYmmdd-HHMMSS>-<eylem>.log` olarak arşivlenir (dizin 0700, dosya 0600). Başlık: zaman (yerel+UTC), paket/sürüm, eylem, sunucu, komut satırı, süre; sonda çıkış kodu ve `ok`/`fail`. Gövde, parola/token/özel anahtar izleri maskelenerek yazılır (`****`); paket yine de gizli değeri çıktıya yazmamalıdır (maskeleme son savunmadır). `last-run.log` canlı günlük olarak kalır (her eylemde ezilir); `results` satır biçimi değişmedi. Başarısız eylemin günlük yolu `last-fail-log` dosyasında tutulur ve eylem sonunda ekrana yazılır (sonraki başarılı eylem bu işareti siler, günlük silinmez). Sunucu/paket başına son 50 günlük saklanır (`COMP_LOG_KEEP`). Menüde "📜 Geçmiş ve son sonuçlar" günlükleri listeler ve seçileni tam açar (`less`).
+Çalışan her eylem (kapılar geçip gerçekten başladıysa) `~/.local/share/keylab/<paket>/<sunucu>/logs/<YYYYmmdd-HHMMSS>-<eylem>.log` olarak arşivlenir (dizin 0700, dosya 0600). Başlık: zaman (yerel+UTC), paket/sürüm, eylem, sunucu, komut satırı, süre; sonda çıkış kodu ve `ok`/`fail`. Gövde, parola/token/özel anahtar izleri maskelenerek yazılır (`****`); paket yine de gizli değeri çıktıya yazmamalıdır (maskeleme son savunmadır). `last-run.log` canlı günlük olarak kalır (her eylemde ezilir); `results` satır biçimi değişmedi. Başarısız eylemin günlük yolu `last-fail-log` dosyasında tutulur ve eylem sonunda ekrana yazılır (sonraki başarılı eylem bu işareti siler, günlük silinmez). Sunucu/paket başına son 50 günlük saklanır (`COMP_LOG_KEEP`). Menüde "📜 Geçmiş ve son sonuçlar" günlükleri listeler ve seçileni tam açar (`less`).
 
-## 9. Güvenlik kapıları (paketten bağımsız, sshpocket zorunlu tutar)
+## 9. Güvenlik kapıları (paketten bağımsız, KeyLab zorunlu tutar)
 
 1. Kilit dosyasında olmayan paket **çalıştırılmaz** (üçüncü taraf paket yok).
 2. Eylem, ön koşul eylemi (`requires`) aynı oturumda başarıyla bitmeden açılmaz.
@@ -245,26 +251,27 @@ Geriye dönük uyum: `score` yoksa `hardening_index` okunur (linux-hardening). D
 
 ## 10. Sürümleme ve uyumluluk
 
-- Paket sürümü semver. `sshpocket_api` tamsayıdır: **geriye uyumsuz** değişiklikte artar; sshpocket yalnızca bildiği aralığı
-  çalıştırır, diğerlerini "bu paket daha yeni bir sshpocket gerektirir" diye reddeder.
+- Paket sürümü semver. `sshpocket_api` tamsayıdır: **geriye uyumsuz** değişiklikte artar; KeyLab yalnızca bildiği aralığı
+  çalıştırır, diğerlerini "bu paket daha yeni bir KeyLab gerektirir" diye reddeder.
 - Yeni **isteğe bağlı** alanlar `sshpocket_api`'yi artırmaz; bilinmeyen alanlar yok sayılır, bilinmeyen **zorunlu** davranışlar
-  `required_features[]` ile bildirilir ve sshpocket tanımıyorsa reddeder.
+  `required_features[]` ile bildirilir ve KeyLab tanımıyorsa reddeder.
 
-## 11. linux-hardening ile uyum (bugünkü durum)
+## 11. linux-hardening ile uyum
 
-| Standart gereği | linux-hardening v0.1.0 | Yapılacak |
-|---|---|---|
-| Paket adı, etiket, `.sig`, ad alanı | ✅ | – |
-| Arşiv kökü `<id>-<sürüm>/` | ✅ | – |
-| `component.json` (makine-okunur) | ❌ yalnızca `component.yml` | **Issue:** paket üretimine YAML'dan türetilmiş `component.json` eklensin (imzalı arşivde) |
-| `runner: ansible` alanı | ❌ (örtük) | Issue'ya dahil |
-| `effects`, `requires_sudo`, `requires`, `invoke`, `inventory_group` | ✅ | – |
-| `confirm`, `warnings[]` | ❌ | Issue'ya dahil (şimdilik sshpocket varsayılanları: yıkıcılarda sunucu adı yazdırma) |
-| `vars[]` tür/varsayılan/uyarı | ❌ ad listesi | Mevcut issue [#29](https://github.com/syhgorath/linux-hardening/issues/29) |
-| `rollback_status` makine-okunur sonuç satırı | ❌ | Mevcut issue [#28](https://github.com/syhgorath/linux-hardening/issues/28); biçim bu belgenin §8'ine uyarlanmalı |
-| Hassas çıktı kullanıcı klasörüne | ✅ (`hardening_scan_dir`) | – |
+linux-hardening bu standardın ilk paketidir ve tüm gereklere uyar (0.13.0 itibarıyla; ilk durum v0.1.0'da çoğu madde eksikti). Mekanik uyum
+`keylab components validate` ile ve paketin kendi `scripts/check-consistency.py`'siyle denetlenir.
 
-> Kural: linux-hardening reposunda kod/PR yazılmaz; yukarıdaki farklar **issue** olarak açılır.
+| Standart gereği | linux-hardening |
+|---|---|
+| Paket adı, etiket, `.sig`, ad alanı; arşiv kökü `<id>-<sürüm>/` | ✅ |
+| `component.json` (imzalı arşivde; `component.yml`'den türetilir), `runner: ansible` | ✅ |
+| `effects`, `requires_sudo`, `requires`, `invoke`, `inventory_group` | ✅ |
+| `confirm`, `warnings[]` | ✅ |
+| `vars[]` tür/varsayılan/uyarı | ✅ |
+| `rollback_status` makine-okunur sonuç satırı (§8) | ✅ |
+| Hassas çıktı kullanıcı klasörüne (`hardening_scan_dir`) | ✅ |
+
+> Kural: linux-hardening reposunda kod/PR yazılmaz; bu belgeyle farklar **issue** olarak açılır.
 
 ## 12. Yeni paket yazma kontrol listesi
 
@@ -275,25 +282,25 @@ Geriye dönük uyum: `score` yoksa `hardening_index` okunur (linux-hardening). D
 - [ ] Sürüm üçlüsü tutarlı: `VERSION`, `component.json`, etiket; arşiv kökü `<id>-<sürüm>/`
 - [ ] `ssh-keygen -Y sign -n sshpocket-component` ile imzalı; `.sig` yanında
 - [ ] Salt okunur olmayan eylemin geri alma/kurtarma yolu belgelenmiş (kapsamı dürüstçe yazılı)
-- [ ] sshpocket reposuna **tek satır** (kilit dosyası) ekleyen PR açıldı; başka kod değişikliği gerekmedi
+- [ ] KeyLab reposuna **tek satır** (kilit dosyası) ekleyen PR açıldı; başka kod değişikliği gerekmedi
 
-**Otomatik denetim:** bu listenin mekanik kısmını `./sshpocket components validate <kurulu-paket | dizin | <id>-<sürüm>.tar.gz> [--strict]` denetler
+**Otomatik denetim:** bu listenin mekanik kısmını `keylab components validate <kurulu-paket | dizin | <id>-<sürüm>.tar.gz> [--strict]` denetler
 (statik: ansible/ssh/ağ çalıştırmaz, paketten hiçbir şey çalıştırmaz; arşiv yalnızca güvenliyse açılır). Çıktı `--doctor` gibi ✅ / ⚠️ / ❌; ❌ varsa çıkış kodu 1,
-`--strict` ile uyarılar da hata sayılır; `--unsigned` imzalamadan önceki denetimde `.sig` uyarısını atlar. Paket reposunun CI'ı için `sistem/Helpers/component_validate.py` ve `component_manifest.py` kopyalanıp
-`python3 -I component_validate.py <dizin>` çalıştırılabilir.
+`--strict` ile uyarılar da hata sayılır; `--unsigned` imzalamadan önceki denetimde `.sig` uyarısını atlar. Paket reposunun CI'ı için KeyLab'ın yayımlanmış ikilisiyle aynı komut kullanılmalıdır. **Dikkat:** eski sshpocket'ten kopyalanmış Python doğrulayıcı (`component_validate.py`) artık güncellenmiyor; yeni denetimleri (terminal/akış alanları, kart özeti sudo uyarısı …) içermez.
 
 | Madde | `validate` |
 |---|---|
 | `component.json` geçerli, `sshpocket_api: 1`, en az bir `supported` profil | ❌ hata |
 | Sürüm üçlüsü: `VERSION` = `component.json`; arşiv adı/kökü `<id>-<sürüm>/` | ❌ hata |
 | `requirements.txt` var, hepsi `==` sabit ve `--hash=sha256:` içerir; URL/VCS/`-e`/`-r` yok | ❌ hata |
-| Her eylemin `cmd`'si `ansible-playbook <var olan, paket içi, göreli playbook>` | ❌ hata |
+| Her eylemin `cmd`'si `ansible-playbook <var olan, paket içi, göreli playbook>`; `terminal: true` eylem bunun yerine bildirilen paket içi betiktir (`scripts/<ad>.sh`, sembolik bağ değil, en çok 256 KB) | ❌ hata |
 | Paket içinde sembolik bağ, özel anahtar bloğu, `.env`/`id_*`/`.pem` yok | ❌ hata |
 | Yapılandırma değiştiren eylemin salt okunur ön koşulu (`preview`), `warnings`'i ve `requires_sudo`'su var | ⚠️ uyarı. Ön koşul beklenmeyenler: adı `rollback`/`recover`/`restore`/`undo` ile başlayan kurtarma eylemleri (kontrol kaybından sonra da çalışmalı) ve yalnızca `installs-package` etkisi olan eylemler (örn. denetim tarayıcısı kuran `audit`) |
 | `outputs.format` varsa playbook'ta `SSHPOCKET_RESULT <id>.<eylem>` çıktısı var | ⚠️ uyarı (dinamik üretilen metin yanlış alarm verebilir) |
 | Değişken adı parola/token/anahtar izlenimi vermiyor (bool/int değişkenler hariç); her değişken kullanılıyor; üst veri (tür) var | ⚠️ uyarı |
 | Değiştiren eylem için belgede geri alma/kurtarma anlatılmış (anahtar sözcük) | ⚠️ uyarı |
-| `.sig` arşivin yanında | ⚠️ uyarı (imzayı `scripts/lock-component.sh` doğrular) |
+| Ayar kartının özet eylemi ya da okuma eylemi `requires_sudo: true` (arayüz arka planda çalıştıramaz, terminalde açılır) | ⚠️ uyarı |
+| `.sig` arşivin yanında | ⚠️ uyarı (imzayı kilit yazılırken `keylab components lock` doğrular) |
 | Geri almanın kapsamı dürüstçe yazılı mı; kilit PR'ının tek satır olması | elle (insan kontrolü) |
 
 ## 13. Kararlar (2026-10-11)
@@ -301,19 +308,19 @@ Geriye dönük uyum: `score` yoksa `hardening_index` okunur (linux-hardening). D
 | # | Soru | Karar |
 |---|---|---|
 | 1 | Bildirim biçimi | **`component.json`** (okuma `python3 -I` + stdlib `json`). `component.yml` yalnızca insan-okunur kaynak; paket üretimi JSON'u ondan türetir. |
-| 2 | `runner: script` | **Uygulandı** (sshpocket 3.6.17+): betik hedef sunucuda çalışır (§7). |
-| 3 | `confirm` | sshpocket **asgari kuralı** koyar (§5); paket yalnızca sıkılaştırabilir, gevşetemez. |
+| 2 | `runner: script` | **Uygulandı** (3.6.17+): betik hedef sunucuda çalışır (§7). |
+| 3 | `confirm` | KeyLab **asgari kuralı** koyar (§5); paket yalnızca sıkılaştırabilir, gevşetemez. |
 | 4 | Sonuç satırı | Tek satır `SSHPOCKET_RESULT <id>.<eylem> key=value …` (§8); linux-hardening#28 buna uyarlanır. |
 | 5 | Bildirim özeti kilitte | **Hayır**: bildirim zaten imzalı arşivin içinde; kilit dosyası arşivin sha256'sını taşır. |
 
-Bu kararlarla standart **v1 kabul edilmiştir**; uygulama sırası: 2.0 (kilit dosyası + imza doğrulama) → 2.1 (kurulum)
+Bu kararlarla standart **v1 kabul edilmiştir**; uygulama sırası (tamamlandı): 2.0 (kilit dosyası + imza doğrulama) → 2.1 (kurulum)
 → 2.2 (bildirim okuma) → 2.3 (`--doctor` + venv) → 2.4 (`--update` entegrasyonu). linux-hardening tarafı farkları (§11) **issue** olarak izlenir.
 
 ## 14. Kararlar (2026-10-16, linux-hardening#33 / sshpocket#40)
 
 | # | Soru | Karar |
 |---|---|---|
-| 6 | `invoke.append` yer tutucuları | `<inventory>` ve `<server>` kabul (`^<[a-z0-9_ -]{1,40}>$`). `-e @<dosya>` pakette **yok**: değişken dosyasını sshpocket verir (§7). |
-| 7 | `-i` / `--limit` | **Çalıştırıcı ekler** (geçici inventory'yi sshpocket üretir); paket bunları `invoke.append`'e yazmaz. `invoke.append` yalnızca ek bayraklar içindir (örn. `--ask-become-pass`, `interactive`). Yazılırsa çalıştırıcı yinelenen `-i`/`--limit` girdilerini atlar. |
-| 8 | `outputs.prefix` | `<id>.<eylem>` kısmını sshpocket bildirimdeki `id` ve eylem adından **türetir**. Pakette `prefix` varsa bununla birebir uyuşmalı; uyuşmazsa paket reddedilir. `keys` bildirimde kalır. |
+| 6 | `invoke.append` yer tutucuları | `<inventory>` ve `<server>` kabul (`^<[a-z0-9_ -]{1,40}>$`). `-e @<dosya>` pakette **yok**: değişken dosyasını KeyLab verir (§7). |
+| 7 | `-i` / `--limit` | **Çalıştırıcı ekler** (geçici inventory'yi KeyLab üretir); paket bunları `invoke.append`'e yazmaz. `invoke.append` yalnızca ek bayraklar içindir (örn. `--ask-become-pass`, `interactive`). Yazılırsa çalıştırıcı yinelenen `-i`/`--limit` girdilerini atlar. |
+| 8 | `outputs.prefix` | `<id>.<eylem>` kısmını KeyLab bildirimdeki `id` ve eylem adından **türetir**. Pakette `prefix` varsa bununla birebir uyuşmalı; uyuşmazsa paket reddedilir. `keys` bildirimde kalır. |
 | 9 | Sonuç satırı ayrıştırma | Satır başı varsayılmaz: `^\s*SSHPOCKET_RESULT\s+` ile aranır (Ansible'ın `msg:` bloğu altında girintili gelir). |
