@@ -32,7 +32,7 @@ Bu işlevlerin çoğu, eski kabuk/Python motorunun Go karşılığıdır ("Kabuk
 ## Dikkat
 
 - `joinDir` ve `fileExists` **hiçbir yerde** kullanılmıyor (test dahil). Güvenle silinebilir; yalnızca kararı belgelemek için duruyorlar.
-- Canlı eşlik testleri CI'da çalışmaz (kabuk motoru depoda yok). Motoru geri yüklemek için depo kökünde:
+- Canlı eşlik testleri `go` CI işinde atlanır (kabuk motoru depoda yok), ama `esdeger` CI işi motoru `kabuk-referansi` etiketinden geri yükleyip macOS'ta koşturur. Yerelde aynısı için depo kökünde:
   `git archive kabuk-referansi referans | tar -x` ve ardından `go test ./...`. Bu koşuda eşlik testleri çalışır ve yukarıdaki işlevleri gerçekten doğrular.
 - Bir işlevi **üretime bağlamak** istenirse önce eşlik testinin geçtiğini (motor geri yüklüyken) doğrulayın.
 - Bir işlevi **silmek** istenirse aynı değişiklikte onu çağıran eşlik testini de silin; `go vet ./...` ve `go test ./...` yeşil kalmalı.

@@ -45,6 +45,26 @@ jobs:
           go mod verify
           CGO_ENABLED=1 go vet -tags webview .
           CGO_ENABLED=1 go build -trimpath -tags webview -o /tmp/keylab-window . && /tmp/keylab-window version
+  # Canlı eşlik testleri: eski kabuk/Python motoru `kabuk-referansi` etiketinden geri yüklenir ve Go sonuçlarıyla yan yana koşturulur.
+  # `go` işi bu testleri atlar (motor depoda yok; yalnız kayıtlı altın dosyalar oynatılır). Gerçek paket (components/) ya da USB gerektirenler burada da atlanır.
+  # macOS: eşlik testlerinin doğrulandığı ortam (bash 3.2); yerel C, `go` işindeki gerekçeyle aynı.
+  esdeger:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # `kabuk-referansi` etiketi ve geçmişi gerekir
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Kabuk motorunu geri yükle (etiketten)
+        run: git archive kabuk-referansi referans | tar -x
+      - name: Testler (canlı eşlik, -short yok)
+        working-directory: go
+        env:
+          LC_ALL: C
+        run: go test ./... -count=1
   # Arayüz testleri: gerçek arayüz jsdom'da, kaydedilmiş API yanıtlarıyla (bkz. go/webtest/README.md). Yalnız geliştirme aracı; ikiliye girmez.
   web:
     runs-on: ubuntu-26.04
