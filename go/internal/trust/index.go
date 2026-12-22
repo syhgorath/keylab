@@ -190,6 +190,31 @@ func ParseIndex(raw []byte, now int64) (*Index, *ParseError) {
 	if !ok {
 		return nil, bad("üst düzey değer nesne olmalı")
 	}
+	idx, perr := parseIndexHeader(d, now)
+	if perr != nil {
+		return nil, perr
+	}
+	pk, ok := d["packages"].(map[string]any)
+	if !ok {
+		return nil, bad("packages nesne olmalı")
+	}
+	ids := make([]string, 0, len(pk))
+	for k := range pk {
+		ids = append(ids, k)
+	}
+	sort.Strings(ids)
+	for _, pid := range ids {
+		p, perr := parseIndexPkg(pid, pk[pid])
+		if perr != nil {
+			return nil, perr
+		}
+		idx.Pkgs = append(idx.Pkgs, p)
+	}
+	return idx, nil
+}
+
+// parseIndexHeader: schema, serial ve geçerlilik penceresi (paketlerden önce, sırası değişmez).
+func parseIndexHeader(d map[string]any, now int64) (*Index, *ParseError) {
 	schema, ok := asInt64(d["schema"])
 	if !ok {
 		return nil, bad("schema yok")
@@ -218,72 +243,64 @@ func ParseIndex(raw []byte, now int64) (*Index, *ParseError) {
 	if now > valid {
 		return nil, &ParseError{fmt.Sprintf("indeksin süresi dolmuş (%s)", d["valid_until"]), 3}
 	}
-	pk, ok := d["packages"].(map[string]any)
+	return &Index{Serial: serial, IssuedAt: d["issued_at"].(string), ValidUntil: d["valid_until"].(string)}, nil
+}
+
+// parseIndexPkg: tek paket girdisini doğrular.
+func parseIndexPkg(pid string, ev any) (IndexPkg, *ParseError) {
+	if !IDValid(pid) {
+		return IndexPkg{}, bad("geçersiz paket kimliği: %s", pid)
+	}
+	e, ok := ev.(map[string]any)
 	if !ok {
-		return nil, bad("packages nesne olmalı")
+		return IndexPkg{}, bad("%s: girdi nesne olmalı", pid)
 	}
-	idx := &Index{Serial: serial, IssuedAt: d["issued_at"].(string), ValidUntil: d["valid_until"].(string)}
-	ids := make([]string, 0, len(pk))
-	for k := range pk {
-		ids = append(ids, k)
+	repo, rok := e["repo"].(string)
+	if !(rok && reRepo.MatchString(repo) && !strings.Contains(repo, "..")) {
+		return IndexPkg{}, bad("%s: repo geçersiz", pid)
 	}
-	sort.Strings(ids)
-	for _, pid := range ids {
-		if !IDValid(pid) {
-			return nil, bad("geçersiz paket kimliği: %s", pid)
+	ver, vok := e["version"].(string)
+	if !(vok && reVersion.MatchString(ver)) {
+		return IndexPkg{}, bad("%s: version geçersiz", pid)
+	}
+	if asset, _ := e["asset"].(string); asset != pid+"-"+ver+".tar.gz" {
+		return IndexPkg{}, bad("%s: asset adı '%s-%s.tar.gz' olmalı", pid, pid, ver)
+	}
+	sha, sok := e["sha256"].(string)
+	if !(sok && reSHA256.MatchString(sha)) {
+		return IndexPkg{}, bad("%s: sha256 geçersiz", pid)
+	}
+	req := defaultRequires
+	if rv, present := e["requires_sshpocket"]; present {
+		s, ok := rv.(string)
+		if !(ok && reVersion.MatchString(s)) {
+			return IndexPkg{}, bad("%s: requires_sshpocket geçersiz", pid)
 		}
-		e, ok := pk[pid].(map[string]any)
+		req = s
+	}
+	plats := []string{}
+	if pv, present := e["platforms"]; present {
+		l, ok := pv.([]any)
 		if !ok {
-			return nil, bad("%s: girdi nesne olmalı", pid)
+			return IndexPkg{}, bad("%s: platforms geçersiz", pid)
 		}
-		repo, rok := e["repo"].(string)
-		if !(rok && reRepo.MatchString(repo) && !strings.Contains(repo, "..")) {
-			return nil, bad("%s: repo geçersiz", pid)
-		}
-		ver, vok := e["version"].(string)
-		if !(vok && reVersion.MatchString(ver)) {
-			return nil, bad("%s: version geçersiz", pid)
-		}
-		if asset, _ := e["asset"].(string); asset != pid+"-"+ver+".tar.gz" {
-			return nil, bad("%s: asset adı '%s-%s.tar.gz' olmalı", pid, pid, ver)
-		}
-		sha, sok := e["sha256"].(string)
-		if !(sok && reSHA256.MatchString(sha)) {
-			return nil, bad("%s: sha256 geçersiz", pid)
-		}
-		req := defaultRequires
-		if rv, present := e["requires_sshpocket"]; present {
-			s, ok := rv.(string)
-			if !(ok && reVersion.MatchString(s)) {
-				return nil, bad("%s: requires_sshpocket geçersiz", pid)
+		for _, p := range l {
+			s, ok := p.(string)
+			if !ok || !reIdxPlatform.MatchString(s) {
+				return IndexPkg{}, bad("%s: platforms geçersiz", pid)
 			}
-			req = s
+			plats = append(plats, s)
 		}
-		plats := []string{}
-		if pv, present := e["platforms"]; present {
-			l, ok := pv.([]any)
-			if !ok {
-				return nil, bad("%s: platforms geçersiz", pid)
-			}
-			for _, p := range l {
-				s, ok := p.(string)
-				if !ok || !reIdxPlatform.MatchString(s) {
-					return nil, bad("%s: platforms geçersiz", pid)
-				}
-				plats = append(plats, s)
-			}
-		}
-		yanked := false
-		if yv, present := e["yanked"]; present {
-			b, ok := yv.(bool)
-			if !ok {
-				return nil, bad("%s: yanked bool olmalı", pid)
-			}
-			yanked = b
-		}
-		idx.Pkgs = append(idx.Pkgs, IndexPkg{pid, repo, ver, pid + "-" + ver + ".tar.gz", sha, req, plats, yanked})
 	}
-	return idx, nil
+	yanked := false
+	if yv, present := e["yanked"]; present {
+		b, ok := yv.(bool)
+		if !ok {
+			return IndexPkg{}, bad("%s: yanked bool olmalı", pid)
+		}
+		yanked = b
+	}
+	return IndexPkg{pid, repo, ver, pid + "-" + ver + ".tar.gz", sha, req, plats, yanked}, nil
 }
 
 // Lines, Python betiğinin çıktısı gibi "meta|…" / "pkg|…" satırlarını üretir (karşılaştırma ve günlük için).
