@@ -67,6 +67,8 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/run/input", a.guard(a.runInputHandler))
 	mux.HandleFunc("/api/run/cancel", a.guard(a.runCancelHandler))
 	mux.HandleFunc("/api/about", a.guard(a.aboutHandler))
+	mux.HandleFunc("/api/evidence", a.guard(a.evidenceHandler))              // Evidence adaptörü (isteğe bağlı ayrı uygulama)
+	mux.HandleFunc("/api/evidence/report", a.guard(a.evidenceReportHandler)) // bkz. evidence.go
 	mux.HandleFunc("/api/profiles", a.guard(a.profilesHandler))
 	mux.HandleFunc("/api/server-draft", a.guard(a.serverDraftHandler))
 	mux.HandleFunc("/api/logs", a.guard(a.logsHandler))

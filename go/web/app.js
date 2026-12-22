@@ -1,5 +1,6 @@
 import { $, $$, t, esc, api, json, toast, ago, localTime, isOk, resHtml } from "./js/lib/util.js";
 import { initShortcuts } from "./js/ui/shortcuts.js";
+import { initEvidence } from "./js/ui/evidence.js"; // Evidence adaptörü (isteğe bağlı; Evidence açık değilse düğme görünmez)
 import { initContextMenu } from "./js/ui/context-menu.js";
 import { initSshImport } from "./js/ui/ssh-import.js";
 import { initWizard } from "./js/ui/wizard.js";
@@ -347,6 +348,7 @@ import { appState } from "./js/state.js";
 
   /* ---------------- Bağlam menüsü ---------------- */
   const { open: openShortcuts, close: closeShortcuts } = initShortcuts();
+  initEvidence();
   const sshImport = initSshImport({ load: () => load() });
   // sunucu eylemleri: bağlam menüsü ve Sunucular sayfasındaki kart düğmeleri (Terminal, Kopya, Yönet) aynı işleve gider
   const pickServer = async (a, name) => {
