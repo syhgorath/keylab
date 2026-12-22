@@ -122,49 +122,10 @@ func firstReleaseKey(path string) string {
 // LockComponent, işin kendisi. Çıkış kodu: 0 başarılı, 1 hata.
 func (c *Components) LockComponent(o LockOptions) int {
 	die := func(format string, a ...any) int { c.err("HATA: "+format+"\n", a...); return 1 }
-	if !trust.IDValid(o.ID) {
-		return die("geçersiz paket kimliği")
-	}
-	if !trust.VersionValid(o.Version) {
-		return die("geçersiz sürüm (X.Y.Z)")
-	}
 	lockPath := resolveLockPath(c.LockPath)
-	var lock *trust.Lock
-	var oldText string
-	if b, err := os.ReadFile(lockPath); err == nil {
-		oldText = string(b)
-		l, lerr := trust.LoadLock(lockPath)
-		if lerr != nil {
-			return die("mevcut components.lock geçersiz")
-		}
-		lock = l
-	} else {
-		lock = &trust.Lock{}
-	}
-	cur, _ := lock.Get(o.ID)
-	repo := o.Repo
-	if repo == "" {
-		repo = cur.Repo
-	}
-	if repo == "" {
-		return die("depo bilinmiyor: --repo sahip/depo verin")
-	}
-	if !trust.RepoValid(repo) {
-		return die("geçersiz depo adı")
-	}
-	signers := o.Signers
-	if signers == "" {
-		signers = cur.Signers
-	}
-	if signers == "" {
-		key := firstReleaseKey(o.ReleaseSigners)
-		if key == "" {
-			return die("imzacı anahtarı bulunamadı (%s); --signers verin", o.ReleaseSigners)
-		}
-		signers = `sshpocket-component namespaces="sshpocket-component" ` + key
-	}
-	if !trust.SignersValid(signers) {
-		return die("signers satırı geçersiz")
+	oldText, repo, signers, msg := lockPlan(o, lockPath)
+	if msg != "" {
+		return die("%s", msg)
 	}
 
 	work, err := os.MkdirTemp("", "sshpocket-lock.")
@@ -173,56 +134,12 @@ func (c *Components) LockComponent(o LockOptions) int {
 	}
 	defer os.RemoveAll(work)
 	archive, sigFile := filepath.Join(work, "pkg.tar.gz"), filepath.Join(work, "pkg.tar.gz.sig")
-	if o.Archive != "" {
-		if o.Sig == "" {
-			return die("LOCK_COMPONENT_SIG gerekli")
-		}
-		if copyFile(o.Archive, archive) != nil || copyFile(o.Sig, sigFile) != nil {
-			return die("arşiv/imza kopyalanamadı")
-		}
-	} else {
-		dl := c.Download
-		if dl == nil {
-			dl = trust.HTTPSDownload
-		}
-		url := fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s-%s.tar.gz", repo, o.Version, o.ID, o.Version)
-		if dl(url, archive, 50*1024*1024) != nil {
-			return die("indirilemedi: %s", url)
-		}
-		if dl(url+".sig", sigFile, 50*1024*1024) != nil {
-			return die("imza indirilemedi: %s.sig", url)
-		}
+	if msg := c.lockFetch(o, repo, archive, sigFile); msg != "" {
+		return die("%s", msg)
 	}
-
 	prefix := o.ID + "-" + o.Version
-	if trust.CheckArchive(archive, prefix) != nil {
-		return die("arşiv denetimi başarısız")
-	}
-	sgn, serr := trust.SignersFromLockLine(signers)
-	sigBytes, rerr := os.ReadFile(sigFile)
-	af, oerr := os.Open(archive)
-	if serr != nil || rerr != nil || oerr != nil {
-		return die("imza doğrulanamadı (signers/ad alanı/paket uyuşmuyor)")
-	}
-	verr := trust.Verify(sgn, trust.ComponentNamespace, trust.ComponentNamespace, sigBytes, af)
-	af.Close()
-	if verr != nil {
-		return die("imza doğrulanamadı (signers/ad alanı/paket uyuşmuyor)")
-	}
-
-	x := filepath.Join(work, "x")
-	if err := os.Mkdir(x, 0o700); err != nil || trust.ExtractArchive(archive, x) != nil {
-		return die("arşiv açılamadı")
-	}
-	mf := filepath.Join(x, prefix, "component.json")
-	if _, err := os.Stat(mf); err != nil {
-		return die("paket component.json içermiyor; kurulamaz, kilide yazılmadı (bkz. linux-hardening#30)")
-	}
-	if _, errs, code := manifest.ValidateFile(mf, o.ID, o.Version); code != 0 {
-		for _, e := range errs {
-			c.err("%s\n", e)
-		}
-		return die("component.json geçersiz (yukarıdaki nedenler); kilide yazılmadı")
+	if msg := c.lockVerify(o, signers, work, archive, sigFile, prefix); msg != "" {
+		return die("%s", msg)
 	}
 
 	sha, err := trust.FileSHA256(archive)
@@ -235,23 +152,136 @@ func (c *Components) LockComponent(o LockOptions) int {
 		c.out("(yalnızca gösterildi; yazmak için --write)\n")
 		return 0
 	}
-
-	text := trust.ReplaceLockEntry(oldText, entry)
-	newFile := filepath.Join(work, "lock.new")
-	if err := os.WriteFile(newFile, []byte(text), 0o644); err != nil {
-		return die("geçici dosya yazılamadı")
-	}
-	if _, err := trust.LoadLock(newFile); err != nil {
-		return die("üretilen kilit dosyası geçersiz; yazılmadı")
-	}
-	tmp := lockPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return die("components.lock yazılamadı")
-	}
-	if err := os.Rename(tmp, lockPath); err != nil {
-		os.Remove(tmp)
-		return die("components.lock yazılamadı")
+	if msg := writeLock(lockPath, work, oldText, entry); msg != "" {
+		return die("%s", msg)
 	}
 	c.out("✅ components.lock güncellendi: %s %s\n", o.ID, o.Version)
 	return 0
+}
+
+// lockPlan: girdileri doğrular; mevcut kilidi okur; depo ve signers satırını belirler. msg != "" → hata iletisi.
+func lockPlan(o LockOptions, lockPath string) (oldText, repo, signers, msg string) {
+	if !trust.IDValid(o.ID) {
+		return "", "", "", "geçersiz paket kimliği"
+	}
+	if !trust.VersionValid(o.Version) {
+		return "", "", "", "geçersiz sürüm (X.Y.Z)"
+	}
+	var lock *trust.Lock
+	if b, err := os.ReadFile(lockPath); err == nil {
+		oldText = string(b)
+		l, lerr := trust.LoadLock(lockPath)
+		if lerr != nil {
+			return "", "", "", "mevcut components.lock geçersiz"
+		}
+		lock = l
+	} else {
+		lock = &trust.Lock{}
+	}
+	cur, _ := lock.Get(o.ID)
+	repo = o.Repo
+	if repo == "" {
+		repo = cur.Repo
+	}
+	if repo == "" {
+		return "", "", "", "depo bilinmiyor: --repo sahip/depo verin"
+	}
+	if !trust.RepoValid(repo) {
+		return "", "", "", "geçersiz depo adı"
+	}
+	signers = o.Signers
+	if signers == "" {
+		signers = cur.Signers
+	}
+	if signers == "" {
+		key := firstReleaseKey(o.ReleaseSigners)
+		if key == "" {
+			return "", "", "", fmt.Sprintf("imzacı anahtarı bulunamadı (%s); --signers verin", o.ReleaseSigners)
+		}
+		signers = `sshpocket-component namespaces="sshpocket-component" ` + key
+	}
+	if !trust.SignersValid(signers) {
+		return "", "", "", "signers satırı geçersiz"
+	}
+	return oldText, repo, signers, ""
+}
+
+// lockFetch: arşiv ve imzayı yerel dosyadan kopyalar ya da GitHub Release'ten (yalnız HTTPS) indirir.
+func (c *Components) lockFetch(o LockOptions, repo, archive, sigFile string) string {
+	if o.Archive != "" {
+		if o.Sig == "" {
+			return "LOCK_COMPONENT_SIG gerekli"
+		}
+		if copyFile(o.Archive, archive) != nil || copyFile(o.Sig, sigFile) != nil {
+			return "arşiv/imza kopyalanamadı"
+		}
+		return ""
+	}
+	dl := c.Download
+	if dl == nil {
+		dl = trust.HTTPSDownload
+	}
+	url := fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s-%s.tar.gz", repo, o.Version, o.ID, o.Version)
+	if dl(url, archive, 50*1024*1024) != nil {
+		return "indirilemedi: " + url
+	}
+	if dl(url+".sig", sigFile, 50*1024*1024) != nil {
+		return "imza indirilemedi: " + url + ".sig"
+	}
+	return ""
+}
+
+// lockVerify: arşiv denetimi → imza → component.json (kurulabilirlik). Geçersiz manifest nedenleri ayrıca yazılır.
+func (c *Components) lockVerify(o LockOptions, signers, work, archive, sigFile, prefix string) string {
+	if trust.CheckArchive(archive, prefix) != nil {
+		return "arşiv denetimi başarısız"
+	}
+	sgn, serr := trust.SignersFromLockLine(signers)
+	sigBytes, rerr := os.ReadFile(sigFile)
+	af, oerr := os.Open(archive)
+	if serr != nil || rerr != nil || oerr != nil {
+		return "imza doğrulanamadı (signers/ad alanı/paket uyuşmuyor)"
+	}
+	verr := trust.Verify(sgn, trust.ComponentNamespace, trust.ComponentNamespace, sigBytes, af)
+	af.Close()
+	if verr != nil {
+		return "imza doğrulanamadı (signers/ad alanı/paket uyuşmuyor)"
+	}
+
+	x := filepath.Join(work, "x")
+	if err := os.Mkdir(x, 0o700); err != nil || trust.ExtractArchive(archive, x) != nil {
+		return "arşiv açılamadı"
+	}
+	mf := filepath.Join(x, prefix, "component.json")
+	if _, err := os.Stat(mf); err != nil {
+		return "paket component.json içermiyor; kurulamaz, kilide yazılmadı (bkz. linux-hardening#30)"
+	}
+	if _, errs, code := manifest.ValidateFile(mf, o.ID, o.Version); code != 0 {
+		for _, e := range errs {
+			c.err("%s\n", e)
+		}
+		return "component.json geçersiz (yukarıdaki nedenler); kilide yazılmadı"
+	}
+	return ""
+}
+
+// writeLock: yeni kilit metnini üretir, geçerliliğini denetler ve atomik (tmp + rename) yazar.
+func writeLock(lockPath, work, oldText string, entry trust.LockEntry) string {
+	text := trust.ReplaceLockEntry(oldText, entry)
+	newFile := filepath.Join(work, "lock.new")
+	if err := os.WriteFile(newFile, []byte(text), 0o644); err != nil {
+		return "geçici dosya yazılamadı"
+	}
+	if _, err := trust.LoadLock(newFile); err != nil {
+		return "üretilen kilit dosyası geçersiz; yazılmadı"
+	}
+	tmp := lockPath + ".tmp"
+	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
+		return "components.lock yazılamadı"
+	}
+	if err := os.Rename(tmp, lockPath); err != nil {
+		os.Remove(tmp)
+		return "components.lock yazılamadı"
+	}
+	return ""
 }
