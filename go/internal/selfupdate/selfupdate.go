@@ -199,7 +199,7 @@ func (u *Updater) Run(checkOnly bool) (code int, updated bool) {
 		u.out("❌ İkilinin bildirdiği sürüm (%s) istenenle (%s) uyuşmuyor, kurulmadı.\n", strings.TrimPrefix(reported, "sshpocket "), latest)
 		return 1, false
 	}
-	u.out("\n──── Güncelleme özeti ────\n  %-9s %s → %s\n  %-9s ✅ doğrulandı\n───────────────────────────\n", "sshpocket", cur, latest, "imza")
+	u.out("\n──── Güncelleme özeti ────\n  %-9s %s → %s\n  %-9s ✅ doğrulandı\n───────────────────────────\n", "KeyLab", cur, latest, "imza")
 	if !u.confirm("Kurulsun mu? (sunucularınız/anahtarlarınız ve components/ korunur, yedek alınır)") {
 		u.out("İptal edildi.\n")
 		return 1, false
@@ -210,7 +210,7 @@ func (u *Updater) Run(checkOnly bool) (code int, updated bool) {
 		u.out("❌ Güncelleme başarısız.\n")
 		return 1, false
 	}
-	u.out("💾 Yedek: %s\n\n✅ Güncellendi: %s → %s. sshpocket'ı yeniden başlatın.\n", backup, cur, latest)
+	u.out("💾 Yedek: %s\n\n✅ Güncellendi: %s → %s. KeyLab'ı yeniden başlatın.\n", backup, cur, latest)
 	return 0, true
 }
 

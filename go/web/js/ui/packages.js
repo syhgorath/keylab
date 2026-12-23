@@ -86,7 +86,7 @@ export function initPackages(hooks) {
 
   /* imzalı paket indeksi: motorun `--components update` raporu (ağdan alınır, imzası motor tarafından doğrulanır) */
   let updRep = null, updAt = 0, updBusy = false, updErr = "", pkgRepo = {}, pkgInfo = {}, discQ = "", discF = "all";
-  const VERDICT = { upgrade: ["warn", "⬆ yükseltilebilir"], install: ["info", "📥 kurulabilir"], current: ["ok", "✔ güncel"], yanked: ["danger", "🚫 önerilmiyor (yanked)"], "needs-sshpocket": ["warn", "⏸ sshpocket güncellemesi gerekli"], "other-repo": ["danger", "başka depo gösteriyor"], "below-floor": ["danger", "kilit tabanının altında"], conflict: ["danger", "çelişki"], unknown: ["plain", "bilinmiyor"] };
+  const VERDICT = { upgrade: ["warn", "⬆ yükseltilebilir"], install: ["info", "📥 kurulabilir"], current: ["ok", "✔ güncel"], yanked: ["danger", "🚫 önerilmiyor (yanked)"], "needs-sshpocket": ["warn", "⏸ KeyLab güncellemesi gerekli"], "other-repo": ["danger", "başka depo gösteriyor"], "below-floor": ["danger", "kilit tabanının altında"], conflict: ["danger", "çelişki"], unknown: ["plain", "bilinmiyor"] };
   /* Sayfada tek satırlık özet; ayrıntı ve eylemler modalda */
   const updUp = () => updRep && updRep.ok ? updRep.rows.filter(r => r.verdict === "upgrade" || r.verdict === "install").length : 0;
   const isUpdDlg = () => isDlgOpen() && $("#dlg-title").textContent === "Güncellemeler";

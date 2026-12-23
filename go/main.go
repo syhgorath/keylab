@@ -350,7 +350,7 @@ func main() {
 	app := newApp(ln, sd, cd, st, stale, traceCleanup, agentStop)
 	handleSignals(app)
 	mux := app.routes()
-	fmt.Println("sshpocket (Go deneme):", fmt.Sprintf("http://%s/?t=%s", app.host, app.token))
+	fmt.Println("KeyLab (Go deneme):", fmt.Sprintf("http://%s/?t=%s", app.host, app.token))
 	fmt.Println("sunucular:", sd, "| components:", cd, "| durum:", st, "| durdurmak için Ctrl-C")
 	if opts.browserMode == "window" && !opts.noOpen {
 		serveWindow(app, ln, mux)
