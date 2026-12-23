@@ -10,7 +10,7 @@
 > 4. `state.keys[]` ile `compare` `set`, `ordered` ya da `present` olmalıdır (`exact` reddedilir).
 > 5. Son okuma başarısızsa ya da paketin başka bir sürümündense durum **bilinmiyor** olur (eski değerle "sapma" uydurulmaz).
 >
-> Önceki öneri [`go/PAKET-BOLUMLERI-TASLAK.md`](../go/PAKET-BOLUMLERI-TASLAK.md) (`sections`) uygulanmadı.
+> Önceki öneri [`docs/arsiv/PAKET-BOLUMLERI-TASLAK.md`](arsiv/PAKET-BOLUMLERI-TASLAK.md) (`sections`) uygulanmadı ve kaldırıldı.
 
 ## 1. Amaç ve verilen kararlar
 
