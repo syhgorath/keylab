@@ -1,11 +1,11 @@
 # Yayın biçimi: imzalı tek ikili (karar: 2026-11-07)
 
-**Ne dağıtılır:** macOS 27+ ve Apple Silicon (arm64) için tek dosya `sshpocket` (`keylab-X.Y.Z-darwin-arm64`, ad-hoc `codesign`'lı). Intel/universal ve eski macOS için yayın yapılmaz. Web arayüzü ikilinin içinde gömülüdür.
+**Ne dağıtılır:** macOS 27+ ve Apple Silicon (arm64) için tek dosya `sshpocket` (`keylab-X.Y.Z-darwin-arm64`, ad-hoc `codesign`'lı). Eski macOS için yayın yapılmaz. Web arayüzü ikilinin içinde gömülüdür.
 GitHub Release varlıkları (X.Y.Z sürümü için), her biri aynı adla `.sig` ile:
 
 - `keylab-X.Y.Z-macos.zip`: içinde `KeyLab.app` (arm64 ikili, ad-hoc imzalı; çift tıklanır; `go/scripts/package-app.sh` üretir). Kullanıcıların asıl indireceği dosya. Eski adlı kopyası yoktur. `./sshpocket update` bu zip'i hedeflemez (yalnız ikilinin kendi güncellemesi içindir); `.app` içindeki ikiliyi değiştirmek paketin imza mührünü bozar (denendi: `codesign --verify` "code has no resources but signature indicates they must be present"). `.app` kullanıcıları **Ayarlar > Güncelleme**'yi kullanır (4.0.11+): bu zip indirilir, `.sig` release anahtarıyla doğrulanır, `.app` bütünüyle değiştirilir (aşağıya bakın).
 - `keylab-X.Y.Z-darwin-arm64` (USB ve `update` için)
-- (4.0.5'ten itibaren `-darwin-universal`, `-darwin-amd64` ve eski `sshpocket-X.Y.Z-…` adlı kopyalar YAYIMLANMAZ.)
+- (4.0.5'ten itibaren eski `sshpocket-X.Y.Z-…` adlı kopyalar YAYIMLANMAZ.)
 - `.app` paketi `LSMinimumSystemVersion` 27.0 ile gelir; eski macOS'ta açılmaz.
 
 İmza: SSHSIG, ad alanı `sshpocket-release`, anahtar `release_signers` dosyasındaki (kök klasör ya da `sistem/`) public key. Kabuk dönemindeki anahtar aynen kullanılır.

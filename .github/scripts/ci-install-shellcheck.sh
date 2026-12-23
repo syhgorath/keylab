@@ -11,7 +11,6 @@ VERSION="0.11.0"
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)  asset="linux.x86_64";   sha="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198" ;;
     Darwin-arm64)  asset="darwin.aarch64"; sha="56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79" ;;
-    Darwin-x86_64) asset="darwin.x86_64";  sha="3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6" ;;
     *) echo "desteklenmeyen platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 if [ "${SC_PRINT_ONLY:-0}" = "1" ]; then echo "$asset $sha"; exit 0; fi

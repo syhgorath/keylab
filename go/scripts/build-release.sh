@@ -4,7 +4,7 @@
 #   SSHPOCKET_SIGNING_KEY=~/.ssh/sshpocket_release go/scripts/build-release.sh [--dry-run]
 #
 # Çıktı (go/dist/): keylab-X.Y.Z-darwin-arm64 ve .sig (SSHSIG, ad alanı sshpocket-release) + KeyLab.app zip'i. Yalnız Apple Silicon ve güncel macOS (27+):
-# amd64/universal ve eski sshpocket-… adlı kopyalar 4.0.5'ten itibaren üretilmez.
+# Eski sshpocket-… adlı kopyalar 4.0.5'ten itibaren üretilmez.
 # Sürüm kökteki VERSION dosyasından alınır ve ikiliye gömülür (-X main.buildVersion). Özel anahtar ASLA repoya/CI'a konmaz.
 # Sonraki adımlar sizde: etiket, GitHub Release'e yükleme (RELEASING.md).
 set -euo pipefail
