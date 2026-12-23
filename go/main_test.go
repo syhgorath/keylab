@@ -342,13 +342,14 @@ func TestCheckUpdatesWithRealIndex(t *testing.T) {
 	}
 }
 
-// ---- sunucu ekleme (motorun gerçek işlevleri; USB yoksa atlanır)
+// ---- sunucu ekleme (Go kütüphanesi; USB gerekmez)
 
+// serverTestApp: geçici sunucu ve bileşen klasörü; "OS=" değeri paketlerin profiles listesinden doğrulandığı için ubuntu-26.04 profilli
+// küçük bir paket yazılır.
 func serverTestApp(t *testing.T) *App {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/ModuleFiles.sh"); err != nil {
-		t.Skip("USB motoru yok")
-	}
-	return &App{serversDir: t.TempDir() + "/servers", compDir: "/Volumes/test/components", jobs: map[string]*Job{}, up: map[string]bool{}}
+	comp := t.TempDir()
+	writePkg(t, comp, "demo", "0.1.0", `{"id":"demo","version":"0.1.0","name":"Demo","description":"d","profiles":[{"id":"ubuntu-26.04","status":"supported"}],"actions":{"durum":{"effects":[]}},"vars":[]}`)
+	return &App{serversDir: t.TempDir() + "/servers", compDir: comp, jobs: map[string]*Job{}, up: map[string]bool{}}
 }
 
 func TestCreateServer(t *testing.T) {
@@ -391,9 +392,6 @@ func TestCreateServer(t *testing.T) {
 func TestRenameAndRemoveServer(t *testing.T) {
 	a := serverTestApp(t)
 	a.stateDir = t.TempDir()
-	if _, err := os.Stat("/Volumes/test/sistem/ModuleManager.sh"); err != nil {
-		t.Skip("ModuleManager.sh yok")
-	}
 	if _, err := a.createServer("eski_ad", "192.0.2.10", "admin", "22", ""); err != nil {
 		t.Fatal(err)
 	}
