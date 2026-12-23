@@ -97,7 +97,10 @@ func ProbeArgs(user, host, port, key string, knownHosts []string) []string {
 		"-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "IdentitiesOnly=yes",
 		"-o", "PreferredAuthentications=none", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes"}
 	a = append(a, knownHosts...)
-	return append(a, "-i", key, "-p", port, user+"@"+host, "true")
+	if key != "" {
+		a = append(a, "-i", key)
+	}
+	return append(a, "-p", port, user+"@"+host, "true")
 }
 
 // Probe, ssh'ı çalıştırıp hata çıktısını döndürür (testte değiştirilir).

@@ -77,6 +77,9 @@ func TestHostKeyHelpers(t *testing.T) {
 			t.Errorf("yoklama argümanlarında %q yok: %s", want, j)
 		}
 	}
+	if k := strings.Join(ProbeArgs("u", "h", "22", "", nil), " "); strings.Contains(k, "-i") || !strings.Contains(k, "-p 22 u@h true") {
+		t.Errorf("anahtarsız yoklamada -i olmamalı: %s", k)
+	}
 	if strings.Contains(j, "StrictHostKeyChecking=no") || strings.Contains(j, "accept-new") {
 		t.Error("yoklama anahtarı kabul etmemeli")
 	}

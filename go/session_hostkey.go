@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"keylab/internal/platform"
 	"keylab/internal/sshsession"
 )
 
@@ -23,8 +24,7 @@ type hostKeyIO struct {
 }
 
 func stdHostKeyIO() hostKeyIO {
-	st, err := os.Stdin.Stat()
-	return hostKeyIO{in: bufio.NewReader(os.Stdin), out: os.Stdout, errw: os.Stderr, interactive: err == nil && st.Mode()&os.ModeCharDevice != 0}
+	return hostKeyIO{in: bufio.NewReader(os.Stdin), out: os.Stdout, errw: os.Stderr, interactive: platform.IsTerminal(os.Stdin)}
 }
 
 // resolveHostKeyChange, değişmiş anahtarı kullanıcıya anlatır. Eski kayıt silindiyse true döner (çağıran bir kez yeniden dener).
