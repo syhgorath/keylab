@@ -44,9 +44,18 @@ func sessionOpenCommand(args []string) int {
 	if v, _ := servers.Get(filepath.Join(args[0], args[1]), "TWOFA"); v == "yes" {
 		fmt.Println("   Sunucu doğrulama kodu sorarsa buraya yazın.")
 	}
-	cmd := exec.Command("ssh", sshsession.OpenArgs(user, host, port, key, envx.KnownHostsOption())...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil || !sshsession.Alive(user, host, port) {
+	known := envx.KnownHostsOption()
+	open := func() bool {
+		cmd := exec.Command("ssh", sshsession.OpenArgs(user, host, port, key, known)...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return cmd.Run() == nil && sshsession.Alive(user, host, port)
+	}
+	detect := func() *sshsession.HostKeyChange { return sshsession.DetectHostKeyChange(user, host, port, key, known) }
+	switch openWithHostKeyRecovery(open, detect, stdHostKeyIO(), known) {
+	case sessionHostKey:
+		fmt.Fprintln(os.Stderr, "⛔ Oturum açılamadı: sunucunun SSH anahtarı kayıtlıdan farklı (ayrıntı yukarıda).")
+		return 1
+	case sessionFailed:
 		fmt.Fprintln(os.Stderr, "⛔ Oturum açılamadı. Kodu ve (varsa) knock ayarını kontrol edip yeniden deneyin.")
 		return 1
 	}
