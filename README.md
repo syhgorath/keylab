@@ -46,7 +46,7 @@ Her sunucu `servers/<ad>/` altında bir klasördür; passphrase macOS Keychain'd
 
 | Ne | Not |
 |---|---|
-| macOS 27 veya üstü, Apple Silicon (arm64) | Yalnızca güncel macOS ve Apple Silicon desteklenir; Intel ve eski macOS sürümleri için yayın yapılmaz |
+| macOS 27 veya üstü, Apple Silicon (arm64) | Yalnızca güncel macOS ve Apple Silicon desteklenir |
 | `ssh`, `ssh-keygen`, `ssh-add`, `ssh-copy-id`, `security`, `osascript`, `diskutil` | Hepsi macOS ile gelir; `./sshpocket doctor` eksik olanı söyler (hiçbir şey kurmaz) |
 | **Python ≥ 3.12** | Yalnızca **paketler** (Ansible) için; `brew install python@3.13`. sshpocket gerekli sanal ortamı kendisi kurar |
 

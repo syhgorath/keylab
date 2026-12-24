@@ -4,25 +4,19 @@ sshpocket'in hangi ortamlarda **gerçekten** denendiğini ve neyin denenmediğin
 
 | Ortam | Durum |
 |---|---|
-| **Intel Mac (x86_64), macOS 15.7.9, bash 3.2.57, OpenSSH 9.9p2** | ✅ Geliştirildi ve elle denendi |
 | **Apple Silicon (arm64, Apple M5 Pro), macOS 27.0.1 ve 27.2, bash 3.2.57, OpenSSH 10.3p1 / 10.5p1** | ✅ Elle denendi: `--doctor`, Keychain'deki passphrase ile `ssh-add`, `--components sync` ve `run` (Ubuntu 26.04.1 VM'inde `audit` → `preview` → `apply` → ikinci `preview`; parolalı sudo-rs dahil; Proxmox VE 9.2.21 VM'inde `apply` ve `audit`; bunlar 27.0.1'de. macOS 27.2'de `--doctor` yeniden denendi; ayrıca 27.2'de elle denendi: modül menüsünden **Terminal penceresi açma**, Finder'da **`start.command` çift tıklama**, `🛡️ Paketler` menüsünün **fzf görünümü**; sürüm 3.6.20 ile USB'den: sunucu türü ve `allow_from` soruları, `apply`, `pve_firewall_*`). ⚠️ Elle denenmedi: `🛡️ Paketler` menüsünün ok tuşlu (fzf'siz) görünümü, gerçek sunucuda knock |
-| **Apple Silicon (arm64), macOS 26.6.2, bash 3.2.57, OpenSSH 10.3p1 (GitHub Actions)** | ✅ **Otomatik testler** (Bats + ShellCheck, her PR'da). ⚠️ Elle/gerçek denenmedi: Keychain izin penceresi, Terminal açma, `start.command` çift tıklama |
 | Ubuntu 26.04 (yalnızca CI: GitHub Actions `ubuntu-26.04`, bash 5.3; ShellCheck + Bats testleri) | ✅ otomatik |
 | Linux üzerinde kullanım (Keychain/`osascript`/`diskutil` yok) | ❌ Desteklenmiyor |
 | Hedef sunucu: Ubuntu 26.04.1 (linux-hardening) | ✅ gerçek VM'de taze kurulum: Lynis 58 → 76, ikinci koşu `changed=0`, parolalı sudo-rs |
 | Hedef sunucu: Proxmox VE 9 (Debian 13, bir VM içinde; linux-hardening `proxmox-host` platformu) | ✅ `apply` ve `audit` (Lynis 82–84), `pve_firewall_preview` / `pve_firewall_apply` (geri alma güvenlik ağı kuruldu → yeni ssh bağlantısı ve web arayüzü doğrulandı → kapatıldı; ikinci önizleme `changed=0`), web arayüzü ve CT oluşturma sorunsuz. ⚠️ Kümeli Proxmox, gerçek donanım denenmedi; Raspberry Pi denenmedi |
 
-> Yukarıdaki satırlar (bash, Intel, `--doctor`, `start.command`, fzf menüsü) **kabuk dönemine (4.0 öncesi)** aittir; tarihçe olarak durur. Güncel Go sürümü (KeyLab 4.x) yalnızca macOS 27 / Apple Silicon hedefler.
+> Yukarıdaki satırlar (bash, `--doctor`, `start.command`, fzf menüsü) **kabuk dönemine (4.0 öncesi)** aittir; tarihçe olarak durur. Güncel Go sürümü (KeyLab 4.x) yalnızca macOS 27 / Apple Silicon hedefler.
 
 Apple Silicon'da veya yeni macOS'ta bir sorun görürseniz lütfen issue açın (macOS sürümü ve `uname -m` çıktısıyla).
 
 ## KeyLab uygulaması (4.0.x): gerçek ortamda neler denenmedi
 
-Go sürümü otomatik testlerle (Go + jsdom; gerçek `.app` + `codesign` ile güncelleme dahil) doğrulandı; macOS 27, Apple Silicon (arm64) tek hedeftir (yukarıdaki Intel/macOS 15 satırı kabuk dönemine aittir). **Gerçek ortamda denenmeyenler:** gerçek USB'de **Çıkış** akışı; knock dizisi olan gerçek sunucu (kasada knock); yazan bir eylemin gerçek VM'de akışı (modalın kapanması, bildirim); Keychain modunda gerçek passphrase kaydı; **uygulama içi güncellemenin GitHub üzerinden gerçek USB'de sonucu** (exFAT düzeltmesi 4.0.13'te geldi); Python yokken eylem öncesi uyarı penceresi; misafir modda WebKit verisi temizliği; Cmd+Q sonrası artıkların sonraki açılışta temizlenmesi.
-
-## KeyLab uygulaması (4.0.x): gerçek ortamda neler denenmedi
-
-Go sürümü otomatik testlerle (Go + jsdom; gerçek `.app` + `codesign` ile güncelleme dahil) doğrulandı; macOS 27, Apple Silicon (arm64) tek hedeftir (yukarıdaki Intel/macOS 15 satırı kabuk dönemine aittir). **Gerçek ortamda denenmeyenler:** gerçek USB'de **Çıkış** akışı; knock dizisi olan gerçek sunucu (kasada knock); yazan bir eylemin gerçek VM'de akışı (modalın kapanması, bildirim); Keychain modunda gerçek passphrase kaydı; **uygulama içi güncellemenin GitHub üzerinden gerçek USB'de sonucu** (exFAT düzeltmesi 4.0.13'te geldi); Python yokken eylem öncesi uyarı penceresi; misafir modda WebKit verisi temizliği; Cmd+Q sonrası artıkların sonraki açılışta temizlenmesi.
+Go sürümü otomatik testlerle (Go + jsdom; gerçek `.app` + `codesign` ile güncelleme dahil) doğrulandı; macOS 27, Apple Silicon (arm64) tek hedeftir. **Gerçek ortamda denenmeyenler:** gerçek USB'de **Çıkış** akışı; knock dizisi olan gerçek sunucu (kasada knock); yazan bir eylemin gerçek VM'de akışı (modalın kapanması, bildirim); Keychain modunda gerçek passphrase kaydı; **uygulama içi güncellemenin GitHub üzerinden gerçek USB'de sonucu** (exFAT düzeltmesi 4.0.13'te geldi); Python yokken eylem öncesi uyarı penceresi; misafir modda WebKit verisi temizliği; Cmd+Q sonrası artıkların sonraki açılışta temizlenmesi.
 
 ## Paketlerin sshpocket üzerinden denenmesi
 

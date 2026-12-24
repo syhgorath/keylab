@@ -29,7 +29,7 @@ anahtara sahip bir sürüm kurduktan sonra, sonraki güncellemeleri yalnızca bu
 
 ## 2) Her sürüm
 
-Ürün, macOS 27+ ve Apple Silicon için tek imzalı ikilidir (`keylab-X.Y.Z-darwin-arm64`) ve `KeyLab.app` zip'idir (`keylab-X.Y.Z-macos.zip`). Intel (amd64), universal ve eski `sshpocket-X.Y.Z-…` adlı kopyalar 4.0.5'ten itibaren yayımlanmaz (4.0.x istemcileri arm64 adına geri düşüp güncellenir; 4.0.0 öncesi istemciler güncellenemez). Ayrıntı: [go/YAYIN.md](go/YAYIN.md).
+Ürün, macOS 27+ ve Apple Silicon için tek imzalı ikilidir (`keylab-X.Y.Z-darwin-arm64`) ve `KeyLab.app` zip'idir (`keylab-X.Y.Z-macos.zip`). Eski `sshpocket-X.Y.Z-…` adlı kopyalar 4.0.5'ten itibaren yayımlanmaz (4.0.x istemcileri arm64 adına geri düşüp güncellenir; 4.0.0 öncesi istemciler güncellenemez). Ayrıntı: [go/YAYIN.md](go/YAYIN.md).
 
 > **Köktekileri değiştirirseniz:** `release_signers`, `index_signers` ya da `components.lock` (ör. yeni paket sürümü kilitlediğinizde) ikiliye gömülü kopyalarıdır `go/embedded/`. Değişiklikten sonra `bash go/scripts/sync-embedded.sh` çalıştırıp sonucu commit'leyin; `go test` ve `build-release.sh` kopyalar farklıysa durur.
 
@@ -47,7 +47,7 @@ Betik sırayla: `main` dalında, çalışma alanı temiz, `HEAD == origin/main`,
 
 - Yarıda kalırsa (örn. ağ koptu) aynı komutu tekrar çalıştırın: etiket zaten bu commit'teyse yeniden etiketlemez; Release açılmışsa betik "zaten var" der, o durumda yalnız eksik dosyaları elle yükleyin.
 - `--yes` onayı atlar, `--no-ci-check` CI denetimini atlar (önerilmez).
-- Gerekenler: `go`, `gh` (oturum açılmış), `ssh-keygen`, `lipo`/`codesign` ve **Xcode Command Line Tools** (macOS ikilisi gömülü pencere için CGO + `-tags webview` ile, her mimari kendi `clang -arch`'ıyla derlenir; derlenemezse sürüm durur).
+- Gerekenler: `go`, `gh` (oturum açılmış), `ssh-keygen`, `codesign` ve **Xcode Command Line Tools** (macOS ikilisi gömülü pencere için CGO + `-tags webview` ile derlenir; derlenemezse sürüm durur).
 - Yayından sonra: eski sürümlü bir kopyada `./sshpocket update --check`, sonra `./sshpocket update` ile deneyin (gerçek Release ile uçtan uca `update` ilk yayında henüz denenmemiştir).
 
 ### Elle (yedek yol)

@@ -9,7 +9,7 @@
 //     hata olursa geri konur. Kullanıcı verisine (servers/, components/, anahtarlar) dokunulmaz.
 //
 // Yayın varlıkları: keylab-X.Y.Z-darwin-arm64 ve aynı adla .sig (macOS: yalnız Apple Silicon, yalnız güncel macOS). Eski sshpocket-… adlı
-// kopyalar ve universal/amd64 4.0.5'ten itibaren yayımlanmaz; 4.0.x istemcileri arm64 adına geri düşüp güncellenir.
+// kopyalar 4.0.5'ten itibaren yayımlanmaz; 4.0.x istemcileri arm64 adına geri düşüp güncellenir.
 package selfupdate
 
 import (
@@ -104,7 +104,7 @@ func (u *Updater) assetNames(ver string) []string {
 	if arch == "" {
 		arch = runtime.GOARCH
 	}
-	// Tek ad: keylab-<sürüm>-<os>-<mimari>. macOS yayını yalnız Apple Silicon (arm64) içindir; universal/amd64 ve eski sshpocket-… adlı
+	// Tek ad: keylab-<sürüm>-<os>-<mimari>. macOS yayını yalnız Apple Silicon (arm64) içindir; eski sshpocket-… adlı
 	// kopyalar artık yayımlanmaz (4.0.5+).
 	return []string{fmt.Sprintf("keylab-%s-%s-%s", ver, goos, arch)}
 }

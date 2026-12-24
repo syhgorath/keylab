@@ -52,7 +52,7 @@ Ana menü
 
 | Konu | Karar / not |
 |---|---|
-| Dağıtım | USB'de **iki ikili**: `darwin_arm64` ve `darwin_amd64` (her biri ~3-4 MB). Mimari `uname -m` ile seçilir. |
+| Dağıtım | USB'de `darwin_arm64` ikilisi (~3-4 MB). |
 | Güven | Sürüm ve **SHA-256**, imzalı sshpocket sürümüyle gelen `components.lock`'ta sabitlenir; çalıştırmadan önce doğrulanır. fzf'nin kendi sürüm imzası ayrıca doğrulanmalı (BİLİNMİYOR). |
 | Lisans | MIT; lisans metni ikilinin yanında bulunur. |
 | exFAT/FAT USB | Çalıştırma izni garanti değil: başarısızsa geçici klasöre kopyalayıp oradan çalıştır. |
@@ -62,8 +62,6 @@ Ana menü
 ## 6. Test edilen / edilmeyen ortamlar
 | Ortam | Durum |
 |---|---|
-| Intel (x86_64), macOS 15.7.9, bash 3.2.57, OpenSSH 9.9p2 | Denendi |
-| Apple Silicon (arm64), macOS 26.6.2, bash 3.2.57 | **Otomatik testler geçiyor** (CI, her PR); elle/gerçek Keychain denemesi YAPILMADI |
 
 **Apple Silicon / yeni macOS doğrulama listesi** (ilk fırsatta bir M-serisi Mac'te):
 1. `start.sh` ve `start.command` açılıyor mu (Gatekeeper)?
@@ -74,13 +72,13 @@ Ana menü
 6. Bats testleri ve ShellCheck aynı sonucu veriyor mu.
 
 ## 7. Teknoloji alternatifleri
-Mevcut yığın: **bash + ShellCheck + Bats**. Karar için ölçütler: (a) Intel/ARM ve macOS sürümleri arasında taşınabilirlik,
+Mevcut yığın: **bash + ShellCheck + Bats**. Karar için ölçütler: (a) macOS sürümleri arasında taşınabilirlik,
 (b) çalışma zamanı bağımlılığı (USB'yle yabancı Mac'e takıldığında), (c) TUI kalitesi, (d) geliştirme/token maliyeti, (e) test edilebilirlik.
 
 | Seçenek | TUI kalitesi | USB/yabancı Mac | Maliyet | Not |
 |---|---|---|---|---|
 | **Bash + ok tuşu (+ isteğe bağlı fzf)** | İyi (liste/arama için yeterli) | ✅ bağımlılık yok | **Düşük** | Önerilen ilk adım |
-| **Go + Bubble Tea** | Çok iyi (form, ilerleme, canlı panel) | ✅ tek statik ikili, tek makineden Intel+ARM derlenir | **Orta-yüksek** (yeniden yazım) | Hızlı geliştirme, olgun TUI kütüphaneleri, kolay çapraz derleme |
+| **Go + Bubble Tea** | Çok iyi (form, ilerleme, canlı panel) | ✅ tek statik ikili, tek makineden derlenir | **Orta-yüksek** (yeniden yazım) | Hızlı geliştirme, olgun TUI kütüphaneleri, kolay çapraz derleme |
 | Rust + ratatui | Çok iyi | ✅ tek ikili | Yüksek | Bellek güvenliği; öğrenme/derleme maliyeti daha yüksek |
 | Python + Textual | Mükemmel | ❌ Python çalışma zamanı gerekir (macOS'unki eski/yok) | Orta | Paketleme (PyInstaller) büyük ve kırılgan |
 | Node + Ink | İyi | ❌ Node gerekir | Orta | Önerilmez |

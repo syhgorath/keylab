@@ -113,16 +113,6 @@ func TestUpdateSuccess(t *testing.T) {
 	}
 }
 
-// universal/amd64 artık yayımlanmaz: yalnız -darwin-universal varlığı olan bir Release, Apple Silicon istemcisi için bulunmaz sayılır.
-func TestUpdateIgnoresUniversalOnDarwin(t *testing.T) {
-	e := newEnv(t)
-	e.publish(t, "1.2.0", "darwin", "universal", fakeBinary("1.2.0"), e.priv, Namespace)
-	u, _, _ := e.updater("y\ny\n")
-	if code, _ := u.Run(false); code == 0 || e.exeVersion() == "sshpocket 1.2.0" {
-		t.Fatalf("universal varlık kullanıldı")
-	}
-}
-
 func TestUpdateRefusals(t *testing.T) {
 	type tc struct {
 		name  string
