@@ -25,13 +25,13 @@ Bu işlevlerin çoğu, eski kabuk/Python motorunun Go karşılığıdır ("Kabuk
 | `internal/runner/gates.go` | `Gates.Record`, `Gates.Requires`, `Gates.RequiresAge`, `Gates.RequiresAgeScoped` | Önkoşul kaydı/denetimi/yaşı; kapsamsız eski imzalar (üretim `…Scoped` ailesini kullanır) | `gates_test.go`, `scope_test.go` |
 | `internal/servers/knock.go` | `PortOpen`, `Status` | `ssh_port_open`, `ssh_module_status`: TCP açık mı, sunucu durumu (green/red/lock/unset) | `servers_test.go` |
 | `internal/servers/servers.go` | `Summary` | `server_summary`: `kullanıcı@ip[:port]` | `servers_test.go` |
-| `internal/servers/servers.go` | `joinDir`, `fileExists` | Küçük yol/dosya yardımcıları | **hiçbiri** (ne üretimde ne testte) |
+| `internal/servers/servers.go` | `joinDir`, `fileExists` | Küçük yol/dosya yardımcıları; yalnız `Status` (yukarıda) çağırır, o da ulaşılamaz olduğu için bunlar da ulaşılamaz görünür | `Status` üzerinden `servers_test.go` |
 
 `internal/shellgold` ve `internal/testutil` paketleri yalnız testlerden içe aktarılır; "ölü" değil, test altyapısıdır.
 
 ## Dikkat
 
-- `joinDir` ve `fileExists` **hiçbir yerde** kullanılmıyor (test dahil). Güvenle silinebilir; yalnızca kararı belgelemek için duruyorlar.
+- `joinDir` ve `fileExists` bağımsız ölü kod DEĞİL: `Status` (`knock.go`) onları çağırır. Yalnız `Status` silinirse (ve `servers_test.go`'daki testi) bunlar da silinebilir; tek başlarına silinirse derleme bozulur. (Belgenin ilk sürümü "hiçbir yerde kullanılmıyor" diyordu, yanlıştı; 2026-12-23'te düzeltildi.)
 - Canlı eşlik testleri CI'da koşmaz (kabuk motoru depoda yok; `esdeger` CI işi kaldırıldı, makine yükünü ikiye katlıyordu). Kayıtlı altın dosyalar `go` işinde oynatılmaya devam eder. Yerelde canlı eşlik için depo kökünde:
   `git archive kabuk-referansi referans | tar -x` ve ardından `go test ./...` (macOS'ta `LC_ALL=C`). Bu koşuda eşlik testleri çalışır ve yukarıdaki işlevleri gerçekten doğrular.
 - Bir işlevi **üretime bağlamak** istenirse önce eşlik testinin geçtiğini (motor geri yüklüyken) doğrulayın.
