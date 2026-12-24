@@ -113,101 +113,127 @@ func validateSettings(v *validator, d *obj, actions *obj, varSpecs map[string]va
 		return nil
 	}
 	cards, cardOrder, out := validateSettingCards(v, d, actions)
-	used := map[string]bool{}
+	sc := &settingsCheck{v: v, actions: actions, varSpecs: varSpecs, cards: cards, used: map[string]bool{}, seen: map[string]bool{}}
 	list, ok := asList(d.get("settings"))
 	if !ok || len(list) < 1 || len(list) > setMax {
 		v.err("settings 1-%d öğeli liste olmalı", setMax)
 		return nil
 	}
-	seen := map[string]bool{}
 	for i, x := range list {
-		w := fmt.Sprintf("settings[%d]", i)
-		so, ok := asObj(x)
-		if !ok {
-			v.err("%s nesne olmalı", w)
-			continue
-		}
-		for _, k := range so.keys {
-			if !inStrs(k, setFields) {
-				v.err("%s: bilinmeyen alan: %s", w, k)
-			}
-		}
-		id, idOK := asStr(so.get("id"))
-		if !idOK || !reItem.MatchString(id) {
-			v.err("%s: id küçük harfle başlayan, 1-32 karakterlik kimlik olmalı", w)
-			continue
-		}
-		if seen[id] {
-			v.err("%s: yinelenen id: %s", w, id)
-			continue
-		}
-		seen[id] = true
-		var lines []string
-		if v.textOK(so.get("label"), w+".label", setLabelMax) {
-			lines = append(lines, "setting."+id+"="+so.get("label").(string))
-		}
-		vn, vnOK := asStr(so.get("var"))
-		spec, declared := varSpecs[vn]
-		if !vnOK || !declared {
-			v.err("%s: var, vars[] içinde tanımlı bir değişkenin adı olmalı", w)
-		} else {
-			lines = append(lines, "setting."+id+".var="+vn)
-		}
-		described := false
-		if so.has("description") {
-			described = v.textOK(so.get("description"), w+".description", setDescMax)
-		} else if declared {
-			s, ok := asStr(spec.v.get("description"))
-			described = ok && s != ""
-		}
-		lines = append(lines, "setting."+id+".described="+yesNo(described))
-		if so.has("risk") {
-			rs, ok := uniqueStrings(so.get("risk"), len(setRisks))
-			for _, r := range rs {
-				ok = ok && inStrs(r, setRisks)
-			}
-			if !ok {
-				v.err("%s: risk şunlardan oluşan, yinelenmeyen liste olmalı: %s", w, strings.Join(setRisks, ", "))
-			} else {
-				lines = append(lines, "setting."+id+".risk="+strings.Join(rs, ","))
-			}
-		}
-		if so.has("risk_note") {
-			v.textOK(so.get("risk_note"), w+".risk_note", setNoteMax)
-		}
-		if so.has("value_labels") {
-			validateValueLabels(v, w, so.get("value_labels"), spec, declared)
-		}
-		apply, aok := uniqueStrings(so.get("apply_via"), setApplyMax)
-		for _, a := range apply {
-			aok = aok && actions.has(a)
-		}
-		if !aok {
-			v.err("%s: apply_via 1-%d tanımlı eylem adından oluşan, yinelenmeyen liste olmalı", w, setApplyMax)
-		} else {
-			lines = append(lines, "setting."+id+".apply="+strings.Join(apply, ","))
-		}
-		if so.has("state") {
-			lines = append(lines, validateSettingState(v, w, id, so.get("state"), actions)...)
-		}
-		if so.has("card") {
-			c, ok := asStr(so.get("card"))
-			if !ok || !cards[c] {
-				v.err("%s: card, setting_cards içinde tanımlı bir kimlik olmalı", w)
-			} else {
-				used[c] = true
-				lines = append(lines, "setting."+id+".card="+c)
-			}
-		}
-		out = append(out, lines...)
+		out = append(out, sc.checkSetting(i, x)...)
 	}
 	for _, c := range cardOrder {
-		if !used[c] {
+		if !sc.used[c] {
 			v.err("setting_cards: '%s' kartını kullanan ayar yok", c)
 		}
 	}
 	checkFlows(v, out, actions)
 	return out
+}
+
+// settingsCheck: "settings" öğeleri arasında paylaşılan durum.
+type settingsCheck struct {
+	v          *validator
+	actions    *obj
+	varSpecs   map[string]varSpec
+	cards      map[string]bool // tanımlı kart kimlikleri
+	used, seen map[string]bool // kullanılan kartlar, görülen ayar kimlikleri
+}
+
+// checkSetting: tek ayar öğesini denetler; çıktı satırlarını döndürür (kimlik geçersiz/yinelenmişse boş).
+func (sc *settingsCheck) checkSetting(i int, x any) []string {
+	v := sc.v
+	w := fmt.Sprintf("settings[%d]", i)
+	so, ok := asObj(x)
+	if !ok {
+		v.err("%s nesne olmalı", w)
+		return nil
+	}
+	for _, k := range so.keys {
+		if !inStrs(k, setFields) {
+			v.err("%s: bilinmeyen alan: %s", w, k)
+		}
+	}
+	id, idOK := asStr(so.get("id"))
+	if !idOK || !reItem.MatchString(id) {
+		v.err("%s: id küçük harfle başlayan, 1-32 karakterlik kimlik olmalı", w)
+		return nil
+	}
+	if sc.seen[id] {
+		v.err("%s: yinelenen id: %s", w, id)
+		return nil
+	}
+	sc.seen[id] = true
+	var lines []string
+	if v.textOK(so.get("label"), w+".label", setLabelMax) {
+		lines = append(lines, "setting."+id+"="+so.get("label").(string))
+	}
+	vn, vnOK := asStr(so.get("var"))
+	spec, declared := sc.varSpecs[vn]
+	if !vnOK || !declared {
+		v.err("%s: var, vars[] içinde tanımlı bir değişkenin adı olmalı", w)
+	} else {
+		lines = append(lines, "setting."+id+".var="+vn)
+	}
+	described := false
+	if so.has("description") {
+		described = v.textOK(so.get("description"), w+".description", setDescMax)
+	} else if declared {
+		s, ok := asStr(spec.v.get("description"))
+		described = ok && s != ""
+	}
+	lines = append(lines, "setting."+id+".described="+yesNo(described))
+	lines = append(lines, sc.settingRisk(w, id, so)...)
+	if so.has("value_labels") {
+		validateValueLabels(v, w, so.get("value_labels"), spec, declared)
+	}
+	lines = append(lines, sc.settingApply(w, id, so)...)
+	if so.has("state") {
+		lines = append(lines, validateSettingState(v, w, id, so.get("state"), sc.actions)...)
+	}
+	if so.has("card") {
+		c, ok := asStr(so.get("card"))
+		if !ok || !sc.cards[c] {
+			v.err("%s: card, setting_cards içinde tanımlı bir kimlik olmalı", w)
+		} else {
+			sc.used[c] = true
+			lines = append(lines, "setting."+id+".card="+c)
+		}
+	}
+	return lines
+}
+
+// settingRisk: risk etiketleri ve risk_note.
+func (sc *settingsCheck) settingRisk(w, id string, so *obj) []string {
+	var lines []string
+	if so.has("risk") {
+		rs, ok := uniqueStrings(so.get("risk"), len(setRisks))
+		for _, r := range rs {
+			ok = ok && inStrs(r, setRisks)
+		}
+		if !ok {
+			sc.v.err("%s: risk şunlardan oluşan, yinelenmeyen liste olmalı: %s", w, strings.Join(setRisks, ", "))
+		} else {
+			lines = append(lines, "setting."+id+".risk="+strings.Join(rs, ","))
+		}
+	}
+	if so.has("risk_note") {
+		sc.v.textOK(so.get("risk_note"), w+".risk_note", setNoteMax)
+	}
+	return lines
+}
+
+// settingApply: apply_via (tanımlı eylemler).
+func (sc *settingsCheck) settingApply(w, id string, so *obj) []string {
+	apply, aok := uniqueStrings(so.get("apply_via"), setApplyMax)
+	for _, a := range apply {
+		aok = aok && sc.actions.has(a)
+	}
+	if !aok {
+		sc.v.err("%s: apply_via 1-%d tanımlı eylem adından oluşan, yinelenmeyen liste olmalı", w, setApplyMax)
+		return nil
+	}
+	return []string{"setting." + id + ".apply=" + strings.Join(apply, ",")}
 }
 
 // validateSettingCards: isteğe bağlı "setting_cards" (arayüz kartları; ayar "card" alanıyla bağlanır).
@@ -466,10 +492,34 @@ func validateSettingState(v *validator, w, id string, x any, actions *obj) []str
 	if st.has("source") && st.get("source") != "result" {
 		v.err("%s.state: source yalnızca 'result' olabilir (bu sürümde 'summary' yok)", w)
 	}
-	action, ok := asStr(st.get("action"))
+	action, ok := stateAction(v, w, st, actions)
+	if !ok {
+		return nil
+	}
+	keys, ok := stateKeys(v, w, st)
+	if !ok {
+		return nil
+	}
+	declared := actionOutKeys(actions, action)
+	for _, k := range keys {
+		if idx(declared, k) < 0 {
+			v.err("%s.state: '%s' anahtarı %s eyleminin outputs.keys listesinde yok", w, k, action)
+		}
+	}
+	compare := stateCompare(v, w, st)
+	if st.has("keys") && compare == "exact" {
+		v.err("%s.state: keys ile compare 'set', 'ordered' ya da 'present' olmalı", w)
+	}
+	stateValueLists(v, w, st)
+	return []string{"setting." + id + ".read=" + action, "setting." + id + ".keys=" + strings.Join(keys, ","), "setting." + id + ".compare=" + compare}
+}
+
+// stateAction: okuma eylemi tanımlı ve salt okunur olmalı. ok=false: eylem tanımsız (denetim burada biter).
+func stateAction(v *validator, w string, st *obj, actions *obj) (action string, ok bool) {
+	action, ok = asStr(st.get("action"))
 	if !ok || !actions.has(action) {
 		v.err("%s.state: action tanımlı bir eylem olmalı", w)
-		return nil
+		return "", false
 	}
 	ao, _ := asObj(actions.get(action))
 	readOnly := false
@@ -480,32 +530,33 @@ func validateSettingState(v *validator, w, id string, x any, actions *obj) []str
 	if !readOnly {
 		v.err("%s.state: action salt okunur olmalı (effects boş): %s", w, action)
 	}
+	return action, true
+}
+
+// stateKeys: 'key' ya da 'keys' (tam biri). ok=false: geçersiz (denetim burada biter).
+func stateKeys(v *validator, w string, st *obj) (keys []string, ok bool) {
 	if st.has("key") == st.has("keys") {
 		v.err("%s.state: 'key' ya da 'keys' alanlarından tam biri gerekir", w)
-		return nil
+		return nil, false
 	}
-	var keys []string
 	if st.has("key") {
 		k, ok := asStr(st.get("key"))
 		if !ok || k == "" {
 			v.err("%s.state: key metin olmalı", w)
-			return nil
+			return nil, false
 		}
-		keys = []string{k}
-	} else {
-		ks, ok := uniqueStrings(st.get("keys"), setKeysMax)
-		if !ok {
-			v.err("%s.state: keys 1-%d yinelenmeyen anahtar adından oluşmalı", w, setKeysMax)
-			return nil
-		}
-		keys = ks
+		return []string{k}, true
 	}
-	declared := actionOutKeys(actions, action)
-	for _, k := range keys {
-		if idx(declared, k) < 0 {
-			v.err("%s.state: '%s' anahtarı %s eyleminin outputs.keys listesinde yok", w, k, action)
-		}
+	ks, ok := uniqueStrings(st.get("keys"), setKeysMax)
+	if !ok {
+		v.err("%s.state: keys 1-%d yinelenmeyen anahtar adından oluşmalı", w, setKeysMax)
+		return nil, false
 	}
+	return ks, true
+}
+
+// stateCompare: karşılaştırma kipi (varsayılan exact).
+func stateCompare(v *validator, w string, st *obj) string {
 	compare := "exact"
 	if st.has("compare") {
 		c, ok := asStr(st.get("compare"))
@@ -515,9 +566,11 @@ func validateSettingState(v *validator, w, id string, x any, actions *obj) []str
 			compare = c
 		}
 	}
-	if st.has("keys") && compare == "exact" {
-		v.err("%s.state: keys ile compare 'set', 'ordered' ya da 'present' olmalı", w)
-	}
+	return compare
+}
+
+// stateValueLists: strip_prefix, absent, not_applicable, ignore.
+func stateValueLists(v *validator, w string, st *obj) {
 	if st.has("strip_prefix") {
 		ps, ok := uniqueStrings(st.get("strip_prefix"), setPrefixMax)
 		for _, p := range ps {
@@ -558,5 +611,4 @@ func validateSettingState(v *validator, w, id string, x any, actions *obj) []str
 			v.err("%s.state: ignore en çok %d kısa metin olmalı", w, setIgnoreMax)
 		}
 	}
-	return []string{"setting." + id + ".read=" + action, "setting." + id + ".keys=" + strings.Join(keys, ","), "setting." + id + ".compare=" + compare}
 }
