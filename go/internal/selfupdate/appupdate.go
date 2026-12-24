@@ -155,34 +155,32 @@ func topApp(dir string) (string, error) {
 	return filepath.Join(dir, apps[0]), nil
 }
 
-// ApplyApp: ver sürümünün macOS paketini indirir, imzasını doğrular, açar, doğrular ve appPath'in yerine koyar; eskisi yedeklenir (backup yolu döner).
-// verifyApp: açılan paketin kod imzası denetimi (nil: atlanır). progress: adım bildirimi (nil olabilir). Yeniden başlatma çağıranın işidir.
-func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, progress func(step string)) (backup string, err error) {
-	say := func(s string) {
-		if progress != nil {
-			progress(s)
-		}
-	}
+// checkApplyTarget: sürüm biçimi ve hedefin var olan bir .app klasörü olması.
+func checkApplyTarget(ver, appPath string) error {
 	if !reVer.MatchString(ver) {
-		return "", errors.New("geçersiz sürüm")
+		return errors.New("geçersiz sürüm")
 	}
 	if !strings.HasSuffix(appPath, ".app") {
-		return "", errors.New("hedef bir .app paketi değil")
+		return errors.New("hedef bir .app paketi değil")
 	}
 	if st, serr := os.Stat(appPath); serr != nil || !st.IsDir() {
-		return "", fmt.Errorf("uygulama paketi bulunamadı: %s", appPath)
+		return fmt.Errorf("uygulama paketi bulunamadı: %s", appPath)
 	}
-	parent := filepath.Dir(appPath)
+	return nil
+}
+
+// loadSigners: izin verilen imzacılar; hiç yoksa güncelleme kapalıdır.
+func (u *Updater) loadSigners() ([]trust.Signer, error) {
 	signersText, _ := os.ReadFile(u.SignersFile)
 	signers := trust.ParseAllowedSigners(string(signersText))
 	if len(signers) == 0 {
-		return "", errors.New("imza anahtarı tanımlı değil; güncelleme kapalı")
+		return nil, errors.New("imza anahtarı tanımlı değil; güncelleme kapalı")
 	}
-	work, werr := os.MkdirTemp(parent, ".keylab-update-") // AYNI birimde: rename atomik olsun
-	if werr != nil {
-		return "", fmt.Errorf("uygulamanın klasörü yazılabilir değil (%s): %v", parent, werr)
-	}
-	defer os.RemoveAll(work)
+	return signers, nil
+}
+
+// downloadVerified: work içine paketi ve imzasını indirir, imzayı doğrular; zip yolunu döndürür.
+func (u *Updater) downloadVerified(work, ver string, signers []trust.Signer, say func(string)) (string, error) {
 	dl := u.Download
 	if dl == nil {
 		dl = trust.HTTPSDownload
@@ -203,7 +201,11 @@ func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, pr
 		return "", errors.New("İMZA DOĞRULANAMADI: paket kurulmadı (sahte ya da bozuk olabilir)")
 	}
 	f.Close()
-	say("açılıyor")
+	return zipPath, nil
+}
+
+// unpackApp: zip'i work/x içine güvenle açar ve tek .app paketinin yolunu döndürür.
+func unpackApp(zipPath, work string) (string, error) {
 	ext := filepath.Join(work, "x")
 	if err := os.Mkdir(ext, 0o755); err != nil {
 		return "", err
@@ -211,25 +213,28 @@ func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, pr
 	if err := safeUnzip(zipPath, ext); err != nil {
 		return "", err
 	}
-	newApp, err := topApp(ext)
-	if err != nil {
-		return "", err
-	}
+	return topApp(ext)
+}
+
+// checkNewApp: açılan paketin ikilisi var, istenen sürümü bildiriyor ve (verifyApp varsa) kod imzası sağlam olmalı.
+func (u *Updater) checkNewApp(newApp, ver string, verifyApp func(string) error, say func(string)) error {
 	bin := filepath.Join(newApp, "Contents", "MacOS", "KeyLab")
 	if st, serr := os.Stat(bin); serr != nil || !st.Mode().IsRegular() {
-		return "", errors.New("paketin içinde çalıştırılabilir ikili yok")
+		return errors.New("paketin içinde çalıştırılabilir ikili yok")
 	}
 	say("doğrulanıyor")
 	reported, verr := u.runVersion(bin)
 	if verr != nil || reported != "sshpocket "+ver {
-		return "", fmt.Errorf("paketteki ikilinin bildirdiği sürüm (%s) istenenle (%s) uyuşmuyor, kurulmadı", strings.TrimPrefix(reported, "sshpocket "), ver)
+		return fmt.Errorf("paketteki ikilinin bildirdiği sürüm (%s) istenenle (%s) uyuşmuyor, kurulmadı", strings.TrimPrefix(reported, "sshpocket "), ver)
 	}
 	if verifyApp != nil {
-		if err := verifyApp(newApp); err != nil {
-			return "", err
-		}
+		return verifyApp(newApp)
 	}
-	say("yerleştiriliyor")
+	return nil
+}
+
+// placeApp: eski paketi (yalnız bir önceki yedek tutulur) yedekler, yenisini yerine koyar; yerleştirme başarısızsa eskisini geri koyar.
+func (u *Updater) placeApp(parent, appPath, newApp string) (string, error) {
 	bdir := filepath.Join(parent, ".keylab-update-backup")
 	if err := os.MkdirAll(bdir, 0o700); err != nil {
 		return "", fmt.Errorf("yedek klasörü oluşturulamadı: %v", err)
@@ -239,7 +244,7 @@ func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, pr
 			os.RemoveAll(filepath.Join(bdir, e.Name()))
 		}
 	}
-	backup = filepath.Join(bdir, "KeyLab-"+u.Version+".app")
+	backup := filepath.Join(bdir, "KeyLab-"+u.Version+".app")
 	if err := rename(appPath, backup); err != nil {
 		return "", fmt.Errorf("eski paket yedeklenemedi (uygulama başka bir yerden salt okunur çalışıyor olabilir): %v", err)
 	}
@@ -250,4 +255,41 @@ func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, pr
 		return "", fmt.Errorf("yeni paket yerleştirilemedi: %v (eski paket geri konuldu)", err)
 	}
 	return backup, nil
+}
+
+// ApplyApp: ver sürümünün macOS paketini indirir, imzasını doğrular, açar, doğrular ve appPath'in yerine koyar; eskisi yedeklenir (backup yolu döner).
+// verifyApp: açılan paketin kod imzası denetimi (nil: atlanır). progress: adım bildirimi (nil olabilir). Yeniden başlatma çağıranın işidir.
+func (u *Updater) ApplyApp(ver, appPath string, verifyApp func(string) error, progress func(step string)) (backup string, err error) {
+	say := func(s string) {
+		if progress != nil {
+			progress(s)
+		}
+	}
+	if err := checkApplyTarget(ver, appPath); err != nil {
+		return "", err
+	}
+	parent := filepath.Dir(appPath)
+	signers, err := u.loadSigners()
+	if err != nil {
+		return "", err
+	}
+	work, werr := os.MkdirTemp(parent, ".keylab-update-") // AYNI birimde: rename atomik olsun
+	if werr != nil {
+		return "", fmt.Errorf("uygulamanın klasörü yazılabilir değil (%s): %v", parent, werr)
+	}
+	defer os.RemoveAll(work)
+	zipPath, err := u.downloadVerified(work, ver, signers, say)
+	if err != nil {
+		return "", err
+	}
+	say("açılıyor")
+	newApp, err := unpackApp(zipPath, work)
+	if err != nil {
+		return "", err
+	}
+	if err := u.checkNewApp(newApp, ver, verifyApp, say); err != nil {
+		return "", err
+	}
+	say("yerleştiriliyor")
+	return u.placeApp(parent, appPath, newApp)
 }
