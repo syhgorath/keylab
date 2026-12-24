@@ -21,84 +21,99 @@ func ParseSSHConfig(file string) ([]HostEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []HostEntry
-	var aliases []string
-	var host, user, port, idf string
-	inblock := false
-	flush := func() {
-		for _, a := range aliases {
-			h := host
-			if h == "" {
-				h = a
-			}
-			out = append(out, HostEntry{a, h, user, port, idf})
-		}
-		aliases = nil
-	}
-	text := string(b)
-	lines := strings.Split(text, "\n")
+	var p sshParser
+	lines := strings.Split(string(b), "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
 	for _, line := range lines {
-		line = strings.TrimLeft(line, " \t")
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		// kw: ilk " \t=" öncesi; val: anahtar sözcük + boşluk + isteğe bağlı "=" + boşluk sonrası
-		i := 0
-		for i < len(line) && !isTab(line[i]) && line[i] != '=' {
-			i++
-		}
-		kw := line[:i]
-		val := line
-		if j := 0; true {
-			for j < len(val) && !isTab(val[j]) && val[j] != '=' {
-				j++
-			}
-			// awk: ^[^ \t=]+[ \t]*=?[ \t]*  (ilk sözcük zorunlu; yoksa eşleşme olmaz)
-			if j > 0 {
-				for j < len(val) && isTab(val[j]) {
-					j++
-				}
-				if j < len(val) && val[j] == '=' {
-					j++
-				}
-				for j < len(val) && isTab(val[j]) {
-					j++
-				}
-				val = val[j:]
-			}
-		}
-		val = strings.TrimPrefix(val, `"`)
-		val = strings.TrimSuffix(val, `"`)
-		k := strings.ToLower(kw)
-		switch {
-		case k == "host":
-			flush()
-			host, user, port, idf = "", "", "", ""
-			for _, p := range splitTabs(val) {
-				if p != "" && !strings.ContainsAny(p, "*?!") {
-					aliases = append(aliases, p)
-				}
-			}
-			inblock = true
-		case k == "match":
-			flush()
-			inblock = false
-		case !inblock:
-		case k == "hostname" && host == "":
-			host = val
-		case k == "user" && user == "":
-			user = val
-		case k == "port" && port == "":
-			port = val
-		case k == "identityfile" && idf == "":
-			idf = val
-		}
+		p.feed(line)
 	}
-	flush()
-	return out, nil
+	p.flush()
+	return p.out, nil
+}
+
+// sshParser: ssh_config satırlarını sırayla işler; her Host bloğunun ilk bulunan ayarlarını toplar.
+type sshParser struct {
+	out                   []HostEntry
+	aliases               []string
+	host, user, port, idf string
+	inblock               bool
+}
+
+// flush: biriken takma adları (varsa) mevcut ayarlarla çıktıya yazar.
+func (p *sshParser) flush() {
+	for _, a := range p.aliases {
+		h := p.host
+		if h == "" {
+			h = a
+		}
+		p.out = append(p.out, HostEntry{a, h, p.user, p.port, p.idf})
+	}
+	p.aliases = nil
+}
+
+// feed: tek satırı işler (boş ve yorum satırları atlanır).
+func (p *sshParser) feed(line string) {
+	line = strings.TrimLeft(line, " \t")
+	if line == "" || line[0] == '#' {
+		return
+	}
+	kw, val := splitKeyword(line)
+	val = strings.TrimPrefix(val, `"`)
+	val = strings.TrimSuffix(val, `"`)
+	p.apply(strings.ToLower(kw), val)
+}
+
+// splitKeyword: awk ^[^ \t=]+[ \t]*=?[ \t]*  — kw: ilk " \t=" öncesi; val: anahtar sözcük + boşluk + isteğe bağlı "=" + boşluk sonrası.
+// İlk sözcük yoksa (satır "=" ile başlıyorsa) eşleşme olmaz ve val satırın kendisidir.
+func splitKeyword(line string) (kw, val string) {
+	i := 0
+	for i < len(line) && !isTab(line[i]) && line[i] != '=' {
+		i++
+	}
+	kw, val = line[:i], line
+	if i > 0 {
+		j := i
+		for j < len(val) && isTab(val[j]) {
+			j++
+		}
+		if j < len(val) && val[j] == '=' {
+			j++
+		}
+		for j < len(val) && isTab(val[j]) {
+			j++
+		}
+		val = val[j:]
+	}
+	return kw, val
+}
+
+// apply: küçük harfli anahtar sözcüğü işler.
+func (p *sshParser) apply(k, val string) {
+	switch {
+	case k == "host":
+		p.flush()
+		p.host, p.user, p.port, p.idf = "", "", "", ""
+		for _, a := range splitTabs(val) {
+			if a != "" && !strings.ContainsAny(a, "*?!") {
+				p.aliases = append(p.aliases, a)
+			}
+		}
+		p.inblock = true
+	case k == "match":
+		p.flush()
+		p.inblock = false
+	case !p.inblock:
+	case k == "hostname" && p.host == "":
+		p.host = val
+	case k == "user" && p.user == "":
+		p.user = val
+	case k == "port" && p.port == "":
+		p.port = val
+	case k == "identityfile" && p.idf == "":
+		p.idf = val
+	}
 }
 
 // splitTabs: awk split(val, parts, /[ \t]+/) — baştaki boşluk boş ilk parça verir (çağıran boşları atlar).
