@@ -93,7 +93,7 @@ func (c *vctx) checkIdentity(wantID, wantVer string) (pid, ver any, apiN int64) 
 	}
 	if rf := d.get("required_features"); rf != nil {
 		if l, ok := asList(rf); !ok || len(l) > 0 {
-			v.err("bilinmeyen zorunlu özellik (required_features): bu sshpocket sürümü desteklemiyor")
+			v.err("bilinmeyen zorunlu özellik (required_features): bu KeyLab sürümü desteklemiyor")
 		}
 	}
 	return pid, ver, n
@@ -452,7 +452,7 @@ func (c *vctx) outputsFormat(name string, outs *obj, fmtV any) {
 	}
 	want := "SSHPOCKET_RESULT " + pyStr(c.d.get("id")) + "." + name
 	if outs.has("prefix") && outs.get("prefix") != want {
-		v.err("%s: outputs.prefix '%s' olmalı (sshpocket türetir; paketteki farklıysa reddedilir)", name, want)
+		v.err("%s: outputs.prefix '%s' olmalı (KeyLab türetir; paketteki farklıysa reddedilir)", name, want)
 	}
 	c.actLines = append(c.actLines, "action."+name+".outputs.format=keyvalue-line")
 }

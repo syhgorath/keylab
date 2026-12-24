@@ -357,8 +357,8 @@ func (c *Components) CheckNew() int {
 			continue
 		}
 		if trust.VersionCmp(latest, e.Version) == 1 {
-			c.out("🆕 %s: %s yayınlanmış (sshpocket'ın kilidi: %s).\n", id, latest, e.Version)
-			c.out("   Yeni sürüm, yeni bir sshpocket sürümüyle (kilit güncellenince) gelir; şimdi kurulmaz.\n")
+			c.out("🆕 %s: %s yayınlanmış (KeyLab'ın kilidi: %s).\n", id, latest, e.Version)
+			c.out("   Yeni sürüm, yeni bir KeyLab sürümüyle (kilit güncellenince) gelir; şimdi kurulmaz.\n")
 		} else {
 			c.out("✅ %s: güncel (%s)\n", id, e.Version)
 		}

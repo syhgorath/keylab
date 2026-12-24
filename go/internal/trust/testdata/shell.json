@@ -137,7 +137,7 @@
   "TestPrepareMatchesShell#5": {"Code":1,"Stdout":"","Stderr":"kurulu paketin dosyaları değişmiş: abc 1.0.0\n"},
   "TestPrepareMatchesShell#6": {"Code":1,"Stdout":"","Stderr":"kurulu sürüm kilit tabanının altında (1.0.0)\n"},
   "TestRefreshMatchesShell#1": 2,
-  "TestRefreshMatchesShell#10": {"Code":1,"Stderr":"bu sshpocket indeks schema 9 sürümünü anlamıyor; sshpocket'i güncelleyin\nindeks reddedildi; güncelleme yapılmadı\n","Snap":{"index.json":"(yok)","index.json.sig":"(yok)","state":"(yok)"}},
+  "TestRefreshMatchesShell#10": {"Code":1,"Stderr":"bu KeyLab indeks schema 9 sürümünü anlamıyor; KeyLab'ı güncelleyin\nindeks reddedildi; güncelleme yapılmadı\n","Snap":{"index.json":"(yok)","index.json.sig":"(yok)","state":"(yok)"}},
   "TestRefreshMatchesShell#11": {"Code":1,"Stderr":"JSON okunamadı\nindeks reddedildi; güncelleme yapılmadı\n","Snap":{"index.json":"(yok)","index.json.sig":"(yok)","state":"(yok)"}},
   "TestRefreshMatchesShell#12": {"Code":1,"Stderr":"indeks alınamadı: https://raw.githubusercontent.com/syhgorath/sshpocket-index/main\n","Snap":{"index.json":"(yok)","index.json.sig":"(yok)","state":"(yok)"}},
   "TestRefreshMatchesShell#13": {"Code":1,"Stderr":"indeks alınamadı: https://raw.githubusercontent.com/syhgorath/sshpocket-index/main\n","Snap":{"index.json":"(yok)","index.json.sig":"(yok)","state":"(yok)"}},

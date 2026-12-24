@@ -438,7 +438,7 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		if w == "--ask-become-pass" || w == "-K" {
 			ec.say("🔑 Sudo parolası istenecek: aşağıdaki 'BECOME password:' sunucudaki sudo parolasıdır.\n")
 			ec.say("   Sudo parola istemiyorsa (NOPASSWD) yalnızca Enter'a basın.\n")
-			ec.say("   Parola yalnızca Ansible'ın kendi istemine girilir; sshpocket'e, günlüğe ya da komut satırına yazılmaz.\n")
+			ec.say("   Parola yalnızca Ansible'ın kendi istemine girilir; KeyLab'e, günlüğe ya da komut satırına yazılmaz.\n")
 			break
 		}
 	}
@@ -655,7 +655,7 @@ func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int 
 			return ec.refuse("Betiğin özeti hesaplanamadı (sha256sum/shasum yok).")
 		}
 		ec.say("🔑 Sudo parolası istenecek: aşağıdaki istem sunucudaki sudo parolasıdır (sudo parola istemiyorsa yalnızca Enter).\n")
-		ec.say("   Parola yalnızca sunucunun sudo isteminde girilir; sshpocket'e, günlüğe ya da komut satırına yazılmaz.\n")
+		ec.say("   Parola yalnızca sunucunun sudo isteminde girilir; KeyLab'e, günlüğe ya da komut satırına yazılmaz.\n")
 		rcmd := fmt.Sprintf("%s bash -c '%s' bash %s %s%s", sudoProg, remoteScript, rpath, hash, rargs)
 		args := append(sshBase(ec), "-t", ec.User+"@"+ec.Host, rcmd)
 		rc := ec.runTee(exec.Command("ssh", args...), lf)
