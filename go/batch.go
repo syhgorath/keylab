@@ -293,7 +293,7 @@ func (a *App) batchSnapshot() *Batch {
 func (a *App) batchHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodGet {
-		_ = json.NewEncoder(w).Encode(map[string]any{"batch": a.batchSnapshot()})
+		writeJSON(w, map[string]any{"batch": a.batchSnapshot()})
 		return
 	}
 	if r.Method != http.MethodPost {
