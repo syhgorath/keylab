@@ -26,17 +26,20 @@ type settingDecl struct {
 	ValueLabels map[string]string `json:"value_labels"`
 	ApplyVia    []string          `json:"apply_via"`
 	Card        string            `json:"card"`
-	State       *struct {
-		Action      string   `json:"action"`
-		Key         string   `json:"key"`
-		Keys        []string `json:"keys"`
-		Compare     string   `json:"compare"`
-		StripPrefix []string `json:"strip_prefix"`
-		Absent      string   `json:"absent"` // sunucudaki bu değer: ayarlanan şey orada yok
-		Ignore      []string `json:"ignore"` // istenen bu değerlerden biriyse yönetilmiyor
-		// sunucudaki bu değerler: ayar oradaki kurulum biçiminde anlamsız (örn. native kurulumda imaj sürümü)
-		NotApplicable []string `json:"not_applicable"`
-	} `json:"state"`
+	State       *settingState     `json:"state"`
+}
+
+// settingState: ayarın sunucudaki değerini okuyan eylem ve nasıl karşılaştırılacağı.
+type settingState struct {
+	Action      string   `json:"action"`
+	Key         string   `json:"key"`
+	Keys        []string `json:"keys"`
+	Compare     string   `json:"compare"`
+	StripPrefix []string `json:"strip_prefix"`
+	Absent      string   `json:"absent"` // sunucudaki bu değer: ayarlanan şey orada yok
+	Ignore      []string `json:"ignore"` // istenen bu değerlerden biriyse yönetilmiyor
+	// sunucudaki bu değerler: ayar oradaki kurulum biçiminde anlamsız (örn. native kurulumda imaj sürümü)
+	NotApplicable []string `json:"not_applicable"`
 }
 
 // settingCardDecl: component.json "setting_cards" öğesi.
@@ -230,6 +233,17 @@ func settingMatches(compare string, desired, actual, prefixes []string) bool {
 	return slices.Equal(want, got)
 }
 
+// settingEnv: bir paketin ayarları değerlendirilirken paylaşılan, sunucuya özel bağlam.
+type settingEnv struct {
+	p        Package
+	groups   map[string]string
+	actions  []ActionInfo
+	byID     map[string]ActionInfo
+	versions map[string]string // eylem -> son kaydın paket sürümü
+	desired  map[string]string // etkin değişken değerleri
+	verr     error             // değişken dosyası geçersizse
+}
+
 // settingInfos: bildirimdeki ayarları bu sunucu için değerlendirir. actions: aynı paketin hesaplanmış eylem bilgileri.
 func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups map[string]string, actions []ActionInfo) []SettingInfo {
 	if len(decls) == 0 {
@@ -244,107 +258,134 @@ func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups map[
 	}
 	valuesPath := filepath.Join(a.serversDir, s.Name, p.ID+".vars")
 	effective, verr := manifest.EffectiveVars(filepath.Join(a.compDir, p.ID, p.Version, "component.json"), valuesPath, nil, names...)
-	byID := map[string]ActionInfo{}
+	env := settingEnv{p: p, groups: groups, actions: actions, byID: map[string]ActionInfo{}, desired: effective, verr: verr,
+		versions: lastVersions(filepath.Join(a.stateDir, p.ID, s.Name, "results"))}
 	for _, ai := range actions {
-		byID[ai.ID] = ai
+		env.byID[ai.ID] = ai
 	}
-	versions := lastVersions(filepath.Join(a.stateDir, p.ID, s.Name, "results"))
-
 	out := []SettingInfo{}
 	for _, d := range decls {
 		if !reName.MatchString(d.ID) || !reName.MatchString(d.Var) {
 			continue
 		}
-		info := SettingInfo{ID: d.ID, Label: d.Label, Group: groups[d.Var], Var: d.Var, Description: d.Description, Risk: d.Risk, RiskNote: d.RiskNote, ValueLabels: d.ValueLabels,
-			Card: d.Card, ApplyVia: d.ApplyVia, Desired: splitList(effective[d.Var], ","), Actual: []string{}}
-		if info.ApplyVia == nil {
-			info.ApplyVia = []string{}
-		}
-		readable := false
-		var read ActionInfo
-		if d.State != nil {
-			read, readable = byID[d.State.Action]
-			readable = readable && read.Applicable && len(read.Effects) == 0
-		}
-		if readable {
-			info.ReadAction = read.ID
-		}
-		switch {
-		case verr != nil:
-			info.Status, info.Note = setUnknown, "değişken dosyası geçersiz: istenen değer okunamadı"
-		case !readable:
-			info.Status = setUnreadable
-			if d.State != nil { // okuma bildirilmiş ama bu sunucuda çalışmaz: arayüz bunu "yalnız seçenek"ten ayırır
-				info.Note = "bu sunucuda okunamıyor"
-			}
-		default:
-			keys, compare := d.State.Keys, d.State.Compare
-			if d.State.Key != "" {
-				keys = []string{d.State.Key}
-			}
-			if compare == "" {
-				compare = "exact"
-			}
-			info.ReadTime = read.LastTime
-			info.Stale = read.LastTime != "" && changedAfter(actions, read.LastTime)
-			found, unknown, absent, na := false, false, false, false
-			for _, k := range keys {
-				v, ok := read.Keys[k]
-				if !ok {
-					continue
-				}
-				found = true
-				if v == "unknown" { // paket "okuyamadım" diyor
-					unknown, info.Actual = true, []string{}
-					break
-				}
-				if d.State.Absent != "" && v == d.State.Absent {
-					absent = true
-					break
-				}
-				if d.State.Key != "" && slices.Contains(d.State.NotApplicable, v) {
-					na = true
-					break
-				}
-				// tek anahtarlı liste "a+b" biçimindedir
-				if d.State.Key != "" && (compare == "set" || compare == "ordered") {
-					if v != "yok" {
-						info.Actual = append(info.Actual, splitList(v, "+")...)
-					}
-				} else if v != "" {
-					info.Actual = append(info.Actual, v)
-				}
-			}
-			// çok anahtarlı listede hiçbir anahtarın olmaması "boş liste" demektir (başarılı ve güncel sürümden bir okuma varsa)
-			if len(d.State.Keys) > 0 && len(read.Keys) > 0 {
-				found = true
-			}
-			switch {
-			case read.LastTime == "":
-				info.Status, info.Note = setUnknown, "henüz okunmadı"
-			case read.LastResult == "fail":
-				info.Status, info.Note, info.Actual = setUnknown, "son okuma başarısız", []string{}
-			case versions[read.ID] != "" && versions[read.ID] != p.Version:
-				info.Status, info.Note, info.Actual = setUnknown, "son okuma paketin eski sürümünden ("+versions[read.ID]+")", []string{}
-			case !found || unknown:
-				info.Status, info.Note = setUnknown, "okuma bu değeri bildirmedi"
-			case absent:
-				info.Status = setAbsent
-			case na:
-				info.Status, info.Note = setNA, "bu kurulum biçiminde geçerli değil"
-			case settingMatches(compare, info.Desired, info.Actual, d.State.StripPrefix):
-				info.Status = setMatch
-			default:
-				info.Status = setDrift
-			}
-		}
-		// istenen boş ya da "ignore" değeri = "dokunma": henüz okunmamış olsa da sapma/bilinmiyor değildir
-		if verr == nil && readable && allIn(info.Desired, d.State.Ignore) {
-			info.Status, info.Note = setUnmanaged, ""
-		}
-		out = append(out, info)
+		out = append(out, env.settingInfo(d))
 	}
 	return out
+}
+
+// settingInfo: tek ayarın bu sunucudaki durumu (istenen, sunucuda okunan, karşılaştırma sonucu).
+func (env *settingEnv) settingInfo(d settingDecl) SettingInfo {
+	info := SettingInfo{ID: d.ID, Label: d.Label, Group: env.groups[d.Var], Var: d.Var, Description: d.Description, Risk: d.Risk, RiskNote: d.RiskNote, ValueLabels: d.ValueLabels,
+		Card: d.Card, ApplyVia: d.ApplyVia, Desired: splitList(env.desired[d.Var], ","), Actual: []string{}}
+	if info.ApplyVia == nil {
+		info.ApplyVia = []string{}
+	}
+	readable := false
+	var read ActionInfo
+	if d.State != nil {
+		read, readable = env.byID[d.State.Action]
+		readable = readable && read.Applicable && len(read.Effects) == 0
+	}
+	if readable {
+		info.ReadAction = read.ID
+	}
+	switch {
+	case env.verr != nil:
+		info.Status, info.Note = setUnknown, "değişken dosyası geçersiz: istenen değer okunamadı"
+	case !readable:
+		info.Status = setUnreadable
+		if d.State != nil { // okuma bildirilmiş ama bu sunucuda çalışmaz: arayüz bunu "yalnız seçenek"ten ayırır
+			info.Note = "bu sunucuda okunamıyor"
+		}
+	default:
+		env.compareWithServer(&info, d, read)
+	}
+	// istenen boş ya da "ignore" değeri = "dokunma": henüz okunmamış olsa da sapma/bilinmiyor değildir
+	if env.verr == nil && readable && allIn(info.Desired, d.State.Ignore) {
+		info.Status, info.Note = setUnmanaged, ""
+	}
+	return info
+}
+
+// readState: okuma eyleminin sonuç anahtarlarından ayarın sunucudaki değeri.
+type readState struct {
+	actual                     []string
+	found, unknown, absent, na bool
+}
+
+// readActual: ayarın anahtar(lar)ını okuma sonucundan toplar. Bildirimdeki "unknown/absent/not_applicable" değerleri ilk eşleşmede durdurur.
+func readActual(st *settingState, read ActionInfo) readState {
+	keys := st.Keys
+	if st.Key != "" {
+		keys = []string{st.Key}
+	}
+	rs := readState{actual: []string{}}
+	for _, k := range keys {
+		v, ok := read.Keys[k]
+		if !ok {
+			continue
+		}
+		rs.found = true
+		if v == "unknown" { // paket "okuyamadım" diyor
+			rs.unknown, rs.actual = true, []string{}
+			break
+		}
+		if st.Absent != "" && v == st.Absent {
+			rs.absent = true
+			break
+		}
+		if st.Key != "" && slices.Contains(st.NotApplicable, v) {
+			rs.na = true
+			break
+		}
+		// tek anahtarlı liste "a+b" biçimindedir
+		if st.Key != "" && (st.compare() == "set" || st.compare() == "ordered") {
+			if v != "yok" {
+				rs.actual = append(rs.actual, splitList(v, "+")...)
+			}
+		} else if v != "" {
+			rs.actual = append(rs.actual, v)
+		}
+	}
+	// çok anahtarlı listede hiçbir anahtarın olmaması "boş liste" demektir (başarılı ve güncel sürümden bir okuma varsa)
+	if len(st.Keys) > 0 && len(read.Keys) > 0 {
+		rs.found = true
+	}
+	return rs
+}
+
+// compare: karşılaştırma kipi (varsayılan exact).
+func (st *settingState) compare() string {
+	if st.Compare == "" {
+		return "exact"
+	}
+	return st.Compare
+}
+
+// compareWithServer: okuma sonucunu istenen değerle karşılaştırıp durumu (uyumlu, sapma, bilinmiyor, yok, uygulanmaz) yazar.
+func (env *settingEnv) compareWithServer(info *SettingInfo, d settingDecl, read ActionInfo) {
+	info.ReadTime = read.LastTime
+	info.Stale = read.LastTime != "" && changedAfter(env.actions, read.LastTime)
+	rs := readActual(d.State, read)
+	info.Actual = rs.actual
+	switch {
+	case read.LastTime == "":
+		info.Status, info.Note = setUnknown, "henüz okunmadı"
+	case read.LastResult == "fail":
+		info.Status, info.Note, info.Actual = setUnknown, "son okuma başarısız", []string{}
+	case env.versions[read.ID] != "" && env.versions[read.ID] != env.p.Version:
+		info.Status, info.Note, info.Actual = setUnknown, "son okuma paketin eski sürümünden ("+env.versions[read.ID]+")", []string{}
+	case !rs.found || rs.unknown:
+		info.Status, info.Note = setUnknown, "okuma bu değeri bildirmedi"
+	case rs.absent:
+		info.Status = setAbsent
+	case rs.na:
+		info.Status, info.Note = setNA, "bu kurulum biçiminde geçerli değil"
+	case settingMatches(d.State.compare(), info.Desired, info.Actual, d.State.StripPrefix):
+		info.Status = setMatch
+	default:
+		info.Status = setDrift
+	}
 }
 
 // allIn: her öğe listede mi (boş küme için doğru: istenen boşsa yönetilmiyor).
