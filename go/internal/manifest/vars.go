@@ -419,39 +419,46 @@ type VarsOptions struct {
 	OutPath string
 }
 
-// BuildVars: çalıştırıcı değişken dosyasını (JSON, 0600, O_EXCL) yazar. Dönüş: warn adları (sıralı), hatalar, çıkış kodu.
-func BuildVars(manifestPath, valuesPath string, opt VarsOptions) (warns, errs []string, code int) {
-	e := &errList{}
-	d := readJSON(manifestPath, e)
-	declared := map[string]*obj{}
-	var declOrder []string
-	if do, ok := asObj(d); ok {
-		if l, ok := asList(do.getDef("vars", []any{})); ok {
-			for _, v := range l {
-				var vo *obj
-				if s, ok := asStr(v); ok {
-					vo = newObj()
-					vo.set("name", s)
-					vo.set("type", "string")
-				} else if o, ok := asObj(v); ok {
-					vo = o
-				}
-				if vo != nil {
-					if n, ok := asStr(vo.get("name")); ok {
-						if _, dup := declared[n]; !dup {
-							declOrder = append(declOrder, n)
-						}
-						declared[n] = vo
-					}
-				}
-			}
+// varSpecs: bildirimdeki "vars" listesinden ad → şema eşlemesini ve bildirim sırasını çıkarır (ad dizgesi de kabul).
+func varSpecs(d any, e *errList) (declared map[string]*obj, declOrder []string) {
+	declared = map[string]*obj{}
+	do, ok := asObj(d)
+	if !ok {
+		if d != nil {
+			e.add("component.json nesne olmalı")
 		}
-	} else if d != nil {
-		e.add("component.json nesne olmalı")
+		return declared, nil
 	}
+	l, ok := asList(do.getDef("vars", []any{}))
+	if !ok {
+		return declared, nil
+	}
+	for _, v := range l {
+		var vo *obj
+		if s, ok := asStr(v); ok {
+			vo = newObj()
+			vo.set("name", s)
+			vo.set("type", "string")
+		} else if o, ok := asObj(v); ok {
+			vo = o
+		}
+		if vo == nil {
+			continue
+		}
+		if n, ok := asStr(vo.get("name")); ok {
+			if _, dup := declared[n]; !dup {
+				declOrder = append(declOrder, n)
+			}
+			declared[n] = vo
+		}
+	}
+	return declared, declOrder
+}
 
+// varValues: değer dosyasını okur, --set değerleriyle ezer ve tanımsız adları (sıralı) hata olarak ekler.
+func varValues(valuesPath string, forced map[string]string, declared map[string]*obj, e *errList) map[string]string {
 	values := parseValues(valuesPath, e)
-	for k, v := range opt.Forced {
+	for k, v := range forced {
 		values[k] = v
 	}
 	keys := make([]string, 0, len(values))
@@ -464,31 +471,57 @@ func BuildVars(manifestPath, valuesPath string, opt VarsOptions) (warns, errs []
 			e.add("%s: pakette tanımlı bir değişken değil", k)
 		}
 	}
+	return values
+}
+
+// resolveVar: tek değişkenin değeri (verilen, varsayılan ya da boş liste); tür hatasında ok=false (hata e'ye eklenir).
+func resolveVar(name string, spec *obj, values map[string]string, e *errList) (v any, ok bool) {
+	t, _ := asStr(spec.getDef("type", "string"))
+	raw, in := values[name]
+	switch {
+	case in && raw != "":
+		return typed(t, raw, spec, name, e)
+	case spec.has("default"):
+		return spec.get("default"), true
+	case in && reList.MatchString(t):
+		return []any{}, true
+	}
+	return nil, true
+}
+
+func isEmptyList(v any) bool {
+	l, ok := v.([]any)
+	return ok && len(l) == 0
+}
+
+// writeVarsFile: sonucu JSON olarak 0600, O_EXCL ile yazar.
+func writeVarsFile(path string, result map[string]any) []string {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return []string{"HATA: değişken dosyası yazılamadı: " + err.Error()}
+	}
+	defer f.Close()
+	if _, err := f.WriteString(dumps(result, 2, true, false) + "\n"); err != nil {
+		return []string{"HATA: değişken dosyası yazılamadı: " + err.Error()}
+	}
+	return nil
+}
+
+// BuildVars: çalıştırıcı değişken dosyasını (JSON, 0600, O_EXCL) yazar. Dönüş: warn adları (sıralı), hatalar, çıkış kodu.
+func BuildVars(manifestPath, valuesPath string, opt VarsOptions) (warns, errs []string, code int) {
+	e := &errList{}
+	declared, declOrder := varSpecs(readJSON(manifestPath, e), e)
+	values := varValues(valuesPath, opt.Forced, declared, e)
 
 	result := map[string]any{}
 	require := !opt.NoReq
 	for _, name := range declOrder {
 		spec := declared[name]
-		t, _ := asStr(spec.getDef("type", "string"))
-		var v any
-		raw, in := values[name]
-		switch {
-		case in && raw != "":
-			tv, ok := typed(t, raw, spec, name, e)
-			if !ok {
-				continue
-			}
-			v = tv
-		case spec.has("default"):
-			v = spec.get("default")
-		case in && reList.MatchString(t):
-			v = []any{}
+		v, ok := resolveVar(name, spec, values, e)
+		if !ok {
+			continue
 		}
-		isEmptyList := false
-		if l, ok := v.([]any); ok && len(l) == 0 {
-			isEmptyList = true
-		}
-		if v == nil || (spec.get("required") == true && isEmptyList) {
+		if v == nil || (spec.get("required") == true && isEmptyList(v)) {
 			if spec.get("required") == true && require {
 				e.add("%s: zorunlu değişken eksik", name)
 			}
@@ -502,13 +535,8 @@ func BuildVars(manifestPath, valuesPath string, opt VarsOptions) (warns, errs []
 	if len(e.msgs) > 0 {
 		return nil, prefixErrs(e.msgs), 1
 	}
-	f, err := os.OpenFile(opt.OutPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, []string{"HATA: değişken dosyası yazılamadı: " + err.Error()}, 1
-	}
-	defer f.Close()
-	if _, err := f.WriteString(dumps(result, 2, true, false) + "\n"); err != nil {
-		return nil, []string{"HATA: değişken dosyası yazılamadı: " + err.Error()}, 1
+	if werrs := writeVarsFile(opt.OutPath, result); werrs != nil {
+		return nil, werrs, 1
 	}
 	sort.Strings(warns)
 	return warns, nil, 0
