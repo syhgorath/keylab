@@ -57,6 +57,7 @@ function makeRouter(overrides, calls) {
     "/api/monitor": () => ({ pid: 1, uptimeSec: 65, cores: 8, memTotalMB: 16384, cpu: 12.5, rssMB: 120, selfRssMB: 80, goroutines: 20, heapMB: 5, terms: 1, tasks: 0, procs: [{ pid: 1, name: "keylab", kind: "self", cpu: 2.5, rssMB: 80, elapsedSec: 65 }], dirs: [{ id: "servers", path: "/x/servers", bytes: 2048, temp: false }], volume: { path: "/x/servers", totalBytes: 1000000000000, freeBytes: 400000000000 } }), // Kaynaklar sayfası
     "/api/trusted-mac": () => ({ portable: false }), // taşınabilir değil: kart gizli; testler geçersiz kılar
     "/api/vault": () => ({ available: false }), // şifreli kasa: varsayılan kapalı (misafir mod yok); testler geçersiz kılar
+    "/api/evidence": () => ({ available: false, version: "" }), // Evidence adaptörü: varsayılan kapalı (düğme gizli); testler geçersiz kılar
   };
   return async function route(url, opts = {}) {
     const u = new URL(url, "http://127.0.0.1:7777");
