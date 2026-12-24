@@ -89,7 +89,7 @@ func (c *vctx) checkIdentity(wantID, wantVer string) (pid, ver any, apiN int64) 
 	if !isInt {
 		v.err("sshpocket_api tamsayı olmalı")
 	} else if n != 1 {
-		v.err("sshpocket_api %d desteklenmiyor (bu sshpocket: %s); daha yeni bir sshpocket gerekebilir", n, "1")
+		v.err("sshpocket_api %d desteklenmiyor (bu KeyLab: %s); daha yeni bir KeyLab gerekebilir", n, "1")
 	}
 	if rf := d.get("required_features"); rf != nil {
 		if l, ok := asList(rf); !ok || len(l) > 0 {

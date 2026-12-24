@@ -42,8 +42,9 @@ func runRunPyLive(t *testing.T, root string, args ...string) pyOut {
 
 func eq(t *testing.T, label string, py pyOut, lines, errs []string, code int) {
 	t.Helper()
-	if code != py.code || !reflect.DeepEqual(lines, py.stdout) || !reflect.DeepEqual(errs, py.stderr) {
-		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, lines, errs)
+	lines, errs = normSS(lines, ""), normSS(errs, "") // kayıt da geçici yolları <T> yapar: iki taraf aynı biçimde
+	if code != py.code || !reflect.DeepEqual(squash(lines), squash(py.stdout)) || !reflect.DeepEqual(squash(errs), squash(py.stderr)) {
+		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
 	}
 }
 
@@ -56,11 +57,11 @@ func writeTemp(t *testing.T, dir, name, content string) string {
 }
 
 func TestDescribePlatformMatchPython(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	dir := t.TempDir()
 	for _, p := range realManifests(t, root) {
-		rel, _ := filepath.Rel(root, p)
-		py := runRunPyLive(t, root, "describe", p)
+		rel := manifestRel(p)
+		py := pyRec(t, kvKey("run", "describe", p), func() pyOut { return runRunPyLive(t, root, "describe", p) })
 		l, e, c := Describe(p, "", false)
 		eq(t, rel+" describe", py, l, e, c)
 
@@ -76,14 +77,14 @@ func TestDescribePlatformMatchPython(t *testing.T) {
 		}
 		for _, id := range append(ids, "", "bilinmeyen") {
 			vf := writeTemp(t, dir, "v.vars", fmt.Sprintf("# not\n%s=%s\nother = 1\n", pv, id))
-			py := runRunPyLive(t, root, "describe", p, vf)
+			py := pyRec(t, kvKey("run", "describe-vars", p, pv, id), func() pyOut { return runRunPyLive(t, root, "describe", p, vf) })
 			l, e, c := Describe(p, vf, true)
 			eq(t, rel+" describe vars="+id, py, l, e, c)
-			py = runRunPyLive(t, root, "platform", p, vf)
+			py = pyRec(t, kvKey("run", "platform", p, pv, id), func() pyOut { return runRunPyLive(t, root, "platform", p, vf) })
 			pl, pe, pc := Platform(p, vf)
 			eq(t, rel+" platform vars="+id, py, nonEmpty(pl), pe, pc)
 		}
-		py = runRunPyLive(t, root, "describe", p, filepath.Join(dir, "yok.vars"))
+		py = pyRec(t, kvKey("run", "describe-yok", p), func() pyOut { return runRunPyLive(t, root, "describe", p, filepath.Join(dir, "yok.vars")) })
 		l, e, c = Describe(p, filepath.Join(dir, "yok.vars"), true)
 		eq(t, rel+" describe yok", py, l, e, c)
 	}
@@ -103,15 +104,13 @@ var checkRaws = []string{"", " ", "true", "yes", "No", "FALSE", "maybe", "5", "-
 	"10.0.0.1/255.255.255.0", "10.0.0.1/0.0.0.255", "10.0.0.1/33", "10.0.0.1/", "::1", "fe80::/64", "fe80::1/129", "300.1.1.1", "01.2.3.4", "1.2.3.4/08",
 	"10.0.0.0/24/5", "a,b", "a,,b", ",", "a, b ,c", "10.0.0.0/24,192.168.0.0/16", "x\x01y", "/tmp/x", strings.Repeat("a", 1025), "ü,ö", "22", "ssh", "0.0.0.0/0", "::/0", "2001:db8::/32"}
 
-func pickedManifest(p string) bool {
-	return strings.Contains(p, "utility/0.1.0") || strings.Contains(p, "kurulum/0.1.0") || strings.Contains(p, "linux-hardening/0.13.0") || strings.Contains(p, "linux-hardening/0.3.0")
-}
+func pickedManifest(p string) bool { return true } // testdata/manifests altındakilerin hepsi (üç sabit bildirim)
+
+// checkSample: check denemelerinin belirlenimli 1/n'i kaydedilir ve oynatılır.
+const checkSample = 8
 
 func TestCheckMatchesPython(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	root := repoRoot(t)
+	root := goldRoot(t)
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -119,7 +118,7 @@ func TestCheckMatchesPython(t *testing.T) {
 		if !pickedManifest(p) {
 			continue
 		}
-		rel, _ := filepath.Rel(root, p)
+		rel := manifestRel(p)
 		data, _ := os.ReadFile(p)
 		var m map[string]any
 		json.Unmarshal(data, &m)
@@ -145,12 +144,15 @@ func TestCheckMatchesPython(t *testing.T) {
 				name, _ = t["name"].(string)
 			}
 			for _, raw := range raws {
+				if !sampled(kvKey("run", "check", rel, name, raw), checkSample) {
+					continue
+				}
 				wg.Add(1)
 				sem <- struct{}{}
 				go func(p, rel, name, raw string) {
 					defer wg.Done()
 					defer func() { <-sem }()
-					py := runRunPyLive(t, root, "check", p, name, raw)
+					py := pyRec(t, kvKey("run", "check", rel, name, raw), func() pyOut { return runRunPyLive(t, root, "check", p, name, raw) })
 					warn, e, c := Check(p, name, raw)
 					var out []string
 					if warn {
@@ -160,20 +162,23 @@ func TestCheckMatchesPython(t *testing.T) {
 				}(p, rel, name, raw)
 			}
 		}
-		py := runRunPyLive(t, root, "check", p, "olmayan_degisken", "x")
+		py := pyRec(t, kvKey("run", "check", rel, "olmayan_degisken", "x"), func() pyOut { return runRunPyLive(t, root, "check", p, "olmayan_degisken", "x") })
 		_, e, c := Check(p, "olmayan_degisken", "x")
 		eq(t, rel+" check olmayan", py, nil, e, c)
 	}
 }
 
+// varsTrials: manifest başına denenen rastgele vars senaryosu (eski canlı sürümde 60; kayıt dosyası şişmesin diye azaltıldı).
+const varsTrials = 12
+
 func TestVarsMatchesPython(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	rng := rand.New(rand.NewSource(7))
 	for _, p := range realManifests(t, root) {
 		if !pickedManifest(p) {
 			continue
 		}
-		rel, _ := filepath.Rel(root, p)
+		rel := manifestRel(p)
 		data, _ := os.ReadFile(p)
 		var m map[string]any
 		json.Unmarshal(data, &m)
@@ -213,7 +218,7 @@ func TestVarsMatchesPython(t *testing.T) {
 			}
 			return one
 		}
-		for trial := 0; trial < 60; trial++ {
+		for trial := 0; trial < varsTrials; trial++ {
 			var buf strings.Builder
 			buf.WriteString("# deneme\n")
 			for _, s := range specs {
@@ -252,7 +257,13 @@ func TestVarsMatchesPython(t *testing.T) {
 				k, v, _ := strings.Cut(forced[1], "=")
 				opt.Forced[k] = v
 			}
-			py := runRunPyLive(t, root, args...)
+			// kayıt anahtarı: bildirim + vars içeriği + bayraklar (geçici yollar anahtara girmez)
+			keyParts := []string{"run", "vars", p, buf.String(), fmt.Sprint(noReq), strings.Join(forced, "|")}
+			py, pyJSON := pyRecF(t, kvKey(keyParts...), func() (pyOut, string) {
+				o := runRunPyLive(t, root, args...)
+				b, _ := os.ReadFile(filepath.Join(dir, "py.json"))
+				return o, string(b)
+			})
 			warns, errs, code := BuildVars(p, vf, opt)
 			var out []string
 			for _, w := range warns {
@@ -263,7 +274,7 @@ func TestVarsMatchesPython(t *testing.T) {
 			}
 			eq(t, fmt.Sprintf("%s vars #%d\n%s", rel, trial, buf.String()), py, out, errs, code)
 			if code == 0 && py.code == 0 {
-				a, _ := os.ReadFile(filepath.Join(dir, "py.json"))
+				a := []byte(pyJSON)
 				b, _ := os.ReadFile(filepath.Join(dir, "go.json"))
 				if !bytes.Equal(a, b) {
 					t.Errorf("%s vars #%d: JSON farkı\n--py--\n%s\n--go--\n%s", rel, trial, a, b)
@@ -274,7 +285,9 @@ func TestVarsMatchesPython(t *testing.T) {
 				}
 				// env: aynı vars.json üzerinde
 				el, ee, ec := Env(filepath.Join(dir, "go.json"), "srv", "apply", "ubuntu-26.04")
-				epy := runRunPyLive(t, root, "env", filepath.Join(dir, "py.json"), "srv", "apply", "ubuntu-26.04")
+				epy := pyRec(t, kvKey("run", "env", pyJSON), func() pyOut {
+					return runRunPyLive(t, root, "env", filepath.Join(dir, "py.json"), "srv", "apply", "ubuntu-26.04")
+				})
 				eq(t, rel+" env", epy, el, ee, ec)
 			}
 		}

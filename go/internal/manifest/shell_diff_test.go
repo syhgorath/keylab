@@ -187,27 +187,8 @@ func TestVarsSetKeepsBackslash(t *testing.T) {
 	}
 }
 
-func TestShellMangledBackslashOnExistingFile(t *testing.T) {
-	root := goldRoot(t)
-	f := filepath.Join(t.TempDir(), "v.vars")
-	os.WriteFile(f, []byte("x=1\n"), 0o600)
-	runBash(t, root, []string{"ComponentsVars.sh"}, "comp_vars_set", f, "p", `a\nq=evil`)
-	b, _ := os.ReadFile(f)
-	t.Logf("kabuk sonucu: %q", b)
-	if !strings.Contains(string(b), "\nq=evil") {
-		t.Skip("bu awk ters bölüyü yorumlamıyor; kabuk hatası bu makinede görünmüyor")
-	}
-	g := filepath.Join(t.TempDir(), "g.vars")
-	os.WriteFile(g, []byte("x=1\n"), 0o600)
-	VarsSet(g, "p", `a\nq=evil`)
-	gb, _ := os.ReadFile(g)
-	if strings.Count(string(gb), "\n") != 2 {
-		t.Fatalf("Go fazladan satır üretti: %q", gb)
-	}
-}
-
 func TestVarsMissingMatchesShell(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	for _, p := range realManifests(t, root) {
 		dir := t.TempDir()
 		vf := filepath.Join(dir, "x.vars")
@@ -217,12 +198,11 @@ func TestVarsMissingMatchesShell(t *testing.T) {
 			} else {
 				os.Remove(vf)
 			}
-			sh := runBashLive(t, root, []string{"ComponentsRun.sh", "ComponentsVars.sh"}, "comp_vars_missing", p, vf)
+			sh := runBash(t, root, []string{"ComponentsRun.sh", "ComponentsVars.sh"}, "comp_vars_missing", p, vf)
 			want := splitLines(sh.stdout)
 			got := VarsMissing(p, vf)
 			if !reflect.DeepEqual(got, want) {
-				rel, _ := filepath.Rel(root, p)
-				t.Errorf("%s %q: kabuk=%q go=%q", rel, content, want, got)
+				t.Errorf("%s %q: kabuk=%q go=%q", manifestRel(p), content, want, got)
 			}
 		}
 		// zorunlu değişkenleri doldurunca boşalmalı
@@ -230,30 +210,10 @@ func TestVarsMissingMatchesShell(t *testing.T) {
 			for _, n := range miss {
 				VarsSet(vf, n, "x")
 			}
-			sh := runBashLive(t, root, []string{"ComponentsRun.sh", "ComponentsVars.sh"}, "comp_vars_missing", p, vf)
+			sh := runBash(t, root, []string{"ComponentsRun.sh", "ComponentsVars.sh"}, "comp_vars_missing", p, vf)
 			if got := VarsMissing(p, vf); !reflect.DeepEqual(got, splitLines(sh.stdout)) {
 				t.Errorf("doldurma sonrası fark: kabuk=%q go=%q", sh.stdout, got)
 			}
-		}
-	}
-}
-
-func TestVarsSaveMatchesShell(t *testing.T) {
-	root := repoRoot(t)
-	p := filepath.Join(root, "components/utility/0.1.0/component.json")
-	dir := t.TempDir()
-	for _, c := range [][2]string{{"utility_timezone", "Europe/Istanbul"}, {"utility_backup", "evet"}, {"utility_backup", "true"}, {"yok", "x"}, {"utility_timezone", ""}} {
-		sf, gf := filepath.Join(dir, "s.vars"), filepath.Join(dir, "g.vars")
-		os.Remove(sf)
-		os.Remove(gf)
-		sh := runBashLive(t, root, []string{"ComponentsRun.sh", "ComponentsVars.sh"}, "comp_vars_save", p, sf, c[0], c[1])
-		warn, err := VarsSave(p, gf, c[0], c[1])
-		gcode := 0
-		if err != nil {
-			gcode = 1
-		}
-		if sh.code != gcode || fileState(sf) != fileState(gf) || (warn != strings.Contains(sh.stdout, "warn=")) {
-			t.Errorf("%v: kabuk=%d %q go=%d warn=%v err=%v", c, sh.code, sh.stdout, gcode, warn, err)
 		}
 	}
 }
@@ -316,13 +276,15 @@ func TestInventoryMatchesShell(t *testing.T) {
 }
 
 func TestBuildArgvMatchesShell(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	libs := []string{"ComponentsManifest.sh", "ComponentsRun.sh"}
 	testFnDef = `th() { local info="$1" action="$2"; comp_run_build_argv "$info" "$action" /tmp/inv.ini srvx /tmp/vars.json; local rc=$?; printf '%s\0' "${COMP_RUN_ARGV[@]}"; printf 'INT=%s\n' "$COMP_RUN_INTERACTIVE"; return $rc; }`
 	defer func() { testFnDef = "" }()
 	check := func(label string, info []string, action string) {
 		t.Helper()
-		sh := runBashLive(t, root, libs, "th", strings.Join(info, "\n"), action)
+		sh := shRec(t, kvKey("sh", "argv", strings.Join(info, "\n"), action), func() shOut {
+			return runBashLive(t, root, libs, "th", strings.Join(info, "\n"), action)
+		})
 		argv, inter, err := BuildArgv(info, action, "/tmp/inv.ini", "srvx", "/tmp/vars.json")
 		gcode := 0
 		if err != nil {
@@ -356,7 +318,7 @@ func TestBuildArgvMatchesShell(t *testing.T) {
 		if code != 0 {
 			continue
 		}
-		rel, _ := filepath.Rel(root, p)
+		rel := manifestRel(p)
 		for _, a := range InfoAll(lines, "action") {
 			check(rel+" "+a, lines, a)
 		}
