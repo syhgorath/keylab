@@ -63,8 +63,8 @@ Alan tablosu (`*` zorunlu):
 | `inventory_group` | string | Yalnızca `ansible` runner: hedefin konacağı grup |
 | `invoke.append[]` | nesne listesi | `cmd`'ye eklenecek argümanlar (§7) |
 
-`sections` (isteğe bağlı, **deneysel**): Go doğrulayıcı biçimini denetler ve `section.*` satırları üretir (`go/internal/manifest/sections.go`), ancak
-**arayüz bu alanı henüz kullanmıyor**; paket sayfası `vars[].group` ve `items` ile çizilir. Paketlerde kullanmayın; taslak: `go/PAKET-BOLUMLERI-TASLAK.md`.
+Paket sayfası `vars[].group`, `items` ve `setting_cards` ile çizilir. (Eskiden denenen `sections` alanı kaldırıldı: arayüz hiç kullanmadı, hiçbir paket
+taşımadı; bildirimde bulunursa bilinmeyen üst düzey alan gibi yok sayılır. Taslak: `docs/arsiv/PAKET-BOLUMLERI-TASLAK.md`.)
 
 Örnek (kısaltılmış):
 ```json
