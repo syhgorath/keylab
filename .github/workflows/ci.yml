@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Haftalık tam koşu (macOS dahil): GitHub runner imajı kendiliğinden güncellenir; kod değişmese de macOS'ta bir şey bozulursa PR beklemeden yakalanır.
+  schedule:
+    - cron: '0 6 * * 1' # her pazartesi 06:00 UTC
+  workflow_dispatch: # elle: Actions → ci → Run workflow
 
 permissions:
   contents: read
