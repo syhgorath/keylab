@@ -2,6 +2,7 @@ package trust
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"keylab/internal/shellgold"
 )
 
 const testNow = 1793000000 // 2026-10-26
@@ -26,7 +29,32 @@ func baseIndex() map[string]any {
 	}
 }
 
+type idxGold struct {
+	Code  int
+	Lines []string
+	Err   string
+}
+
+var (
+	idxOnce  sync.Once
+	idxStore *shellgold.Store
+)
+
+// runIndexPy: eski motorun (component_index.py) bu girdideki sonucu; oynatmada kayıttan okunur. Anahtar: girdi özeti + zaman
+// (mutasyon testi eşzamanlı koştuğundan sıra numarası kullanılamaz).
 func runIndexPy(t *testing.T, root string, data []byte, now int64) (int, []string, string) {
+	t.Helper()
+	idxOnce.Do(func() { idxStore = shellgold.Open(t, "index") })
+	sum := sha256.Sum256(data)
+	key := fmt.Sprintf("%x|%d", sum[:8], now)
+	g := shellgold.Do(t, idxStore, key, func() idxGold {
+		c, l, e := runIndexPyLive(t, root, data, now)
+		return idxGold{c, l, e}
+	})
+	return g.Code, g.Lines, g.Err
+}
+
+func runIndexPyLive(t *testing.T, root string, data []byte, now int64) (int, []string, string) {
 	t.Helper()
 	f, _ := os.CreateTemp("", "idx-*.json")
 	defer os.Remove(f.Name())
@@ -71,13 +99,15 @@ func cmpIndex(t *testing.T, label, root string, data []byte, now int64) {
 }
 
 func TestParseIndexBasics(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	b, _ := json.Marshal(baseIndex())
 	cmpIndex(t, "geçerli", root, b, testNow)
 	// zaman kapıları
 	cmpIndex(t, "süresi dolmuş", root, b, 1796000000)
 	cmpIndex(t, "gelecekte", root, b, 1700000000)
 	cmpIndex(t, "sınır: issued+skew", root, b, 1792000000-86400)
+	cmpIndex(t, "tam sınır: issued == now+skew (kabul)", root, b, 1792886400-86400)
+	cmpIndex(t, "sınır+1: issued > now+skew (red)", root, b, 1792886400-86400-1)
 	cmpIndex(t, "tam valid_until", root, b, 1796083200) // 2026-12-01T00:00:00Z
 	cmpIndex(t, "valid_until+1", root, b, 1796083201)
 	// ham metin durumları
@@ -121,10 +151,7 @@ func TestParseIndexBasics(t *testing.T) {
 }
 
 func TestParseIndexMutationsMatchPython(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	root := repoRoot(t)
+	root := goldRoot(t)
 	junk := []any{nil, true, false, 0, 1, -1, 2, 1.5, "", "x", "UPPER", "o/x", "0.1.2", "1.2", "../x", "a..b/c", strings.Repeat("a", 70), sha1, "2026-10-25T00:00:00Z", "ubuntu-26.04",
 		[]any{}, []any{"ubuntu"}, []any{1}, []any{"A"}, map[string]any{}, map[string]any{"a": 1}}
 	base := baseIndex()
