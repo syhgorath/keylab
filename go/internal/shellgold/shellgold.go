@@ -1,11 +1,12 @@
-// Package shellgold: kabuk referansıyla karşılaştırmalı testler için kayıt/oynatma ("altın dosya").
+// Package shellgold: dondurulmuş eski-motor kayıtları ("altın dosya") için kayıt/oynatma.
 //
-// Eskiden bu testler her koşuda referans/kabuk motorunu çalıştırırdı. Artık kabuğun çıktısı bir kez KAYDEDİLİR (testdata/*.json)
-// ve testler Go sonucunu kayıtla karşılaştırır; referans/kabuk depodan silindi.
+// Eski kabuk/Python motoru emekliye ayrıldı (CI'da canlı karşılaştırma yok). Testler Go sonucunu testdata/*.json içindeki kayıtlarla
+// karşılaştırır; bu kayıtlar eski motorun bir kez kaydedilmiş çıktılarıdır (iletiler KeyLab ifadesine çevrilmiştir) ve artık regresyon
+// güvencesi olarak durur. Davranış bilerek değişirse ilgili kayıt elle güncellenir.
 //
 //	Oynatma (varsayılan, CI):  kayıttan okur; kayıt yoksa test başarısız olur (anahtar iletide).
-//	Kayıt: KEYLAB_KAYIT_KABUK=1 go test ./internal/<paket> — eski motor gerekir (depodan silindi: `git checkout kabuk-referansi -- referans/kabuk`);
-//	yürütmeyi çalıştırır ve dosyayı yeniden yazar.
+//	Kayıt (yalnız tarihsel): KEYLAB_KAYIT_KABUK=1 go test ./internal/<paket> — eski motor gerekir: `git archive kabuk-referansi referans | tar -x`.
+//	Yeniden kayıtta iletilerdeki "sshpocket" ifadeleri tekrar KeyLab'a çevrilmelidir.
 //
 // Anahtar, çağıranın ürettiği DETERMİNİSTİK metindir (girdi içeriği, argümanlar; geçici klasör yolu, rastgele değer YOK).
 package shellgold

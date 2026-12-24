@@ -2,7 +2,6 @@ package runner
 
 import (
 	"fmt"
-	"keylab/internal/manifest"
 	"keylab/internal/shellgold"
 	"os"
 	"path/filepath"
@@ -68,86 +67,6 @@ func splitNL(s string) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
-}
-
-func TestParseResultMatchesShell(t *testing.T) {
-	root := repoRoot(t)
-	infos := realInfos(t, root)
-	info := infos["kurulum/0.1.0"]
-	// outputs.format olan eylem ara
-	var act, keys string
-	for rel, in := range infos {
-		for _, a := range splitFields(strings.Join(manifest.InfoAll(in, "action"), " ")) {
-			if k := actionGet(in, a, "outputs.keys"); k != "" && actionGet(in, a, "outputs.format") == "keyvalue-line" {
-				info, act, keys = in, a, k
-				_ = rel
-				goto found
-			}
-		}
-	}
-found:
-	if act == "" {
-		t.Skip("outputs.format'lı eylem yok")
-	}
-	id := infoGet(info, "id")
-	k1 := strings.Split(keys, ",")[0]
-	pfx := "SSHPOCKET_RESULT " + id + "." + act
-	logs := map[string]string{
-		"yok":                "",
-		"satır yok":          "bir şey\n",
-		"geçerli":            pfx + " " + k1 + "=ok\n",
-		"boş değerli":        pfx + " " + k1 + "=\n",
-		"önek yok":           "SSHPOCKET_RESULT baska.eylem " + k1 + "=ok\n",
-		"sadece işaret":      "SSHPOCKET_RESULT\n",
-		"bilinmeyen anahtar": pfx + " zzz=1\n",
-		"yinelenen":          pfx + " " + k1 + "=a " + k1 + "=b\n",
-		"= yok":              pfx + " " + k1 + "\n",
-		"kötü değer":         pfx + " " + k1 + "=a$b\n",
-		"uzun değer":         pfx + " " + k1 + "=" + strings.Repeat("a", 65) + "\n",
-		"64 değer":           pfx + " " + k1 + "=" + strings.Repeat("a", 64) + "\n",
-		"son satır kazanır":  pfx + " " + k1 + "=ilk\n" + pfx + " " + k1 + "=son\n",
-		"girintili":          "    \"msg\": \"" + pfx + " " + k1 + "=ok\"\n",
-		"kaçış \\n":          "msg: " + pfx + " " + k1 + "=ok\\nsonra=1\n",
-		"tek tırnak":         "msg: '" + pfx + " " + k1 + "=ok' ve devam\n",
-		"crlf":               pfx + " " + k1 + "=ok\r\n",
-		"önünde metin":       "komut çıktısı " + pfx + " " + k1 + "=ok\n",
-		"iki işaret":         pfx + " " + k1 + "=ok SSHPOCKET_RESULT x.y\n",
-		"sekme ayırıcı":      pfx + "\t" + k1 + "=ok\n",
-		"çok boşluk":         pfx + "    " + k1 + "=ok\n",
-		"+ . : -":            pfx + " " + k1 + "=a+b.c:d-e_f\n",
-	}
-	dir := t.TempDir()
-	prel := `thr() { comp_exec_parse_result "$@"; local rc=$?; printf '%s' "$COMP_EXEC_RESULT" >&3; return $rc; }`
-	_ = prel
-	for name, content := range logs {
-		f := filepath.Join(dir, "log")
-		os.WriteFile(f, []byte(content), 0o600)
-		sh := runShellLive(t, root, nil, "", `thr() { comp_exec_parse_result "$@"; local rc=$?; printf '%s' "$COMP_EXEC_RESULT"; return $rc; }`, "thr", strings.Join(info, "\n"), act, f)
-		got, err := ParseResult(info, act, f)
-		if (sh.code == 0) != (err == nil) {
-			t.Errorf("[%s] başarı kabuk=%d (%q) go=%v", name, sh.code, sh.stderr, err)
-			continue
-		}
-		if err != nil {
-			if strings.TrimSpace(sh.stderr) != err.Error() {
-				t.Errorf("[%s] ileti kabuk=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
-			}
-			continue
-		}
-		if want := splitNL(sh.stdout); !reflect.DeepEqual(want, got) {
-			t.Errorf("[%s] kabuk=%q go=%q", name, want, got)
-		}
-	}
-	// outputs.format olmayan eylem
-	for _, a := range splitFields(strings.Join(manifest.InfoAll(info, "action"), " ")) {
-		if actionGet(info, a, "outputs.format") == "" {
-			got, err := ParseResult(info, a, filepath.Join(dir, "log"))
-			if got != nil || err != nil {
-				t.Errorf("%s: format yok ama sonuç/hata: %v %v", a, got, err)
-			}
-			break
-		}
-	}
 }
 
 func TestSaveLastResultMatchShell(t *testing.T) {
@@ -380,5 +299,3 @@ func infoGet(info []string, key string) string {
 	}
 	return ""
 }
-func actionGet(info []string, a, f string) string { return infoGet(info, "action."+a+"."+f) }
-func splitFields(s string) []string               { return strings.Fields(s) }
