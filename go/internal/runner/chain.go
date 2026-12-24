@@ -187,21 +187,7 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 	for i, a := range steps {
 		inFlow := i < len(c.Flow)
 		fresh := manifest.ActionGet(info, a, "fresh_login") == "yes"
-		label := "Kontrol"
-		switch {
-		case i < len(c.Pre):
-			label = "Önizleme"
-		case a == c.Action:
-			label = "Uygulama"
-		case inFlow && fresh:
-			label = "Yeni girişle onay"
-		case inFlow && manifest.ActionGet(info, a, "terminal") == "yes":
-			label = "Terminal adımı"
-		case inFlow && Mutating(info, a):
-			label = "Hazırlık"
-		case inFlow:
-			label = "Önizleme"
-		}
+		label := chainLabel(info, c, i, a, inFlow, fresh)
 		ec.say("\n── Adım %d/%d · %s: %s ──\n", i+1, len(steps), label, a)
 		if inFlow && fresh && pending == "no" {
 			ec.say("✔ Onay bekleyen değişiklik yok; yeni giriş gerekmiyor, adım atlandı.\n")
@@ -212,53 +198,22 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 		}
 		var finish func(bool)
 		if fresh {
-			if ec.FreshLogin == nil {
-				ec.say("⛔ Bu adım yeni bir giriş ister; burada açılamıyor.\n")
-				return 1
-			}
-			f, err := ec.FreshLogin()
-			if err != nil {
-				ec.say("%v\n", err)
-				ec.notConfirmed(a)
-				return 1
+			f, rc, ok := ec.openFreshLogin(a)
+			if !ok {
+				return rc
 			}
 			finish = f
 		}
-		// Düğmeye basmak yıkıcı OLMAYAN eylemin "devam edilsin mi" onayıdır; sunucu adı onayı ve değişken uyarıları yine terminalde sorulur.
-		// (yıkıcı eylemde onay kuralı her zaman "type-server-name"dir: doğrulayıcı yükseltir, ChainPlan da denetler)
-		// akışta düğme, adımların evet/hayır onayıdır
-		ec.autoYes = !c.Ask && (inFlow || a == c.Action) && manifest.ActionGet(info, a, "confirm") == "yes-no"
-		res := ExecAction(ec, info, id, ver, a)
-		ec.autoYes = false
-		if finish != nil {
-			finish(res.RC == 0)
-		}
-		if res.RC != Refused {
-			record(a, res)
-		}
+		res := ec.runChainStep(info, id, ver, c, a, inFlow, finish, record)
 		if res.RC == 0 && inFlow {
 			ran = append(ran, a)
 			if p := resultValue(res.Result, "pending"); p != "" {
 				pending = p
-				if p == "yes" {
-					// sunucu yeni girişte doğrulama kodu isteyecek: onaydan ÖNCE işaretlenir (onaylanmasa da sunucu geri dönene dek geçerli)
-					if resultValue(res.Result, "totp") == "yes" && ec.MarkTwoFA != nil {
-						ec.MarkTwoFA()
-					}
-					if left := resultValue(res.Result, "remaining_seconds"); left != "" && strings.Trim(left, "0123456789") == "" {
-						ec.say("⏳ Değişiklik onay bekliyor: kalan süre %s sn.\n", left)
-					}
-				}
+				ec.notePending(res, p)
 			}
 		}
 		if res.RC != 0 {
-			if inFlow && fresh {
-				ec.notConfirmed(a)
-			} else if done && !inFlow {
-				ec.say("⚠️  Uygulama tamamlandı; kontrol adımı başarısız (%s). Kartta \"Kontrol et\" ile yeniden okuyabilirsiniz.\n", a)
-			} else {
-				ec.say("⛔ %s adımında durdu (%s); sonraki adımlar çalıştırılmadı.\n", label, a)
-			}
+			ec.chainStopped(label, a, inFlow, fresh, done)
 			return res.RC
 		}
 		done = done || a == c.Action
@@ -268,6 +223,83 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 	}
 	ec.say("\n✅ Tamamlandı: %s\n", strings.Join(steps, " → "))
 	return 0
+}
+
+// chainLabel: adımın başlıkta görünen türü.
+func chainLabel(info []string, c Chain, i int, a string, inFlow, fresh bool) string {
+	switch {
+	case i < len(c.Pre):
+		return "Önizleme"
+	case a == c.Action:
+		return "Uygulama"
+	case inFlow && fresh:
+		return "Yeni girişle onay"
+	case inFlow && manifest.ActionGet(info, a, "terminal") == "yes":
+		return "Terminal adımı"
+	case inFlow && Mutating(info, a):
+		return "Hazırlık"
+	case inFlow:
+		return "Önizleme"
+	}
+	return "Kontrol"
+}
+
+// openFreshLogin: yeni girişli adım için girişi açar. ok=false → zincir rc ile biter.
+func (ec *ExecCtx) openFreshLogin(a string) (finish func(bool), rc int, ok bool) {
+	if ec.FreshLogin == nil {
+		ec.say("⛔ Bu adım yeni bir giriş ister; burada açılamıyor.\n")
+		return nil, 1, false
+	}
+	f, err := ec.FreshLogin()
+	if err != nil {
+		ec.say("%v\n", err)
+		ec.notConfirmed(a)
+		return nil, 1, false
+	}
+	return f, 0, true
+}
+
+// runChainStep: tek adımı koşar, yeni girişi kapatır ve (reddedilmediyse) kaydeder.
+func (ec *ExecCtx) runChainStep(info []string, id, ver string, c Chain, a string, inFlow bool, finish func(bool), record func(action string, res ExecResult)) ExecResult {
+	// Düğmeye basmak yıkıcı OLMAYAN eylemin "devam edilsin mi" onayıdır; sunucu adı onayı ve değişken uyarıları yine terminalde sorulur.
+	// (yıkıcı eylemde onay kuralı her zaman "type-server-name"dir: doğrulayıcı yükseltir, ChainPlan da denetler)
+	// akışta düğme, adımların evet/hayır onayıdır
+	ec.autoYes = !c.Ask && (inFlow || a == c.Action) && manifest.ActionGet(info, a, "confirm") == "yes-no"
+	res := ExecAction(ec, info, id, ver, a)
+	ec.autoYes = false
+	if finish != nil {
+		finish(res.RC == 0)
+	}
+	if res.RC != Refused {
+		record(a, res)
+	}
+	return res
+}
+
+// notePending: akış adımının bildirdiği "onay bekliyor" durumunu işler (iki adımlı giriş işareti, kalan süre iletisi).
+func (ec *ExecCtx) notePending(res ExecResult, p string) {
+	if p != "yes" {
+		return
+	}
+	// sunucu yeni girişte doğrulama kodu isteyecek: onaydan ÖNCE işaretlenir (onaylanmasa da sunucu geri dönene dek geçerli)
+	if resultValue(res.Result, "totp") == "yes" && ec.MarkTwoFA != nil {
+		ec.MarkTwoFA()
+	}
+	if left := resultValue(res.Result, "remaining_seconds"); left != "" && strings.Trim(left, "0123456789") == "" {
+		ec.say("⏳ Değişiklik onay bekliyor: kalan süre %s sn.\n", left)
+	}
+}
+
+// chainStopped: başarısız adımın nedenini söyler.
+func (ec *ExecCtx) chainStopped(label, a string, inFlow, fresh, done bool) {
+	switch {
+	case inFlow && fresh:
+		ec.notConfirmed(a)
+	case done && !inFlow:
+		ec.say("⚠️  Uygulama tamamlandı; kontrol adımı başarısız (%s). Kartta \"Kontrol et\" ile yeniden okuyabilirsiniz.\n", a)
+	default:
+		ec.say("⛔ %s adımında durdu (%s); sonraki adımlar çalıştırılmadı.\n", label, a)
+	}
 }
 
 func (ec *ExecCtx) notConfirmed(action string) {
