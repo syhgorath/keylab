@@ -283,13 +283,20 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 			key = k
 		}
 	}
-	argv := append(append([]string{"ssh", "-tt", "-o", "ServerAliveInterval=30"}, shared...), envx.KnownHostsOption()...)
+	known := envx.KnownHostsOption()
+	argv := append(append([]string{"-tt", "-o", "ServerAliveInterval=30"}, shared...), known...)
+	wrap := []string{"term-ssh", "-user", s.User, "-host", s.Host, "-port", s.Port}
 	if st, err := os.Stat(key); err == nil && st.Mode().IsRegular() {
 		argv = append(argv, "-i", key)
+		wrap = append(wrap, "-key", key)
+	}
+	if len(known) == 2 {
+		wrap = append(wrap, "-known", strings.TrimPrefix(known[1], "UserKnownHostsFile="))
 	}
 	argv = append(argv, "-p", s.Port, s.User+"@"+s.Host) // user@host her zaman harfle başlar: seçenek sayılamaz
 
-	ts, err := startTermProcess(argv[0], argv[1:], a.serversDir, termEnv(), rows, cols)
+	// ssh doğrudan değil, kendi ikilimizin term-ssh sarmalayıcısıyla çalışır: bağlantı kurulamazsa değişmiş sunucu anahtarı algılanır ve terminalde çözülür
+	ts, err := startTermProcess(selfExe(), append(append(wrap, "--"), argv...), a.serversDir, termEnv(), rows, cols)
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
