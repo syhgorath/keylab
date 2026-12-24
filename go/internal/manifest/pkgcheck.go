@@ -434,103 +434,54 @@ func isPySpace(r rune) bool {
 
 var codeDirs = []string{"playbooks", "roles", "vars", "inventory", "templates", "files", "scripts"}
 
+// actionFacts: bir eylemin bildirimden okunan alanları.
+type actionFacts struct {
+	name, cmd, effects, sudo string
+	nwarn                    int
+	requires                 []string
+	terminal                 bool
+}
+
+func readActionFacts(info map[string][]string, a string) actionFacts {
+	f := actionFacts{
+		name:    a,
+		cmd:     first(info, "action."+a+".cmd"),
+		effects: first(info, "action."+a+".effects"),
+		sudo:    first(info, "action."+a+".sudo"),
+		// terminal eylemi runner'dan bağımsız betik eylemidir (manifest.go ile aynı kural)
+		terminal: first(info, "action."+a+".terminal") == "yes",
+	}
+	f.nwarn, _ = strconv.Atoi(first(info, "action."+a+".warnings", "0"))
+	for _, r := range strings.Split(first(info, "action."+a+".requires"), ",") {
+		if r != "" {
+			f.requires = append(f.requires, r)
+		}
+	}
+	return f
+}
+
+func (f actionFacts) mutating() bool { return f.effects != "" }
+
+func (f actionFacts) label() string {
+	if f.mutating() {
+		return f.name + " (değiştirir: " + f.effects + ")"
+	}
+	return f.name + " (salt okunur)"
+}
+
 func (c *pkgChecker) checkActions(root string, info map[string][]string) bool {
 	pid := first(info, "id")
 	runner := first(info, "runner")
 	code := c.corpus(root, codeDirs)
 	mutatingWithoutDocs := false
 	for _, a := range info["action"] {
-		cmd := first(info, "action."+a+".cmd")
-		effects := first(info, "action."+a+".effects")
-		sudo := first(info, "action."+a+".sudo")
-		nwarn, _ := strconv.Atoi(first(info, "action."+a+".warnings", "0"))
-		var requires []string
-		for _, r := range strings.Split(first(info, "action."+a+".requires"), ",") {
-			if r != "" {
-				requires = append(requires, r)
-			}
-		}
-		mutating := effects != ""
-		label := a + " (salt okunur)"
-		if mutating {
-			label = a + " (değiştirir: " + effects + ")"
+		f := readActionFacts(info, a)
+		if !c.checkActionTarget(root, runner, f) {
+			continue
 		}
 		var issues []string
-		toks := strings.Fields(cmd)
-		// terminal eylemi runner'dan bağımsız betik eylemidir (manifest.go ile aynı kural)
-		terminal := first(info, "action."+a+".terminal") == "yes"
-		if runner == "ansible" && !terminal {
-			if len(toks) == 0 || toks[0] != "ansible-playbook" {
-				c.fail("Eylemler", a+": cmd 'ansible-playbook' ile başlamalı")
-				continue
-			}
-			var pbs []string
-			for _, t := range toks[1:] {
-				if strings.HasSuffix(t, ".yml") || strings.HasSuffix(t, ".yaml") {
-					pbs = append(pbs, t)
-				}
-			}
-			if len(pbs) == 0 {
-				c.fail("Eylemler", a+": cmd bir playbook (.yml) içermiyor")
-				continue
-			}
-			for _, pb := range pbs {
-				dotdot := false
-				for _, part := range strings.Split(pb, "/") {
-					if part == ".." {
-						dotdot = true
-					}
-				}
-				if strings.HasPrefix(pb, "/") || dotdot {
-					c.fail("Eylemler", fmt.Sprintf("%s: playbook yolu paket içinde ve göreli olmalı (%s)", a, pb))
-				} else if !isFile(filepath.Join(root, pb)) {
-					c.fail("Eylemler", fmt.Sprintf("%s: playbook yok: %s", a, pb))
-				}
-			}
-		} else if runner == "script" || terminal {
-			script := ""
-			if len(toks) > 0 {
-				script = filepath.Join(root, toks[0])
-			}
-			if len(toks) == 0 || !isFile(script) {
-				w := "(boş)"
-				if len(toks) > 0 {
-					w = toks[0]
-				}
-				c.fail("Eylemler", fmt.Sprintf("%s: betik yok: %s", a, w))
-				continue
-			}
-			if isLink(script) {
-				c.fail("Eylemler", fmt.Sprintf("%s: betik sembolik bağ olamaz: %s", a, toks[0]))
-				continue
-			}
-			if st, _ := os.Stat(script); st != nil && st.Size() > 262144 {
-				c.fail("Eylemler", fmt.Sprintf("%s: betik 256 KB'tan büyük: %s", a, toks[0]))
-				continue
-			}
-		}
-		if mutating {
-			if sudo != "yes" {
-				issues = append(issues, "requires_sudo belirtilmemiş")
-			}
-			if nwarn == 0 {
-				issues = append(issues, "hiç warning yok (neyi değiştirdiğini/önizlemenin göstermediklerini yazın)")
-			}
-			var readonly []string
-			for _, r := range requires {
-				if first(info, "action."+r+".effects") == "" {
-					readonly = append(readonly, r)
-				}
-			}
-			configChanging := false
-			for _, e := range strings.Split(effects, ",") {
-				if e != "installs-package" {
-					configChanging = true
-				}
-			}
-			if len(readonly) == 0 && configChanging && !reRecoveryName.MatchString(a) {
-				issues = append(issues, "salt okunur bir 'preview' ön koşulu yok (geri alma/kurtarma eylemleri bilerek ön koşulsuz olabilir)")
-			}
+		if f.mutating() {
+			issues = c.mutationIssues(info, f)
 			mutatingWithoutDocs = true
 		}
 		if first(info, "action."+a+".outputs.format") != "" {
@@ -544,10 +495,104 @@ func (c *pkgChecker) checkActions(root string, info map[string][]string) bool {
 				c.warn("Eylemler", a+": "+i)
 			}
 		} else {
-			c.ok("Eylemler", label)
+			c.ok("Eylemler", f.label())
 		}
 	}
 	return mutatingWithoutDocs
+}
+
+// checkActionTarget: eylemin koşacağı playbook/betiği denetler; false = hata verildi, eylem atlanır.
+func (c *pkgChecker) checkActionTarget(root, runner string, f actionFacts) bool {
+	toks := strings.Fields(f.cmd)
+	if runner == "ansible" && !f.terminal {
+		return c.checkPlaybookTarget(root, f.name, toks)
+	}
+	if runner == "script" || f.terminal {
+		return c.checkScriptTarget(root, f.name, toks)
+	}
+	return true
+}
+
+func (c *pkgChecker) checkPlaybookTarget(root, a string, toks []string) bool {
+	if len(toks) == 0 || toks[0] != "ansible-playbook" {
+		c.fail("Eylemler", a+": cmd 'ansible-playbook' ile başlamalı")
+		return false
+	}
+	var pbs []string
+	for _, t := range toks[1:] {
+		if strings.HasSuffix(t, ".yml") || strings.HasSuffix(t, ".yaml") {
+			pbs = append(pbs, t)
+		}
+	}
+	if len(pbs) == 0 {
+		c.fail("Eylemler", a+": cmd bir playbook (.yml) içermiyor")
+		return false
+	}
+	for _, pb := range pbs {
+		dotdot := false
+		for _, part := range strings.Split(pb, "/") {
+			if part == ".." {
+				dotdot = true
+			}
+		}
+		if strings.HasPrefix(pb, "/") || dotdot {
+			c.fail("Eylemler", fmt.Sprintf("%s: playbook yolu paket içinde ve göreli olmalı (%s)", a, pb))
+		} else if !isFile(filepath.Join(root, pb)) {
+			c.fail("Eylemler", fmt.Sprintf("%s: playbook yok: %s", a, pb))
+		}
+	}
+	return true
+}
+
+func (c *pkgChecker) checkScriptTarget(root, a string, toks []string) bool {
+	script := ""
+	if len(toks) > 0 {
+		script = filepath.Join(root, toks[0])
+	}
+	if len(toks) == 0 || !isFile(script) {
+		w := "(boş)"
+		if len(toks) > 0 {
+			w = toks[0]
+		}
+		c.fail("Eylemler", fmt.Sprintf("%s: betik yok: %s", a, w))
+		return false
+	}
+	if isLink(script) {
+		c.fail("Eylemler", fmt.Sprintf("%s: betik sembolik bağ olamaz: %s", a, toks[0]))
+		return false
+	}
+	if st, _ := os.Stat(script); st != nil && st.Size() > 262144 {
+		c.fail("Eylemler", fmt.Sprintf("%s: betik 256 KB'tan büyük: %s", a, toks[0]))
+		return false
+	}
+	return true
+}
+
+// mutationIssues: sistemi değiştiren eylemin eksiklerini sırayla döndürür.
+func (c *pkgChecker) mutationIssues(info map[string][]string, f actionFacts) []string {
+	var issues []string
+	if f.sudo != "yes" {
+		issues = append(issues, "requires_sudo belirtilmemiş")
+	}
+	if f.nwarn == 0 {
+		issues = append(issues, "hiç warning yok (neyi değiştirdiğini/önizlemenin göstermediklerini yazın)")
+	}
+	var readonly []string
+	for _, r := range f.requires {
+		if first(info, "action."+r+".effects") == "" {
+			readonly = append(readonly, r)
+		}
+	}
+	configChanging := false
+	for _, e := range strings.Split(f.effects, ",") {
+		if e != "installs-package" {
+			configChanging = true
+		}
+	}
+	if len(readonly) == 0 && configChanging && !reRecoveryName.MatchString(f.name) {
+		issues = append(issues, "salt okunur bir 'preview' ön koşulu yok (geri alma/kurtarma eylemleri bilerek ön koşulsuz olabilir)")
+	}
+	return issues
 }
 
 func (c *pkgChecker) checkVars(root string, info map[string][]string) {
