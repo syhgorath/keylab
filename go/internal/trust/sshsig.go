@@ -105,54 +105,60 @@ func ParsePublicKey(keyType, b64 string) (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(append([]byte(nil), k...)), nil
 }
 
-// Verify, imzayı (armorlu SSHSIG) ve ad alanını doğrular; imzalayan anahtar signers içinde principal+namespace
-// için izinli olmalıdır. data okunabilir akış: özet hesaplanır.
-func Verify(signers []Signer, principal, namespace string, sig []byte, data io.Reader) error {
-	raw, err := dearmor(sig)
-	if err != nil {
-		return err
-	}
+// sigEnvelope, SSHSIG zarfının (sihirli bayt + sürüm sonrası) beş alanıdır.
+type sigEnvelope struct{ pkBlob, ns, reserved, hashAlg, sigBlob []byte }
+
+// parseSigEnvelope, çözülmüş imzanın sihirli baytını, sürümünü ve beş alanını okur; fazlalık ya da eksik ErrArmor.
+func parseSigEnvelope(raw []byte) (sigEnvelope, error) {
+	var e sigEnvelope
 	if len(raw) < len(sigMagic) || string(raw[:len(sigMagic)]) != sigMagic {
-		return ErrArmor
+		return e, ErrArmor
 	}
 	r := &reader{raw[len(sigMagic):]}
 	ver, ok := r.u32()
 	if !ok || ver != 1 {
-		return ErrArmor
+		return e, ErrArmor
 	}
-	pkBlob, ok1 := r.str()
-	ns, ok2 := r.str()
-	reserved, ok3 := r.str()
-	hashAlg, ok4 := r.str()
-	sigBlob, ok5 := r.str()
+	var ok1, ok2, ok3, ok4, ok5 bool
+	e.pkBlob, ok1 = r.str()
+	e.ns, ok2 = r.str()
+	e.reserved, ok3 = r.str()
+	e.hashAlg, ok4 = r.str()
+	e.sigBlob, ok5 = r.str()
 	if !(ok1 && ok2 && ok3 && ok4 && ok5) || len(r.b) != 0 {
-		return ErrArmor
+		return e, ErrArmor
 	}
-	if string(ns) != namespace {
-		return ErrNamespace
-	}
-	var h hash.Hash
-	switch string(hashAlg) {
+	return e, nil
+}
+
+// newSigHash, imzanın özet algoritmasını seçer; yalnızca sha256/sha512 (başkası ErrArmor).
+func newSigHash(alg []byte) (hash.Hash, error) {
+	switch string(alg) {
 	case "sha256":
-		h = sha256.New()
+		return sha256.New(), nil
 	case "sha512":
-		h = sha512.New()
-	default:
-		return ErrArmor
+		return sha512.New(), nil
 	}
-	// anahtar: ssh-ed25519 genel anahtar blobu
-	kr := &reader{pkBlob}
-	kt, ok := kr.str()
-	if !ok || string(kt) != "ssh-ed25519" {
-		return ErrBadSig
+	return nil, ErrArmor
+}
+
+// ed25519Blob, "ssh-ed25519" türlü, tam size baytlık tek değer taşıyan bir blobun değerini döndürür;
+// tür, uzunluk ya da fazlalık uymazsa ErrBadSig. Hem genel anahtar hem imza blobu bu biçimdedir.
+func ed25519Blob(blob []byte, size int) ([]byte, error) {
+	r := &reader{blob}
+	t, ok := r.str()
+	if !ok || string(t) != "ssh-ed25519" {
+		return nil, ErrBadSig
 	}
-	kb, ok := kr.str()
-	if !ok || len(kb) != ed25519.PublicKeySize || len(kr.b) != 0 {
-		return ErrBadSig
+	v, ok := r.str()
+	if !ok || len(v) != size || len(r.b) != 0 {
+		return nil, ErrBadSig
 	}
-	pub := ed25519.PublicKey(kb)
-	// izinli imzacı
-	allowed := false
+	return v, nil
+}
+
+// signerAllowed: pub, principal için signers içinde (ad alanı kısıtıyla) izinli mi.
+func signerAllowed(signers []Signer, principal, namespace string, pub ed25519.PublicKey) bool {
 	for _, s := range signers {
 		if s.Principal != principal || !bytes.Equal(s.Key, pub) {
 			continue
@@ -168,30 +174,49 @@ func Verify(signers []Signer, principal, namespace string, sig []byte, data io.R
 				continue
 			}
 		}
-		allowed = true
-		break
+		return true
 	}
-	if !allowed {
+	return false
+}
+
+// Verify, imzayı (armorlu SSHSIG) ve ad alanını doğrular; imzalayan anahtar signers içinde principal+namespace
+// için izinli olmalıdır. data okunabilir akış: özet hesaplanır.
+func Verify(signers []Signer, principal, namespace string, sig []byte, data io.Reader) error {
+	raw, err := dearmor(sig)
+	if err != nil {
+		return err
+	}
+	e, err := parseSigEnvelope(raw)
+	if err != nil {
+		return err
+	}
+	if string(e.ns) != namespace {
+		return ErrNamespace
+	}
+	h, err := newSigHash(e.hashAlg)
+	if err != nil {
+		return err
+	}
+	kb, err := ed25519Blob(e.pkBlob, ed25519.PublicKeySize)
+	if err != nil {
+		return err
+	}
+	pub := ed25519.PublicKey(kb)
+	if !signerAllowed(signers, principal, namespace, pub) {
 		return ErrNoSigner
 	}
-	// imza blobu
-	sr := &reader{sigBlob}
-	st, ok := sr.str()
-	if !ok || string(st) != "ssh-ed25519" {
-		return ErrBadSig
-	}
-	sv, ok := sr.str()
-	if !ok || len(sv) != ed25519.SignatureSize || len(sr.b) != 0 {
-		return ErrBadSig
+	sv, err := ed25519Blob(e.sigBlob, ed25519.SignatureSize)
+	if err != nil {
+		return err
 	}
 	if _, err := io.Copy(h, data); err != nil {
 		return err
 	}
 	var signed bytes.Buffer
 	signed.WriteString(sigMagic)
-	putStr(&signed, ns)
-	putStr(&signed, reserved)
-	putStr(&signed, hashAlg)
+	putStr(&signed, e.ns)
+	putStr(&signed, e.reserved)
+	putStr(&signed, e.hashAlg)
 	putStr(&signed, h.Sum(nil))
 	if !ed25519.Verify(pub, signed.Bytes(), sv) {
 		return ErrBadSig

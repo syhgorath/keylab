@@ -34,7 +34,7 @@ Signed **packages** (currently **linux-hardening**: server hardening; **utility*
 
 | What | Note |
 |---|---|
-| macOS 27 or later, Apple Silicon (arm64) | Only current macOS and Apple Silicon are supported; no Intel or older-macOS builds are published |
+| macOS 27 or later, Apple Silicon (arm64) | Only current macOS and Apple Silicon are supported |
 | `ssh`, `ssh-keygen`, `ssh-add`, `ssh-copy-id`, `security`, `osascript`, `diskutil` | All ship with macOS; `./sshpocket doctor` tells you what is missing (it installs nothing) |
 | **Python ≥ 3.12** | Only for **packages** (Ansible); `brew install python@3.13`. sshpocket creates the virtual environment it needs. If no suitable Python is found, KeyLab shows a window before starting a package action telling you what to install; it neither installs nor bundles Python or Ansible |
 
@@ -57,7 +57,7 @@ The UI binds to `127.0.0.1` only and requires a session cookie.
 ## Layout (USB / folder)
 
 ```
-sshpocket          the binary (the universal file from the Release, named like this)
+sshpocket          the binary (the darwin-arm64 file from the Release, named like this)
 start.command      double-click launcher
 release_signers    update trust anchor (signer public key)
 index_signers      package-index trust anchor
@@ -136,7 +136,7 @@ ssh-keygen -Y verify -f /tmp/sshpocket_signers -I sshpocket-release -n sshpocket
 go/                          Go source (the main product): main + internal/{manifest,trust,runner,servers,cli,report,findings,selfupdate,eject,doctor,settings}
 go/web/                      embedded web UI
 go/YAYIN.md                  release format and release steps (Turkish)
-go/scripts/build-release.sh  builds the universal binary and SIGNS it (maintainer tool)
+go/scripts/build-release.sh  builds the arm64 binary and SIGNS it (maintainer tool)
 components.lock              package lock file;  components/ installed packages (not committed)
 servers/<name>/              server.env, id_ed25519_<name>   (user data)
 docs/                        detailed docs (packages, updating, tested environments, standard)

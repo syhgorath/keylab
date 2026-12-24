@@ -212,60 +212,61 @@ func valid(r [10]string) bool {
 		(alan == "" || areaRe.MatchString(alan)) && (deger == "" || valueRe.MatchString(deger))
 }
 
-// Load, component_findings.py main: <state>/<pkg>/<server>/**/<file> (en yeni). Dosya yoksa (nil, nil).
-func Load(state, pkg, server, fname string) (*Result, error) {
-	if !nameRe.MatchString(pkg) || !nameRe.MatchString(server) || !fileRe.MatchString(fname) || strings.Contains(fname, "..") {
-		return nil, ErrBadArgs
-	}
-	var best string
-	var bestM float64
-	found := false
+// validArgs: paket, sunucu ve dosya adı kuralları.
+func validArgs(pkg, server, fname string) bool {
+	return nameRe.MatchString(pkg) && nameRe.MatchString(server) && fileRe.MatchString(fname) && !strings.Contains(fname, "..")
+}
+
+// newestFile: <state>/<pkg>/<server> altında fname adlı en yeni (mtime) dosya.
+func newestFile(state, pkg, server, fname string) (best string, bestM float64, found bool) {
 	walkFiles(filepath.Join(state, pkg, server), fname, func(p string, m float64, _ int64) {
 		if !found || m > bestM {
 			best, bestM, found = p, m, true
 		}
 	})
-	if !found {
-		return nil, nil
-	}
-	f, err := os.Open(best)
+	return best, bestM, found
+}
+
+// readCapped: dosyanın ilk maxBytes+1 baytı; açılamaz ya da okunamazsa ok=false.
+func readCapped(path string) (raw []byte, ok bool) {
+	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil
+		return nil, false
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	raw, err = io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil {
-		return nil, nil
+		return nil, false
 	}
-	body := raw
-	if len(body) > maxBytes {
-		body = body[:maxBytes]
-	}
-	lines := pySplitLines(pyDecode(body))
-	if len(lines) == 0 {
-		return nil, ErrBadHeader
-	}
-	hdr := strings.Split(lines[0], "\t")
+	return raw, true
+}
+
+// headerOK: ilk satır beklenen 10 sütun başlığı mı (fazla sütun yok sayılır).
+func headerOK(line string) bool {
+	hdr := strings.Split(line, "\t")
 	if len(hdr) > len(Columns) {
 		hdr = hdr[:len(Columns)]
 	}
 	if len(hdr) != len(Columns) {
-		return nil, ErrBadHeader
+		return false
 	}
 	for i := range hdr {
 		if pyStrip(hdr[i]) != Columns[i] {
-			return nil, ErrBadHeader
+			return false
 		}
 	}
-	res := &Result{Path: best, Epoch: int64(bestM)}
-	var rows [][10]string
-	for _, line := range lines[1:] {
+	return true
+}
+
+// parseRows: başlıktan sonraki satırları ayrıştırır; eksik sütunlu ya da geçersiz satır atlanır (sayılır).
+func parseRows(lines []string) (rows [][10]string, skipped int) {
+	for _, line := range lines {
 		if pyStrip(line) == "" {
 			continue
 		}
 		cols := strings.Split(line, "\t")
 		if len(cols) < len(Columns) {
-			res.Skipped++
+			skipped++
 			continue
 		}
 		var r [10]string
@@ -273,21 +274,28 @@ func Load(state, pkg, server, fname string) (*Result, error) {
 			r[i] = clean(cols[i])
 		}
 		if !valid(r) {
-			res.Skipped++
+			skipped++
 			continue
 		}
 		rows = append(rows, r)
 	}
-	res.Truncated = len(rows) > maxRows || len(raw) > maxBytes
-	idx := func(r [10]string) int {
-		for i, x := range Risks {
-			if x == r[1] {
-				return i
-			}
+	return rows, skipped
+}
+
+// riskIndex: riskin Risks içindeki sırası (bilinmeyen sona).
+func riskIndex(r [10]string) int {
+	for i, x := range Risks {
+		if x == r[1] {
+			return i
 		}
-		return len(Risks)
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return idx(rows[i]) < idx(rows[j]) })
+	return len(Risks)
+}
+
+// finish: kesilme bayrağını belirler, satırları riske göre (kararlı) sıralar, maxRows'a kırpar, eşlenenleri sayar.
+func (res *Result) finish(rows [][10]string, rawLen int) {
+	res.Truncated = len(rows) > maxRows || rawLen > maxBytes
+	sort.SliceStable(rows, func(i, j int) bool { return riskIndex(rows[i]) < riskIndex(rows[j]) })
 	if len(rows) > maxRows {
 		rows = rows[:maxRows]
 	}
@@ -298,6 +306,33 @@ func Load(state, pkg, server, fname string) (*Result, error) {
 	}
 	res.Total = len(rows)
 	res.Rows = rows
+}
+
+// Load, component_findings.py main: <state>/<pkg>/<server>/**/<file> (en yeni). Dosya yoksa (nil, nil).
+func Load(state, pkg, server, fname string) (*Result, error) {
+	if !validArgs(pkg, server, fname) {
+		return nil, ErrBadArgs
+	}
+	best, bestM, found := newestFile(state, pkg, server, fname)
+	if !found {
+		return nil, nil
+	}
+	raw, ok := readCapped(best)
+	if !ok {
+		return nil, nil
+	}
+	body := raw
+	if len(body) > maxBytes {
+		body = body[:maxBytes]
+	}
+	lines := pySplitLines(pyDecode(body))
+	if len(lines) == 0 || !headerOK(lines[0]) {
+		return nil, ErrBadHeader
+	}
+	res := &Result{Path: best, Epoch: int64(bestM)}
+	rows, skipped := parseRows(lines[1:])
+	res.Skipped = skipped
+	res.finish(rows, len(raw))
 	return res, nil
 }
 

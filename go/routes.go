@@ -67,6 +67,8 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/run/input", a.guard(a.runInputHandler))
 	mux.HandleFunc("/api/run/cancel", a.guard(a.runCancelHandler))
 	mux.HandleFunc("/api/about", a.guard(a.aboutHandler))
+	mux.HandleFunc("/api/evidence", a.guard(a.evidenceHandler))              // Evidence adaptörü (isteğe bağlı ayrı uygulama)
+	mux.HandleFunc("/api/evidence/report", a.guard(a.evidenceReportHandler)) // bkz. evidence.go
 	mux.HandleFunc("/api/profiles", a.guard(a.profilesHandler))
 	mux.HandleFunc("/api/server-draft", a.guard(a.serverDraftHandler))
 	mux.HandleFunc("/api/logs", a.guard(a.logsHandler))
@@ -95,12 +97,11 @@ func (a *App) statusHandler(w http.ResponseWriter, r *http.Request) {
 			det[sv.Name] = map[string]any{"up": sv.Up, "conn": sv.Conn}
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
 	if detail {
-		_ = json.NewEncoder(w).Encode(det)
+		writeJSON(w, det)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(res)
+	writeJSON(w, res)
 }
 
 // serverHandler: /api/server
@@ -115,9 +116,8 @@ func (a *App) serverHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sunucu yok", http.StatusNotFound)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
 	ki, _ := (&cli.Servers{Dir: a.serversDir}).KnockStatus(name) // dizinin değeri yok; yalnızca "bu Mac'te kayıtlı mı"
-	_ = json.NewEncoder(w).Encode(map[string]any{"server": s, "packages": a.packageInfos(s), "knock": ki, "prep": a.prepState(s), "session": a.sessionStateOf(name)})
+	writeJSON(w, map[string]any{"server": s, "packages": a.packageInfos(s), "knock": ki, "prep": a.prepState(s), "session": a.sessionStateOf(name)})
 }
 
 // lynisHandler: /api/lynis
@@ -498,7 +498,7 @@ func (a *App) actionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch req.Action {
 	case "cmd":
-		_ = json.NewEncoder(w).Encode(map[string]string{"cmd": a.copyCmd(s)})
+		writeJSON(w, map[string]string{"cmd": a.copyCmd(s)})
 	default:
 		http.Error(w, "bilinmeyen eylem", http.StatusBadRequest)
 	}

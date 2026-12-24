@@ -1,5 +1,7 @@
 # Paket bildirimi: `sections` alanı (TASLAK — onaylanmadı)
 
+> **Arşiv (2026-12-23):** `sections` alanı kaldırıldı: doğrulayıcıdaki kod ve testler silindi (arayüz hiç kullanmadı, hiçbir paket taşımadı). Kart ihtiyacını `vars[].group`, `items` ve `setting_cards` karşılıyor. Bu belge yalnızca tasarım geçmişi olarak duruyor; kod için `git log -- go/internal/manifest/sections.go`.
+
 > **Güncel durum (2026-11-15):** `sections` önerisi uygulanmadı. Uygulama kartları için bunun yerine standarttaki **`items`** (+ `item_var`) alanı ve arayüzün genel "Uygulama kataloğu" sayfası kullanılıyor (bkz. `docs/package-standard.md`, katalog bölümü). Bu belge tasarım tarihçesidir.
 >
 > **Ek (2026-12-21):** Go doğrulayıcıda `sections` alanının **biçim denetimi uygulanmış ve testlidir** (`go/internal/manifest/sections.go`), ama **arayüz bu alanı kullanmaz**; yani alan doğrulanır ama ekranda çizilmez. Standartta "deneysel" olarak işaretlidir; ya arayüze bağlanmalı ya doğrulayıcıdan kaldırılmalı (açık karar).

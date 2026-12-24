@@ -35,8 +35,6 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 	c.checkInvoke()
 	c.checkItems()
 	c.checkMenu()
-	// sections: isteğe bağlı, yalnız Go (kabuk/Python şartnamesinde yok; arayüz kartları)
-	secLines := validateSections(c.v, d, c.actions, c.varSpecs)
 	// settings: isteğe bağlı, yalnız Go (ayar kartları; bkz. docs/ayar-semasi-taslak.md)
 	setLines := validateSettings(c.v, d, c.actions, c.varSpecs)
 
@@ -50,7 +48,7 @@ func Validate(raw []byte, wantID, wantVer string) (lines, errs []string, code in
 	if reqPy != "" {
 		out = append(out, "requires.python="+reqPy)
 	}
-	for _, part := range [][]string{c.profLines, c.actLines, c.varLines, c.platLines, c.invLines, c.itemLines, c.menuLines, secLines, setLines} {
+	for _, part := range [][]string{c.profLines, c.actLines, c.varLines, c.platLines, c.invLines, c.itemLines, c.menuLines, setLines} {
 		out = append(out, part...)
 	}
 	return out, nil, 0

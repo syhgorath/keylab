@@ -4,21 +4,19 @@ What sshpocket has **actually** been tried on, and what has not. Home: [README](
 
 | Environment | Status |
 |---|---|
-| **Intel Mac (x86_64), macOS 15.7.9, bash 3.2.57, OpenSSH 9.9p2** | ✅ Developed and manually tried |
 | **Apple Silicon (arm64, Apple M5 Pro), macOS 27.0.1 and 27.2, bash 3.2.57, OpenSSH 10.3p1 / 10.5p1** | ✅ Manually tried: `--doctor`, `ssh-add` with the passphrase from the Keychain, `--components sync` and `run` (`audit` → `preview` → `apply` → second `preview` on an Ubuntu 26.04.1 VM, including password sudo with sudo-rs; `apply` and `audit` on a Proxmox VE 9.2.21 VM; these on 27.0.1. On macOS 27.2 `--doctor` was re-run; also tried by hand on 27.2: **opening a Terminal window** from the server menu, **double-clicking `start.command`** in Finder, the **fzf look** of the `🛡️ Packages` menu; with 3.6.20 from the USB: the server-type and `allow_from` questions, `apply`, `pve_firewall_*`). ⚠️ Not tried by hand: the arrow-key (non-fzf) look of the `🛡️ Packages` menu, knocking against a real server |
-| **Apple Silicon (arm64), macOS 26.6.2, bash 3.2.57, OpenSSH 10.3p1 (GitHub Actions)** | ✅ **Automated tests** (Bats + ShellCheck, on every PR). ⚠️ Not tried by hand: the Keychain permission dialog, opening Terminal, double-clicking `start.command` |
 | Ubuntu 26.04 (CI only: GitHub Actions `ubuntu-26.04`, bash 5.3; ShellCheck + Bats tests) | ✅ automated |
 | Running on Linux (no Keychain/`osascript`/`diskutil`) | ❌ Not supported |
 | Target server: Ubuntu 26.04.1 (linux-hardening) | ✅ fresh install on a real VM: Lynis 58 → 76, second run `changed=0`, password sudo-rs |
 | Target server: Proxmox VE 9 (Debian 13, inside a VM; linux-hardening `proxmox-host` platform) | ✅ `apply` and `audit` (Lynis 82–84), `pve_firewall_preview` / `pve_firewall_apply` (rollback safety net armed → new ssh connection and web UI verified → disarmed; second preview `changed=0`), web UI and container creation fine. ⚠️ Clustered Proxmox and real hardware not tried; Raspberry Pi not tried |
 
-> The rows above (bash, Intel, `--doctor`, `start.command`, fzf menu) describe the **shell era (before 4.0)**; they are kept as history. The current Go version (KeyLab 4.x) targets macOS 27 on Apple Silicon only.
+> The rows above (bash, `--doctor`, `start.command`, fzf menu) describe the **shell era (before 4.0)**; they are kept as history. The current Go version (KeyLab 4.x) targets macOS 27 on Apple Silicon only.
 
 If you hit a problem on Apple Silicon or a newer macOS, please open an issue (with the macOS version and `uname -m`).
 
 ## KeyLab app (4.0.x): what was not tried in a real environment
 
-The Go version is verified by automated tests (Go + jsdom; including an update with a real `.app` and `codesign`); macOS 27 on Apple Silicon (arm64) is the only target (the Intel/macOS 15 rows above belong to the shell era). **Not tried in a real environment:** **Quit** on a real USB stick; a real server with a knock sequence (vault knock); a write action's flow on a real VM (modal closing, notification); saving a real passphrase in Keychain mode; **the in-app update from GitHub on a real USB stick** (the exFAT fix arrived in 4.0.13); the pre-action warning window when Python is missing; guest-mode WebKit data cleanup; cleaning leftovers on the next start after Cmd+Q.
+The Go version is verified by automated tests (Go + jsdom; including an update with a real `.app` and `codesign`); macOS 27 on Apple Silicon (arm64) is the only target. **Not tried in a real environment:** **Quit** on a real USB stick; a real server with a knock sequence (vault knock); a write action's flow on a real VM (modal closing, notification); saving a real passphrase in Keychain mode; **the in-app update from GitHub on a real USB stick** (the exFAT fix arrived in 4.0.13); the pre-action warning window when Python is missing; guest-mode WebKit data cleanup; cleaning leftovers on the next start after Cmd+Q.
 
 ## Packages tried through sshpocket
 
