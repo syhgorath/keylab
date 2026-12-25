@@ -46,3 +46,18 @@ go/webtest/node_modules/
 .mcp.json
 img/logoyeni.jpg
 referans/
+
+# Yapay zekâ aracı talimatları ve yerel ayarları (kişisel; depoya girmez)
+AGENTS.md
+AGENTS.*.md
+CLAUDE.md
+CLAUDE.*.md
+GEMINI.md
+GEMINI.*.md
+.github/copilot-instructions.md
+.claude/
+.agents/
+.gemini/
+.codex/
+.cursor/
+.cursorrules
