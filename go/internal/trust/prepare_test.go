@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestPrepareMatchesShell(t *testing.T) {
+func TestPrepareMatchesRecording(t *testing.T) {
 	e := newSignEnv(t)
 	data := buildTarGz(t, goodPkg("abc", "1.0.0"))
 	arc, sig := e.writeArchive(t, "p.tar.gz", data, ComponentNamespace)
@@ -19,11 +19,11 @@ func TestPrepareMatchesShell(t *testing.T) {
 		sh := runShellG(t)
 		_, mf, err := Prepare(e.compDir, lock, id)
 		if (sh.code == 0) != (err == nil) {
-			t.Errorf("%s: kabuk=%d (%q) go=%v", label, sh.code, sh.stderr, err)
+			t.Errorf("%s: kayıt=%d (%q) go=%v", label, sh.code, sh.stderr, err)
 			return
 		}
 		if err != nil && strings.TrimSpace(sh.stderr) != err.Error() {
-			t.Errorf("%s: ileti kabuk=%q go=%q", label, strings.TrimSpace(sh.stderr), err)
+			t.Errorf("%s: ileti kayıt=%q go=%q", label, strings.TrimSpace(sh.stderr), err)
 		}
 		if err == nil && !strings.HasSuffix(mf, "abc/1.0.0/component.json") {
 			t.Errorf("%s: yol %q", label, mf)

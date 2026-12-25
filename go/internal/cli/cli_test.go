@@ -242,10 +242,10 @@ func compare(t *testing.T, label string, sh, g res, w1, w2 *world, t1, t2 string
 	t.Helper()
 	gerr := rePrompt.ReplaceAllString(g.err, "")
 	if sh.code != g.code || w1.norm(sh.out) != w2.norm(g.out) || w1.norm(sh.err) != w2.norm(gerr) {
-		t.Errorf("%s: kabuk=%d go=%d\nstdout kabuk: %q\nstdout go:    %q\nstderr kabuk: %q\nstderr go:    %q", label, sh.code, g.code, w1.norm(sh.out), w2.norm(g.out), w1.norm(sh.err), w2.norm(gerr))
+		t.Errorf("%s: kayıt=%d go=%d\nstdout kayıt: %q\nstdout go:    %q\nstderr kayıt: %q\nstderr go:    %q", label, sh.code, g.code, w1.norm(sh.out), w2.norm(g.out), w1.norm(sh.err), w2.norm(gerr))
 	}
 	if t1 != t2 {
-		t.Errorf("%s: dosya ağacı farklı\nkabuk:\n%s\ngo:\n%s", label, t1, t2)
+		t.Errorf("%s: dosya ağacı farklı\nkayıt:\n%s\ngo:\n%s", label, t1, t2)
 	}
 }
 
@@ -270,7 +270,7 @@ var scenarios = []scenario{
 	{"boş kilit", []string{}, map[string]string{}, false},
 }
 
-func TestListMatchesShell(t *testing.T) {
+func TestListMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	for _, s := range scenarios {
@@ -294,7 +294,7 @@ func TestListMatchesShell(t *testing.T) {
 	compare(t, "list/bozuk kilit", w1.shell(t), run(t, w2, "", func(c *Components) int { return c.List() }), w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestSyncMatchesShell(t *testing.T) {
+func TestSyncMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	cases := []struct {
@@ -326,7 +326,7 @@ func TestSyncMatchesShell(t *testing.T) {
 	}
 }
 
-func TestUpdateUpgradeMatchShell(t *testing.T) {
+func TestUpdateUpgradeMatchRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	type tc struct {
@@ -362,7 +362,7 @@ func TestUpdateUpgradeMatchShell(t *testing.T) {
 	}
 }
 
-func TestCheckNewMatchesShell(t *testing.T) {
+func TestCheckNewMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	s := scenarios[1]
@@ -383,7 +383,7 @@ func TestCheckNewMatchesShell(t *testing.T) {
 	compare(t, "check-new", sh, res{code, so.String(), se.String()}, w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestPruneMatchesShell(t *testing.T) {
+func TestPruneMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	build := func() *world {
@@ -426,7 +426,7 @@ func TestPruneMatchesShell(t *testing.T) {
 	compare(t, "prune/boş", w1.shell(t), run(t, w2, "", func(c *Components) int { return c.Prune(nil) }), w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestValidateMatchesShell(t *testing.T) {
+func TestValidateMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)
 	r, _ := filepath.Abs("../../..")
@@ -451,7 +451,7 @@ func TestValidateMatchesShell(t *testing.T) {
 	}
 }
 
-// Kayıtlı eşlik testi (TestValidateMatchesShell) yalnız sorunsuz paketi görür: --strict'in uyarıyı hataya çevirdiği burada sınanır.
+// Kayıtlı eşlik testi (TestValidateMatchesRecording) yalnız sorunsuz paketi görür: --strict'in uyarıyı hataya çevirdiği burada sınanır.
 func TestValidateStrictTurnsWarningsIntoFailures(t *testing.T) {
 	requireSSHKeygen(t)
 	f := newFixtures(t)

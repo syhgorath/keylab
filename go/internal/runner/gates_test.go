@@ -66,7 +66,7 @@ func readLine(r *strings.Reader) (string, error) {
 	}
 }
 
-func TestWarnVarsMatchesShell(t *testing.T) {
+func TestWarnVarsMatchesRecording(t *testing.T) {
 	for _, in := range []string{"", "e\n", "h\n", "e\ne\n", "e\nh\n"} {
 		for _, names := range [][]string{nil, {"a"}, {"a", "b"}} {
 			sh := runShell(t)

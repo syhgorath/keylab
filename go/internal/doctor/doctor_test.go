@@ -49,7 +49,7 @@ func osNeutral(s string) string {
 	return strings.Join(keep, "\n")
 }
 
-func TestDoctorMatchesShell(t *testing.T) {
+func TestDoctorMatchesRecording(t *testing.T) {
 	gold := shellgold.Open(t, "shell")
 	base := os.Getenv("PATH")
 	// 1) gerçek PATH
@@ -86,10 +86,10 @@ func TestDoctorMatchesShell(t *testing.T) {
 			return s[:i]
 		}
 		if cut(norm(so)) != cut(norm(go_)) {
-			t.Errorf("%s:\nkabuk:\n%s\ngo:\n%s", name, norm(so), norm(go_))
+			t.Errorf("%s:\nkayıt:\n%s\ngo:\n%s", name, norm(so), norm(go_))
 		}
 		if (sc == 0) != (gc == 0) && !strings.Contains(so, "curl bulunamadı") && !strings.Contains(so, "tar bulunamadı") {
-			t.Errorf("%s: çıkış kodu kabuk=%d go=%d", name, sc, gc)
+			t.Errorf("%s: çıkış kodu kayıt=%d go=%d", name, sc, gc)
 		}
 	}
 }

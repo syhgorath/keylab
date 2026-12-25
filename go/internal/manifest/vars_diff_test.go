@@ -25,7 +25,7 @@ func eq(t *testing.T, label string, py pyOut, lines, errs []string, code int) {
 	t.Helper()
 	lines, errs = normSS(lines, ""), normSS(errs, "") // kayıt da geçici yolları <T> yapar: iki taraf aynı biçimde
 	if code != py.code || !reflect.DeepEqual(squash(lines), squash(py.stdout)) || !reflect.DeepEqual(squash(errs), squash(py.stderr)) {
-		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
+		t.Errorf("%s: fark\n  kayıt: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
 	}
 }
 
@@ -37,7 +37,7 @@ func writeTemp(t *testing.T, dir, name, content string) string {
 	return p
 }
 
-func TestDescribePlatformMatchPython(t *testing.T) {
+func TestDescribePlatformMatchRecording(t *testing.T) {
 	dir := t.TempDir()
 	for _, p := range realManifests(t) {
 		rel := manifestRel(p)
@@ -89,7 +89,7 @@ func pickedManifest(p string) bool { return true } // testdata/manifests altınd
 // checkSample: check denemelerinin belirlenimli 1/n'i kaydedilir ve oynatılır.
 const checkSample = 8
 
-func TestCheckMatchesPython(t *testing.T) {
+func TestCheckMatchesRecording(t *testing.T) {
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -150,7 +150,7 @@ func TestCheckMatchesPython(t *testing.T) {
 // varsTrials: manifest başına denenen rastgele vars senaryosu (eski canlı sürümde 60; kayıt dosyası şişmesin diye azaltıldı).
 const varsTrials = 12
 
-func TestVarsMatchesPython(t *testing.T) {
+func TestVarsMatchesRecording(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	for _, p := range realManifests(t) {
 		if !pickedManifest(p) {
@@ -248,7 +248,7 @@ func TestVarsMatchesPython(t *testing.T) {
 				a := []byte(pyJSON)
 				b, _ := os.ReadFile(filepath.Join(dir, "go.json"))
 				if !bytes.Equal(a, b) {
-					t.Errorf("%s vars #%d: JSON farkı\n--py--\n%s\n--go--\n%s", rel, trial, a, b)
+					t.Errorf("%s vars #%d: JSON farkı\n--kayıt--\n%s\n--go--\n%s", rel, trial, a, b)
 				}
 				st, _ := os.Stat(filepath.Join(dir, "go.json"))
 				if st.Mode().Perm() != 0o600 {
@@ -282,7 +282,7 @@ func TestEnvBadNames(t *testing.T) {
 	}
 }
 
-func TestNetMatchesPython(t *testing.T) {
+func TestNetMatchesRecording(t *testing.T) {
 	addrs := []string{"10.0.0.5", "192.168.1.200", "::1", "fe80::1", "2001:db8::5", "300.1.1.1", "", "1.2.3", "01.2.3.4", "10.0.0.5/24"}
 	for _, a := range addrs {
 		py := runRunPy(t)

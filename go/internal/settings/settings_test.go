@@ -31,7 +31,7 @@ var confs = []string{
 	"XSTATUS=off\n",
 }
 
-func TestGetSourceMatchShell(t *testing.T) {
+func TestGetSourceMatchRecording(t *testing.T) {
 	gold := shellgold.Open(t, "shell")
 	dir := t.TempDir()
 	envs := [][2]string{{}, {"SSHPOCKET_STATUS", "off"}, {"SSHPOCKET_STATUS_TIMEOUT", "7"}, {"SSHPOCKET_STATUS_TIMEOUT", "2"}, {"SSHPOCKET_UI", "numbers"}}
@@ -55,12 +55,12 @@ func TestGetSourceMatchShell(t *testing.T) {
 				code, so := g.Code, g.Out
 				v, ok := (Store{f}).Get(k)
 				if (code == 0) != ok || (ok && v != so) {
-					t.Errorf("conf %d env %v %s: kabuk=%d %q go=%v %q", i, e, k, code, so, ok, v)
+					t.Errorf("conf %d env %v %s: kayıt=%d %q go=%v %q", i, e, k, code, so, ok, v)
 				}
 				if k != "BILINMEYEN" {
 					ss := shellgold.Get[shRes](t, gold, fmt.Sprintf("source|%q|%q|%s", c, shEnv, k)).Out
 					if got := (Store{f}).Source(k); got+"\n" != ss {
-						t.Errorf("conf %d env %v %s kaynak: kabuk=%q go=%q", i, e, k, ss, got)
+						t.Errorf("conf %d env %v %s kaynak: kayıt=%q go=%q", i, e, k, ss, got)
 					}
 				}
 			}
@@ -71,7 +71,7 @@ func TestGetSourceMatchShell(t *testing.T) {
 	}
 }
 
-func TestSetMatchesShell(t *testing.T) {
+func TestSetMatchesRecording(t *testing.T) {
 	gold := shellgold.Open(t, "shell")
 	for i, c := range confs {
 		for _, kv := range [][2]string{{"STATUS", "off"}, {"STATUS", "1"}, {"STATUS_TIMEOUT", "5"}, {"STATUS_TIMEOUT", "6"}, {"UI", "numbers"}, {"UI", "x"}, {"BILINMEYEN", "1"}, {"STATUS", ""}} {
@@ -84,13 +84,13 @@ func TestSetMatchesShell(t *testing.T) {
 			code, se := g.Code, g.Err
 			err := (Store{f2}).Set(kv[0], kv[1])
 			if (code == 0) != (err == nil) || (err != nil && strings.TrimSpace(se) != strings.TrimSpace(err.Error())) {
-				t.Errorf("conf %d %v: kabuk=%d %q go=%v", i, kv, code, se, err)
+				t.Errorf("conf %d %v: kayıt=%d %q go=%v", i, kv, code, se, err)
 				continue
 			}
 			b2, e2 := os.ReadFile(f2)
 			s2, _ := os.Stat(f2)
 			if g.Exists != (e2 == nil) || g.Content != string(b2) || (g.Exists && e2 == nil && g.Perm != uint32(s2.Mode().Perm())) {
-				t.Errorf("conf %d %v: dosya farklı\nkabuk=%q %o %v\ngo=   %q %v", i, kv, g.Content, g.Perm, g.Exists, b2, s2)
+				t.Errorf("conf %d %v: dosya farklı\nkayıt=%q %o %v\ngo=   %q %v", i, kv, g.Content, g.Perm, g.Exists, b2, s2)
 			}
 		}
 	}

@@ -31,7 +31,7 @@ var sshConfigs = []string{
 	"Host h1,h2\n  HostName c\n",
 }
 
-func TestParseSSHConfigMatchesShell(t *testing.T) {
+func TestParseSSHConfigMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	for i, c := range sshConfigs {
 		f := filepath.Join(dir, fmt.Sprintf("c%d", i))
@@ -39,14 +39,14 @@ func TestParseSSHConfigMatchesShell(t *testing.T) {
 		s := shellG(t)
 		ents, err := ParseSSHConfig(f)
 		if err != nil || s.code != 0 {
-			t.Fatalf("durum %d: kabuk=%d %q go=%v", i, s.code, s.err, err)
+			t.Fatalf("durum %d: kayıt=%d %q go=%v", i, s.code, s.err, err)
 		}
 		var b strings.Builder
 		for _, e := range ents {
 			b.WriteString(e.Alias + "|" + e.Host + "|" + e.User + "|" + e.Port + "|" + e.IdentityFile + "\n")
 		}
 		if b.String() != s.out {
-			t.Errorf("durum %d (%q):\nkabuk=%q\ngo=   %q", i, c, s.out, b.String())
+			t.Errorf("durum %d (%q):\nkayıt=%q\ngo=   %q", i, c, s.out, b.String())
 		}
 	}
 	if _, err := ParseSSHConfig(filepath.Join(dir, "yok")); err == nil {
@@ -54,16 +54,16 @@ func TestParseSSHConfigMatchesShell(t *testing.T) {
 	}
 }
 
-func TestModuleNameFromAliasMatchesShell(t *testing.T) {
+func TestModuleNameFromAliasMatchesRecording(t *testing.T) {
 	for _, a := range []string{"web1", "Web-1", "1web", "_x", "a.b", "ü", "A B", "", "web_01", "ÇĞ", "x-y.z", "9"} {
 		s := shellG(t)
 		if got := ModuleNameFromAlias(a); got != s.out {
-			t.Errorf("%q: kabuk=%q go=%q", a, s.out, got)
+			t.Errorf("%q: kayıt=%q go=%q", a, s.out, got)
 		}
 	}
 }
 
-func TestImportHostsMatchesShell(t *testing.T) {
+func TestImportHostsMatchesRecording(t *testing.T) {
 	t.Setenv("USER", "testkullanici") // sabit kullanıcı: altın dosyada kişisel ad olmasın, CI'da da aynı
 	cfg := filepath.Join(t.TempDir(), "config")
 	os.WriteFile(cfg, []byte("Host web1\n  HostName 10.0.0.5\n  User root\n  IdentityFile ~/k\nHost mevcut\n  HostName 10.0.0.6\nHost bozuk\n  HostName a b\nHost Yeni-Ad\n  HostName y.example\n  Port 2200\n"), 0o600)
@@ -79,6 +79,6 @@ func TestImportHostsMatchesShell(t *testing.T) {
 		t.Fatalf("sonuçlar beklenmedik: %+v", res)
 	}
 	if a, b := shTree, tree(t, d2); a != b {
-		t.Errorf("ağaç farklı\nkabuk: %s\ngo:    %s", a, b)
+		t.Errorf("ağaç farklı\nkayıt: %s\ngo:    %s", a, b)
 	}
 }

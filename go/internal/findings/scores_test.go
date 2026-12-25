@@ -20,11 +20,11 @@ func compareScores(t *testing.T, label, state string) {
 	}
 	got := FormatScores(res)
 	if code != gcode || out != got {
-		t.Errorf("%s: python=%d go=%d\npython: %q\ngo:     %q", label, code, gcode, out, got)
+		t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:     %q", label, code, gcode, out, got)
 	}
 }
 
-func TestScoresFixturesMatchPython(t *testing.T) {
+func TestScoresFixturesMatchRecording(t *testing.T) {
 	sums := map[string]string{
 		"lynis eski":    `{"hardening_index": 83, "date": "2026-10-25T08:44:34Z"}`,
 		"ortak":         `{"tool":"Tiger","date":"2026-10-26T08:44:34Z","score":71}`,
@@ -72,7 +72,7 @@ func TestScoresFixturesMatchPython(t *testing.T) {
 	compareScores(t, "yok", t.TempDir())
 }
 
-func TestScoresFuzzMatchPython(t *testing.T) {
+func TestScoresFuzzMatchRecording(t *testing.T) {
 	rng := rand.New(rand.NewSource(11))
 	nums := []string{"0", "1000", "1000.1", "83", "83.5", "83.04", "2.25", "0.05", "999.95", "-0.0", "7e1", "null", "true", `"5"`, "[1]", "NaN", "Infinity", "-Infinity", "1e999"}
 	tools := []string{`"Lynis"`, `"A b"`, `"x/y"`, `""`, `"` + strings.Repeat("a", 21) + `"`, "null", "5", `"ok-1.2"`}

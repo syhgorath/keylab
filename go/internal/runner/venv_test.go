@@ -31,18 +31,18 @@ func fakePythons(t *testing.T, versions map[string]string) {
 	t.Setenv("FAKE_LOG", filepath.Join(dir, "calls.log"))
 }
 
-func TestPythonInRangeMatchesShell(t *testing.T) {
+func TestPythonInRangeMatchesRecording(t *testing.T) {
 	for _, v := range []string{"3.12.0", "3.12.4", "3.11.9", "3.13.1", "4.0.0", "3.9.6", "2.7.18", "3.12", "x", "", "3.12.4.1", "03.12.0", "3.100.0"} {
 		for _, r := range []string{">=3.12", ">=3.12,<4.0", ">=3.10,<3.13", ">=3.12,<3.12", ">=3", "3.12", ">=3.12,", ">=3.12,<4", ""} {
 			sh := runShell(t)
 			if got := PythonInRange(v, r); (sh.code == 0) != got {
-				t.Errorf("%q %q: kabuk=%d go=%v", v, r, sh.code, got)
+				t.Errorf("%q %q: kayıt=%d go=%v", v, r, sh.code, got)
 			}
 		}
 	}
 }
 
-func TestRequirementsHashedMatchesShell(t *testing.T) {
+func TestRequirementsHashedMatchesRecording(t *testing.T) {
 	h := "--hash=sha256:" + strings.Repeat("a", 64)
 	cases := map[string]string{
 		"geçerli":         "pkg==1.0 \\\n  " + h + "\n",
@@ -76,7 +76,7 @@ func TestRequirementsHashedMatchesShell(t *testing.T) {
 		sh := runShell(t)
 		err := RequirementsHashed(f)
 		if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != err.Error()) {
-			t.Errorf("[%s] kabuk=%d %q go=%v", name, sh.code, sh.stderr, err)
+			t.Errorf("[%s] kayıt=%d %q go=%v", name, sh.code, sh.stderr, err)
 		}
 	}
 	sh := runShell(t)
@@ -85,7 +85,7 @@ func TestRequirementsHashedMatchesShell(t *testing.T) {
 	}
 }
 
-func TestPickPythonAndEnvIDMatchShell(t *testing.T) {
+func TestPickPythonAndEnvIDMatchRecording(t *testing.T) {
 	fakePythons(t, map[string]string{"py-old": "3.9.1", "py-mid": "3.11.2", "py-new": "3.13.0", "py-broken": ""})
 	// (boş aday listesi makinedeki python'lara bağlı: altın dosyaya girmez)
 	for _, cands := range []string{"py-old py-mid py-new", "py-new py-mid", "py-old", "yok py-broken py-mid", "py-broken"} {
@@ -95,7 +95,7 @@ func TestPickPythonAndEnvIDMatchShell(t *testing.T) {
 			got, ok := PickPython(rng)
 			got = reTmp.ReplaceAllString(got, "<T>")
 			if (sh.code == 0) != ok || (ok && sh.stdout != got) {
-				t.Errorf("%q %q: kabuk=%d %q go=%v %q", cands, rng, sh.code, sh.stdout, ok, got)
+				t.Errorf("%q %q: kayıt=%d %q go=%v %q", cands, rng, sh.code, sh.stdout, ok, got)
 			}
 		}
 	}
@@ -138,7 +138,7 @@ func venvSnapshot(cache string) map[string]string {
 	return out
 }
 
-func TestVenvEnsureMatchesShell(t *testing.T) {
+func TestVenvEnsureMatchesRecording(t *testing.T) {
 	h := "--hash=sha256:" + strings.Repeat("c", 64)
 	for _, c := range []struct {
 		name string
@@ -197,20 +197,20 @@ func TestVenvEnsureMatchesShell(t *testing.T) {
 			t.Setenv("SSHPOCKET_CACHE_DIR", goCache)
 			dir, err := VenvEnsure("pk", pkg, ">=3.12", "")
 			if (sh.code == 0) != (err == nil) {
-				t.Fatalf("kabuk=%d (%q) go=%v", sh.code, sh.stderr, err)
+				t.Fatalf("kayıt=%d (%q) go=%v", sh.code, sh.stderr, err)
 			}
 			if err != nil {
 				// kabuk, başarısız temizlikte olmayan klasör için `rm` hatası da basar (gürültü); asıl ileti son satırdır
 				lines := strings.Split(strings.TrimSpace(sh.stderr), "\n")
 				if last := lines[len(lines)-1]; last != cn(err.Error(), goCache) {
-					t.Errorf("ileti kabuk=%q go=%q", last, err)
+					t.Errorf("ileti kayıt=%q go=%q", last, err)
 				}
 			}
 			if err == nil && sh.stdout != cn(dir, goCache) {
-				t.Errorf("dizin kabuk=%q go=%q", sh.stdout, dir)
+				t.Errorf("dizin kayıt=%q go=%q", sh.stdout, dir)
 			}
 			if a, b := shg.Snap, snapN(venvSnapshot(goCache), goCache); !reflect.DeepEqual(a, b) {
-				t.Errorf("önbellek farkı\n kabuk=%v\n go   =%v", a, b)
+				t.Errorf("önbellek farkı\n kayıt=%v\n go   =%v", a, b)
 			}
 			if err == nil {
 				// ikinci çağrı: hiçbir şey kurulmaz, aynı dizin; lookup de bulur

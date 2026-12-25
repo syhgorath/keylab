@@ -39,7 +39,7 @@ func stateSnap(dir string) map[string]string {
 	return out
 }
 
-func TestRefreshMatchesShell(t *testing.T) {
+func TestRefreshMatchesRecording(t *testing.T) {
 	needSSHKeygen(t)
 	type step struct {
 		name string
@@ -99,7 +99,7 @@ func TestRefreshMatchesShell(t *testing.T) {
 		c := &Client{ComponentsDir: e.comp, SignersFile: e.signers}
 		_, err := c.Refresh()
 		if shCode != 2 || !errors.Is(err, ErrDisabled) {
-			t.Errorf("kapalı: kabuk=%d go=%v", shCode, err)
+			t.Errorf("kapalı: kayıt=%d go=%v", shCode, err)
 		}
 	}
 
@@ -123,14 +123,14 @@ func TestRefreshMatchesShell(t *testing.T) {
 			gcode = 1
 		}
 		if out.code != gcode {
-			t.Errorf("[%s] çıkış kabuk=%d (%q) go=%d (%v)", st.name, out.code, strings.TrimSpace(out.stderr), gcode, err)
+			t.Errorf("[%s] çıkış kayıt=%d (%q) go=%d (%v)", st.name, out.code, strings.TrimSpace(out.stderr), gcode, err)
 			continue
 		}
 		if err != nil && strings.TrimSpace(out.stderr) != strings.ReplaceAll(reTmp.ReplaceAllString(err.Error(), "<T>"), gv.comp, "COMP") {
-			t.Errorf("[%s] ileti kabuk=%q go=%q", st.name, strings.TrimSpace(out.stderr), err)
+			t.Errorf("[%s] ileti kayıt=%q go=%q", st.name, strings.TrimSpace(out.stderr), err)
 		}
 		if a, b := rg.Snap, stateSnap(gv.dir); !reflect.DeepEqual(a, b) {
-			t.Errorf("[%s] durum farkı kabuk=%v go=%v", st.name, a, b)
+			t.Errorf("[%s] durum farkı kayıt=%v go=%v", st.name, a, b)
 		}
 		if err == nil && idx == nil {
 			t.Errorf("[%s] indeks nil", st.name)
@@ -142,7 +142,7 @@ func TestRefreshMatchesShell(t *testing.T) {
 		c := &Client{ComponentsDir: gv.comp, SignersFile: gv.signers, Now: func() int64 { return testNow }}
 		_, err := c.LoadCached()
 		if (out.code == 0) != (err == nil) {
-			t.Errorf("önbellek [%s] kabuk=%d (%q) go=%v", label, out.code, out.stderr, err)
+			t.Errorf("önbellek [%s] kayıt=%d (%q) go=%v", label, out.code, out.stderr, err)
 		}
 	}
 	cached("sağlam")
@@ -161,7 +161,7 @@ func TestRefreshMatchesShell(t *testing.T) {
 	cached("imza yok")
 }
 
-func TestEvalMatchesShell(t *testing.T) {
+func TestEvalMatchesRecording(t *testing.T) {
 	needSSHKeygen(t)
 	kd := t.TempDir()
 	priv, pub := newKey(t, kd, "idx")
@@ -257,7 +257,7 @@ func TestEvalMatchesShell(t *testing.T) {
 		v := cl.Eval(idx, lock, "p")
 		got := vn(v.Kind + "|" + v.Detail)
 		if want := strings.TrimSpace(out.stdout); want != got {
-			t.Errorf("%s: kabuk=%q go=%q", c.name, want, got)
+			t.Errorf("%s: kayıt=%q go=%q", c.name, want, got)
 		}
 	}
 }

@@ -97,7 +97,7 @@ type sgold struct {
 	Out, Tree, KC string
 }
 
-func TestImportSSHConfigMatchesShell(t *testing.T) {
+func TestImportSSHConfigMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	cfg := filepath.Join(t.TempDir(), "config")
@@ -116,12 +116,12 @@ func TestImportSSHConfigMatchesShell(t *testing.T) {
 		closeFn()
 		got := strings.ReplaceAll(strings.ReplaceAll(so.String(), d2, "<D>"), c.cfg, "<CFG>")
 		if code != sh.Code || got != sh.Out || dirTree(t, d2) != sh.Tree {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q\nağaç kabuk: %s\nağaç go:    %s", c.name, sh.Code, code, sh.Out, got, sh.Tree, dirTree(t, d2))
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q\nağaç kayıt: %s\nağaç go:    %s", c.name, sh.Code, code, sh.Out, got, sh.Tree, dirTree(t, d2))
 		}
 	}
 }
 
-func TestKnockManageMatchesShell(t *testing.T) {
+func TestKnockManageMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	mgrEnv(t)
@@ -146,12 +146,12 @@ func TestKnockManageMatchesShell(t *testing.T) {
 		k2, _ := os.ReadFile(kc2)
 		got := strings.ReplaceAll(so.String(), d2, "<D>")
 		if code != sh.Code || sh.Out != got || dirTree(t, d2) != sh.Tree || sh.KC != string(k2) {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q\nağaç kabuk: %s\nağaç go:    %s\nkc kabuk=%q go=%q", c.name, sh.Code, code, sh.Out, got, sh.Tree, dirTree(t, d2), sh.KC, k2)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q\nağaç kayıt: %s\nağaç go:    %s\nkc kayıt=%q go=%q", c.name, sh.Code, code, sh.Out, got, sh.Tree, dirTree(t, d2), sh.KC, k2)
 		}
 	}
 }
 
-func TestKeychainManageMatchesShell(t *testing.T) {
+func TestKeychainManageMatchesRecording(t *testing.T) {
 	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	mgrEnv(t)
@@ -192,7 +192,7 @@ func TestKeychainManageMatchesShell(t *testing.T) {
 		k2, _ := os.ReadFile(kc2)
 		// kabuk iletileri: ssh_agent_add'in stderr satırları ayrı akışta; yalnızca stdout karşılaştırılır
 		if code != sh.Code || sh.Out != strings.ReplaceAll(so.String(), d2, "<D>") || sh.KC != string(k2) {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q\nkc kabuk=%q go=%q", c.name, sh.Code, code, sh.Out, so.String(), sh.KC, k2)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q\nkc kayıt=%q go=%q", c.name, sh.Code, code, sh.Out, so.String(), sh.KC, k2)
 		}
 	}
 }

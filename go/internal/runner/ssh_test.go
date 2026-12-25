@@ -52,7 +52,7 @@ func realKey(t *testing.T, dir string) (priv, pubLine string) {
 	return priv, f[0] + " " + f[1]
 }
 
-func TestKnownHostMatchesShell(t *testing.T) {
+func TestKnownHostMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	_, pub := realKey(t, dir)
 	kh := filepath.Join(dir, "known_hosts")
@@ -62,7 +62,7 @@ func TestKnownHostMatchesShell(t *testing.T) {
 			sh := runShell(t)
 			err := KnownHost(c[0], c[1], file)
 			if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != err.Error()) {
-				t.Errorf("%v %s: kabuk=%d %q go=%v", c, filepath.Base(file), sh.code, sh.stderr, err)
+				t.Errorf("%v %s: kayıt=%d %q go=%v", c, filepath.Base(file), sh.code, sh.stderr, err)
 			}
 		}
 	}
@@ -73,7 +73,7 @@ func TestKnownHostMatchesShell(t *testing.T) {
 	}
 }
 
-func TestAgentMatchesShell(t *testing.T) {
+func TestAgentMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	dir := t.TempDir()
 	priv, _ := realKey(t, dir)
@@ -85,7 +85,7 @@ func TestAgentMatchesShell(t *testing.T) {
 			sh := runShell(t)
 			err := Agent("pfx", key, nil)
 			if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != reTmp.ReplaceAllString(err.Error(), "<T>")) {
-				t.Errorf("%s %s: kabuk=%d %q go=%v", c.name, filepath.Base(key), sh.code, sh.stderr, err)
+				t.Errorf("%s %s: kayıt=%d %q go=%v", c.name, filepath.Base(key), sh.code, sh.stderr, err)
 			}
 		}
 	}
@@ -98,7 +98,7 @@ func TestAgentMatchesShell(t *testing.T) {
 	}
 }
 
-func TestDetectProfileMatchesShell(t *testing.T) {
+func TestDetectProfileMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	for _, p := range shellgold.Ordered(map[string]string{
 		"ubuntu":        "NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"26.04\"\n",
@@ -120,7 +120,7 @@ func TestDetectProfileMatchesShell(t *testing.T) {
 		sh := runShell(t)
 		got, _, err := DetectProfile("10.0.0.5", "22", "root", "/k")
 		if (sh.code == 0) != (err == nil) || (err == nil && sh.stdout != got) {
-			t.Errorf("[%s] kabuk=%d %q go=%q %v", name, sh.code, sh.stdout, got, err)
+			t.Errorf("[%s] kayıt=%d %q go=%q %v", name, sh.code, sh.stdout, got, err)
 		}
 	}
 	t.Setenv("FAKE_OSREL", "ID=ubuntu\nVERSION_ID=1\n")
@@ -131,7 +131,7 @@ func TestDetectProfileMatchesShell(t *testing.T) {
 	}
 }
 
-func TestDetectSudoWSMatchesShell(t *testing.T) {
+func TestDetectSudoWSMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	for _, out := range []string{"SSHPOCKET_SUDO_WS=yes\n", "", "baska\n", "x SSHPOCKET_SUDO_WS=yes\n", "SSHPOCKET_SUDO_WS=yes\nextra\n", "SSHPOCKET_SUDO_WS=no\n"} {
 		for _, rc := range []string{"0", "1"} {
@@ -139,7 +139,7 @@ func TestDetectSudoWSMatchesShell(t *testing.T) {
 			t.Setenv("FAKE_RC", rc)
 			sh := runShell(t)
 			if got := DetectSudoWS("h", "22", "u", "/k"); (sh.code == 0) != got {
-				t.Errorf("%q rc=%s: kabuk=%d go=%v", out, rc, sh.code, got)
+				t.Errorf("%q rc=%s: kayıt=%d go=%v", out, rc, sh.code, got)
 			}
 		}
 	}
@@ -158,7 +158,7 @@ func normClock(s string, exactMinutes bool) string {
 	return s
 }
 
-func TestWarnClockSkewMatchesShell(t *testing.T) {
+func TestWarnClockSkewMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	dir := t.TempDir()
 	priv, _ := realKey(t, dir)
@@ -185,7 +185,7 @@ func TestWarnClockSkewMatchesShell(t *testing.T) {
 		// ±1-2 sn kayması: dakika sayıları yuvarlama sınırında değilse aynı; zaman damgaları normalize
 		a, b := normClock(sh.stderr, false), normClock(reTmp.ReplaceAllString(sb.String(), "<T>"), false)
 		if a != b {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, a, b)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, a, b)
 		}
 	}
 	// hata: ssh başarısız → sessiz
@@ -206,7 +206,7 @@ func mustRun(t *testing.T, name string, args ...string) string {
 	return string(out)
 }
 
-func TestSSHHintMatchesShell(t *testing.T) {
+func TestSSHHintMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	texts := []string{
 		"", "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nx", "Offending ED25519 key in /home/u/.ssh/known_hosts:3", "No ED25519 host key is known for 10.0.0.5 and you have requested strict checking.",
@@ -222,7 +222,7 @@ func TestSSHHintMatchesShell(t *testing.T) {
 		sh := runShell(t)
 		got := SSHHint([]byte(tx))
 		if want := strings.TrimSuffix(sh.stdout, "\n"); want != got {
-			t.Errorf("#%d %q:\n kabuk=%q\n go   =%q", i, tx, want, got)
+			t.Errorf("#%d %q:\n kayıt=%q\n go   =%q", i, tx, want, got)
 		}
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestProgressParseMatchesShell(t *testing.T) {
+func TestProgressParseMatchesRecording(t *testing.T) {
 	logs := map[string]string{
 		"yok":                     "",
 		"ilerleme yok":            "ansible çıktısı\nTASK [x]\n",
@@ -44,7 +44,7 @@ func TestProgressParseMatchesShell(t *testing.T) {
 		sh := runShell(t)
 		rows, ok := ProgressParse(f)
 		if (sh.code == 0) != ok {
-			t.Errorf("[%s] başarı kabuk=%d go=%v", name, sh.code, ok)
+			t.Errorf("[%s] başarı kayıt=%d go=%v", name, sh.code, ok)
 			continue
 		}
 		var got []string
@@ -52,7 +52,7 @@ func TestProgressParseMatchesShell(t *testing.T) {
 			got = append(got, r.TSV())
 		}
 		if want := splitNL(sh.stdout); !reflect.DeepEqual(want, got) {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, want, got)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, want, got)
 		}
 	}
 	if _, ok := ProgressParse(filepath.Join(dir, "olmayan")); ok {
@@ -68,7 +68,7 @@ func splitNL(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-func TestSaveLastResultMatchShell(t *testing.T) {
+func TestSaveLastResultMatchRecording(t *testing.T) {
 	goDir := t.TempDir()
 	saves := []struct {
 		act string
@@ -94,11 +94,11 @@ func TestSaveLastResultMatchShell(t *testing.T) {
 	for i, c := range saves {
 		err := SaveResult(goDir, c.act, c.res, time.Now().Unix())
 		if (sg.Codes[i] == 0) != (err == nil) {
-			t.Errorf("%v: kabuk=%d go=%v", c, sg.Codes[i], err)
+			t.Errorf("%v: kayıt=%d go=%v", c, sg.Codes[i], err)
 		}
 	}
 	if a, b := sg.Files, norm(goDir); !reflect.DeepEqual(a, b) {
-		t.Errorf("sonuç dosyaları\n kabuk=%v\n go   =%v", a, b)
+		t.Errorf("sonuç dosyaları\n kayıt=%v\n go   =%v", a, b)
 	}
 	// LastResult: uzun dosya, geçersiz adlar
 	state := t.TempDir()
@@ -112,12 +112,12 @@ func TestSaveLastResultMatchShell(t *testing.T) {
 		sh := runShell(t)
 		got, ok := LastResult(state, c[0], c[1], c[2])
 		if (sh.code == 0) != ok || (ok && !reflect.DeepEqual(splitNL(sh.stdout), got)) {
-			t.Errorf("%v: kabuk=%d %d satır, go=%v %d satır", c, sh.code, len(splitNL(sh.stdout)), ok, len(got))
+			t.Errorf("%v: kayıt=%d %d satır, go=%v %d satır", c, sh.code, len(splitNL(sh.stdout)), ok, len(got))
 		}
 	}
 }
 
-func TestMaskMatchesShell(t *testing.T) {
+func TestMaskMatchesRecording(t *testing.T) {
 	cases := map[string]string{
 		"düz":                   "TASK [x]\nok: [h]\n",
 		"become parola":         "BECOME password: hunter2\n",
@@ -153,7 +153,7 @@ func TestMaskMatchesShell(t *testing.T) {
 		sh := runShell(t)
 		got := Mask(in)
 		if sh.stdout != got {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, sh.stdout, got)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, sh.stdout, got)
 		}
 	}
 	// kapanmamış anahtar bloğu: bilinçli fark (Go sonuna kadar gizler ve not düşer)
@@ -163,7 +163,7 @@ func TestMaskMatchesShell(t *testing.T) {
 	}
 }
 
-func TestArchiveLogMatchesShell(t *testing.T) {
+func TestArchiveLogMatchesRecording(t *testing.T) {
 	t0 := time.Now().Unix() - 7
 	body := "komut: ansible-playbook -e password=hunter2 x.yml\nbirinci satır\nTASK [x]\nBECOME password: sifre\nSSHPOCKET_PROGRESS alan=a sira=1/1 durum=bitti\n"
 	cases := []struct {
@@ -210,25 +210,25 @@ func TestArchiveLogMatchesShell(t *testing.T) {
 			code = 1
 		}
 		if (want.Code == 0) != (err == nil) {
-			t.Errorf("[%s] başarı kabuk=%d go=%v", c.name, want.Code, err)
+			t.Errorf("[%s] başarı kayıt=%d go=%v", c.name, want.Code, err)
 			continue
 		}
 		if want.PathEmpty != (p == "") {
-			t.Errorf("[%s] yol boşluğu kabuk=%v go=%q", c.name, want.PathEmpty, p)
+			t.Errorf("[%s] yol boşluğu kayıt=%v go=%q", c.name, want.PathEmpty, p)
 			continue
 		}
 		got := sum(code, p, goS)
 		if got.Content != want.Content {
-			t.Errorf("[%s] günlük farkı\n--kabuk--\n%s\n--go--\n%s", c.name, want.Content, got.Content)
+			t.Errorf("[%s] günlük farkı\n--kayıt--\n%s\n--go--\n%s", c.name, want.Content, got.Content)
 		}
 		if p != "" && (got.FilePerm != 0o600 || want.FilePerm != 0o600) {
-			t.Errorf("[%s] izin kabuk=%o go=%o", c.name, want.FilePerm, got.FilePerm)
+			t.Errorf("[%s] izin kayıt=%o go=%o", c.name, want.FilePerm, got.FilePerm)
 		}
 		if p != "" && (got.DirPerm != 0o700 || want.DirPerm != 0o700) {
-			t.Errorf("[%s] dizin izni kabuk=%o go=%o", c.name, want.DirPerm, got.DirPerm)
+			t.Errorf("[%s] dizin izni kayıt=%o go=%o", c.name, want.DirPerm, got.DirPerm)
 		}
 		if got.FailLog != want.FailLog {
-			t.Errorf("[%s] last-fail-log var mı: kabuk=%v go=%v", c.name, want.FailLog, got.FailLog)
+			t.Errorf("[%s] last-fail-log var mı: kayıt=%v go=%v", c.name, want.FailLog, got.FailLog)
 		}
 	}
 	// ad çakışması (-2, -3) ve temizlik (keep)
@@ -249,7 +249,7 @@ func TestArchiveLogMatchesShell(t *testing.T) {
 		}
 	}
 	if a, b := shNames, ls(goS); !reflect.DeepEqual(a, b) {
-		t.Errorf("temizlik/çakışma: kabuk=%v go=%v", a, b)
+		t.Errorf("temizlik/çakışma: kayıt=%v go=%v", a, b)
 	}
 }
 

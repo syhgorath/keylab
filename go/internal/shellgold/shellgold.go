@@ -2,6 +2,7 @@
 //
 // Eski kabuk/Python motoru emekliye ayrıldı. Testler Go sonucunu testdata/*.json içindeki kayıtlarla karşılaştırır; bu kayıtlar
 // eski motorun bir kez kaydedilmiş çıktılarıdır (iletiler KeyLab ifadesine çevrilmiştir) ve regresyon güvencesi olarak durur.
+// Bu kayıtları oynatan testlerin adı *MatchesRecording ile biter; hata iletilerindeki "kayıt=" kayıtlı eski-motor sonucudur, "go=" bugünkü Go sonucudur.
 // Yeni kayıt alınmaz: davranış bilerek değişirse ilgili kayıt elle güncellenir. Eski motorun kendisi `kabuk-referansi` etiketinde durur.
 //
 // Anahtar, çağıranın ürettiği DETERMİNİSTİK metindir (girdi içeriği, argümanlar; geçici klasör yolu, rastgele değer YOK).

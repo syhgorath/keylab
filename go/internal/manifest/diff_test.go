@@ -140,7 +140,7 @@ func compare(t *testing.T, label string, data []byte) {
 	py := runPy(t, data)
 	lines, errs, code := Validate(data, "", "")
 	if code != py.code || !reflect.DeepEqual(squash(lines), py.stdout) || !reflect.DeepEqual(squash(errs), py.stderr) {
-		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
+		t.Errorf("%s: fark\n  kayıt: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
 	}
 }
 
@@ -161,7 +161,7 @@ func manifestRel(p string) string {
 	return r
 }
 
-func TestRealManifestsMatchPython(t *testing.T) {
+func TestRealManifestsMatchRecording(t *testing.T) {
 	for _, p := range realManifests(t) {
 		data, _ := os.ReadFile(p)
 		rel := manifestRel(p)
@@ -249,7 +249,7 @@ var junk = []any{nil, true, false, 0, 1, -1, 1000, 1.5, "", "x", "UPPER", "a b",
 // mutSample: mutasyonların belirlenimli 1/n'i kaydedilir ve oynatılır (tamamı onbinlerce çalışma; testdata'yı şişirirdi).
 const mutSample = 6
 
-func TestMutationsMatchPython(t *testing.T) {
+func TestMutationsMatchRecording(t *testing.T) {
 	all := realManifests(t)
 	pick := map[string]bool{"linux-hardening/0.2.0": true, "linux-hardening/0.3.0": true}
 	type job struct {
