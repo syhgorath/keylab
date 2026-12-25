@@ -137,7 +137,7 @@ type installCase struct {
 	editInstall func(dir string)
 }
 
-func TestInstallArchiveMatchesShell(t *testing.T) {
+func TestInstallArchiveMatchesRecording(t *testing.T) {
 	good := func(id, ver string) []byte { return buildTarGz(t, goodPkg(id, ver)) }
 	p := func(id, ver string, extra ...tfile) []byte { return buildTarGz(t, append(goodPkg(id, ver), extra...)) }
 	paxFirst := func(id, ver string) []byte { // git archive gibi: ilk kayıt pax genel başlığı
@@ -275,14 +275,14 @@ func TestInstallArchiveMatchesShell(t *testing.T) {
 			runGo()
 			res[1].msg = reTmp.ReplaceAllString(res[1].msg, "<T>")
 			if res[0].code != res[1].code {
-				t.Errorf("çıkış kabuk=%d (%q) go=%d (%q)", res[0].code, res[0].msg, res[1].code, res[1].msg)
+				t.Errorf("çıkış kayıt=%d (%q) go=%d (%q)", res[0].code, res[0].msg, res[1].code, res[1].msg)
 				return
 			}
 			if res[0].msg != res[1].msg {
-				t.Errorf("ileti\n kabuk=%q\n go   =%q", res[0].msg, res[1].msg)
+				t.Errorf("ileti\n kayıt=%q\n go   =%q", res[0].msg, res[1].msg)
 			}
 			if !reflect.DeepEqual(res[0].snap, res[1].snap) {
-				t.Errorf("klasör farkı\n kabuk=%v\n go   =%v", sortedKV(res[0].snap), sortedKV(res[1].snap))
+				t.Errorf("klasör farkı\n kayıt=%v\n go   =%v", sortedKV(res[0].snap), sortedKV(res[1].snap))
 			}
 		})
 	}

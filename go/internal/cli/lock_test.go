@@ -198,7 +198,7 @@ func (f *lockFx) runGo(t *testing.T, c lockCase) lockRes {
 
 func sp(s string) *string { return &s }
 
-func TestLockMatchesShell(t *testing.T) {
+func TestLockMatchesRecording(t *testing.T) {
 	f := lockFixtures(t)
 	store := shellgold.Open(t, "lock")
 	existing := "# components.lock — elle yazılan yorum\n\n[utility]\nrepo = o/utility\nversion = 0.1.1\nsha256 = " +
@@ -241,19 +241,19 @@ func TestLockMatchesShell(t *testing.T) {
 			g := lockRes{gg.Code, gg.Stdout, gg.Hata, gg.Lock, gg.LockSeen, gg.IsLink}
 			s.hata = strings.ReplaceAll(s.hata, "lock-component.sh", "components lock") // kasıtlı fark: komut adı
 			if s.code != g.code {
-				t.Errorf("çıkış kodu: kabuk=%d go=%d\nkabuk HATA: %q\ngo HATA: %q", s.code, g.code, s.hata, g.hata)
+				t.Errorf("çıkış kodu: kayıt=%d go=%d\nkabuk HATA: %q\ngo HATA: %q", s.code, g.code, s.hata, g.hata)
 			}
 			if s.stdout != g.stdout {
-				t.Errorf("stdout farklı\nkabuk:\n%s\ngo:\n%s", s.stdout, g.stdout)
+				t.Errorf("stdout farklı\nkayıt:\n%s\ngo:\n%s", s.stdout, g.stdout)
 			}
 			if s.hata != g.hata {
-				t.Errorf("HATA satırı farklı\nkabuk: %q\ngo:    %q", s.hata, g.hata)
+				t.Errorf("HATA satırı farklı\nkayıt: %q\ngo:    %q", s.hata, g.hata)
 			}
 			if s.lock != g.lock || s.lockSeen != g.lockSeen {
-				t.Errorf("components.lock farklı\nkabuk:\n%s\ngo:\n%s", s.lock, g.lock)
+				t.Errorf("components.lock farklı\nkayıt:\n%s\ngo:\n%s", s.lock, g.lock)
 			}
 			if s.isLink != g.isLink {
-				t.Errorf("sembolik bağ korunumu farklı: kabuk=%v go=%v", s.isLink, g.isLink)
+				t.Errorf("sembolik bağ korunumu farklı: kayıt=%v go=%v", s.isLink, g.isLink)
 			}
 			if c.symlink && !g.isLink {
 				t.Error("sembolik bağ ezildi")

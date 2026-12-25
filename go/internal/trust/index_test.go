@@ -119,7 +119,7 @@ func TestParseIndexBasics(t *testing.T) {
 	}
 }
 
-func TestParseIndexMutationsMatchPython(t *testing.T) {
+func TestParseIndexMutationsMatchRecording(t *testing.T) {
 	junk := []any{nil, true, false, 0, 1, -1, 2, 1.5, "", "x", "UPPER", "o/x", "0.1.2", "1.2", "../x", "a..b/c", strings.Repeat("a", 70), sha1, "2026-10-25T00:00:00Z", "ubuntu-26.04",
 		[]any{}, []any{"ubuntu"}, []any{1}, []any{"A"}, map[string]any{}, map[string]any{"a": 1}}
 	base := baseIndex()

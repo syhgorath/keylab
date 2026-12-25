@@ -74,7 +74,7 @@ func tree(t *testing.T, dir string) string {
 	return strings.Join(lines, "\n")
 }
 
-func TestValidateTargetMatchesShell(t *testing.T) {
+func TestValidateTargetMatchesRecording(t *testing.T) {
 	ips := []string{"10.0.0.5", "a-b.example.com", "::1", "fe80::1", "", "a b", "a;b", "$(x)", "ü", "a\n", "-x", "host_name"}
 	users := []string{"root", "ziya", "_x", "-x", "", "a b", "a.b-c", "a\n", "ü", "9a"}
 	ports := []string{"22", "1", "65535", "0", "65536", "-1", "", "abc", "22 ", "0080", "1e3", "٢٢"}
@@ -86,7 +86,7 @@ func TestValidateTargetMatchesShell(t *testing.T) {
 				err := ValidateTarget(ip, u, p)
 				n++
 				if (s.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(s.err) != err.Error()) {
-					t.Errorf("%q %q %q: kabuk=%d %q go=%v", ip, u, p, s.code, s.err, err)
+					t.Errorf("%q %q %q: kayıt=%d %q go=%v", ip, u, p, s.code, s.err, err)
 				}
 			}
 		}
@@ -98,11 +98,11 @@ func TestValidateTargetMatchesShell(t *testing.T) {
 	}
 }
 
-func TestNameValidMatchesShell(t *testing.T) {
+func TestNameValidMatchesRecording(t *testing.T) {
 	for _, n := range []string{"web1", "a", "_a", "A", "1a", "a-b", "a_b", "", "a b", "ab\n", "ü", "web_01"} {
 		s := shellG(t)
 		if (s.code == 0) != NameValid(n) {
-			t.Errorf("%q: kabuk=%d go=%v", n, s.code, NameValid(n))
+			t.Errorf("%q: kayıt=%d go=%v", n, s.code, NameValid(n))
 		}
 	}
 }
@@ -122,7 +122,7 @@ var envCases = []string{
 	"",
 }
 
-func TestEnvGetMatchesShell(t *testing.T) {
+func TestEnvGetMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	for i, c := range envCases {
 		f := filepath.Join(dir, fmt.Sprintf("e%d", i))
@@ -131,7 +131,7 @@ func TestEnvGetMatchesShell(t *testing.T) {
 			s := shellG(t)
 			v, ok := EnvGet(f, k)
 			if (s.code == 0) != ok || (ok && s.out != v) {
-				t.Errorf("durum %d anahtar %q: kabuk=%d %q go=%v %q", i, k, s.code, s.out, ok, v)
+				t.Errorf("durum %d anahtar %q: kayıt=%d %q go=%v %q", i, k, s.code, s.out, ok, v)
 			}
 		}
 	}
@@ -140,7 +140,7 @@ func TestEnvGetMatchesShell(t *testing.T) {
 	}
 }
 
-func TestEnvSetMatchesShell(t *testing.T) {
+func TestEnvSetMatchesRecording(t *testing.T) {
 	n := 0
 	for i, c := range envCases {
 		for _, k := range []string{"IP", "PORT", "NEW", "KEY"} {
@@ -152,10 +152,10 @@ func TestEnvSetMatchesShell(t *testing.T) {
 				err := EnvSet(f2, k, v)
 				n++
 				if s.code != 0 || err != nil {
-					t.Fatalf("durum %d %s=%q: kabuk=%d %q go=%v", i, k, v, s.code, s.err, err)
+					t.Fatalf("durum %d %s=%q: kayıt=%d %q go=%v", i, k, v, s.code, s.err, err)
 				}
 				if a, b := shTree, tree(t, d2); a != b {
-					t.Errorf("durum %d %s=%q: ağaç farklı\nkabuk: %s\ngo:    %s", i, k, v, a, b)
+					t.Errorf("durum %d %s=%q: ağaç farklı\nkayıt: %s\ngo:    %s", i, k, v, a, b)
 				}
 			}
 		}
@@ -170,7 +170,7 @@ func TestEnvSetMatchesShell(t *testing.T) {
 	t.Logf("%d birleşim", n)
 }
 
-func TestWriteMatchesShell(t *testing.T) {
+func TestWriteMatchesRecording(t *testing.T) {
 	type c struct{ name, ip, user, port, key, os string }
 	for _, x := range []c{
 		{"web1", "10.0.0.5", "root", "22", "", ""},
@@ -187,10 +187,10 @@ func TestWriteMatchesShell(t *testing.T) {
 		s, shTree := shellGT(t)
 		err := Write(d2, x.name, x.ip, x.user, x.port, x.key, x.os)
 		if (s.code == 0) != (err == nil) || (err != nil && s.code != 3 && strings.TrimSpace(s.err) != err.Error()) {
-			t.Errorf("%+v: kabuk=%d %q go=%v", x, s.code, s.err, err)
+			t.Errorf("%+v: kayıt=%d %q go=%v", x, s.code, s.err, err)
 		}
 		if a, b := shTree, tree(t, d2); a != b {
-			t.Errorf("%+v: ağaç farklı\nkabuk: %s\ngo:    %s", x, a, b)
+			t.Errorf("%+v: ağaç farklı\nkayıt: %s\ngo:    %s", x, a, b)
 		}
 	}
 	// hedef zaten var: kabuk 3, Go ErrExists; hiçbir şey değişmez
@@ -200,11 +200,11 @@ func TestWriteMatchesShell(t *testing.T) {
 	s, existTree := shellGT(t)
 	err := Write(d2, "web1", "1.1.1.1", "u", "22", "", "")
 	if s.code != 3 || err != ErrExists || existTree != tree(t, d2) {
-		t.Errorf("var olan: kabuk=%d go=%v", s.code, err)
+		t.Errorf("var olan: kayıt=%d go=%v", s.code, err)
 	}
 }
 
-func TestNamesSummaryListLineMatchShell(t *testing.T) {
+func TestNamesSummaryListLineMatchRecording(t *testing.T) {
 	dir := t.TempDir()
 	mk := func(name, env string) {
 		os.MkdirAll(filepath.Join(dir, name), 0o700)
@@ -226,12 +226,12 @@ func TestNamesSummaryListLineMatchShell(t *testing.T) {
 	got := Names(dir)
 	sort.Strings(want)
 	if strings.Join(want, ",") != strings.Join(got, ",") {
-		t.Errorf("Names: kabuk=%v go=%v", want, got)
+		t.Errorf("Names: kayıt=%v go=%v", want, got)
 	}
 	for _, n := range []string{"web1", "db", "eksik", "bozuk", "port22", "yok", "Buyuk"} {
 		s := shellG(t)
 		if s.out != Summary(dir, n) {
-			t.Errorf("Summary %s: kabuk=%q go=%q", n, s.out, Summary(dir, n))
+			t.Errorf("Summary %s: kayıt=%q go=%q", n, s.out, Summary(dir, n))
 		}
 	}
 	// ModuleManager list satırı
@@ -243,7 +243,7 @@ func TestNamesSummaryListLineMatchShell(t *testing.T) {
 	}
 }
 
-func TestRenameMatchesShell(t *testing.T) {
+func TestRenameMatchesRecording(t *testing.T) {
 	build := func() string {
 		d := t.TempDir()
 		os.MkdirAll(filepath.Join(d, "eski"), 0o700)
@@ -266,24 +266,24 @@ func TestRenameMatchesShell(t *testing.T) {
 			t.Errorf("%v: kabuk başarısız=%v (%s) go=%v", c, g.Failed, g.Stderr, err2)
 		}
 		if err2 != nil && !strings.Contains(g.Stderr, strings.TrimPrefix(err2.Error(), "")) {
-			t.Errorf("%v: ileti kabuk=%q go=%q", c, g.Stderr, err2)
+			t.Errorf("%v: ileti kayıt=%q go=%q", c, g.Stderr, err2)
 		}
 		if a, b := g.Tree, tree(t, d2); a != b {
-			t.Errorf("%v: ağaç farklı\nkabuk: %s\ngo:    %s", c, a, b)
+			t.Errorf("%v: ağaç farklı\nkayıt: %s\ngo:    %s", c, a, b)
 		}
 	}
 }
 
-func TestKnockPortsValidMatchesShell(t *testing.T) {
+func TestKnockPortsValidMatchesRecording(t *testing.T) {
 	for _, s := range []string{"7000", "7000,8000,9000", "1,65535", "0", "65536", "", ",", "7000,", ",7000", "7000,,8000", "a", "70 00", "007000", "1,2,3,4,5,6,7,8,9,10", "1,2,3,4,5,6,7,8,9,10,11", "-1", "7000\n", "0080", "00"} {
 		sh := shellG(t)
 		if (sh.code == 0) != KnockPortsValid(s) {
-			t.Errorf("%q: kabuk=%d go=%v", s, sh.code, KnockPortsValid(s))
+			t.Errorf("%q: kayıt=%d go=%v", s, sh.code, KnockPortsValid(s))
 		}
 	}
 }
 
-func TestKnockSettingsAndPreConnectMatchShell(t *testing.T) {
+func TestKnockSettingsAndPreConnectMatchRecording(t *testing.T) {
 	for _, c := range []struct{ env, want string }{
 		{"IP=1.1.1.1\n", ""},
 		{"KNOCK=keychain\n", ""},
@@ -306,12 +306,12 @@ func TestKnockSettingsAndPreConnectMatchShell(t *testing.T) {
 			continue
 		}
 		if err != nil && strings.TrimSpace(strings.TrimPrefix(g.Stderr, "⚠️  ")) != err.Error() {
-			t.Errorf("%q: ileti kabuk=%q go=%q", c.env, g.Stderr, err)
+			t.Errorf("%q: ileti kayıt=%q go=%q", c.env, g.Stderr, err)
 		}
 	}
 }
 
-func TestManualKeyHelpMatchesShell(t *testing.T) {
+func TestManualKeyHelpMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	for i, line := range []string{"ssh-ed25519 AAAA ziya@host", "ssh-ed25519 AAAA it's a 'test'", "ssh-ed25519 AAAA \\ $x `y`", "ssh-ed25519 AAAA ü\nikinci satir"} {
 		f := filepath.Join(dir, fmt.Sprintf("k%d.pub", i))
@@ -319,7 +319,7 @@ func TestManualKeyHelpMatchesShell(t *testing.T) {
 		s := shellG(t)
 		got, err := ManualKeyHelp(f)
 		if err != nil || got != s.out {
-			t.Errorf("%q:\nkabuk=%q\ngo=   %q", line, s.out, got)
+			t.Errorf("%q:\nkayıt=%q\ngo=   %q", line, s.out, got)
 		}
 	}
 }

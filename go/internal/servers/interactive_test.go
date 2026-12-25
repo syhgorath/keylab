@@ -49,7 +49,7 @@ func goKeyCopy(stdin string, user, ip, port, key string) (int, string) {
 	return code, out.String() + "|ERR|" + strings.TrimRight(stripPrompts(errb.String()), "\n")
 }
 
-func TestKeyCopyMatchesShell(t *testing.T) {
+func TestKeyCopyMatchesRecording(t *testing.T) {
 	fakeTools(t)
 	dir := t.TempDir()
 	key := filepath.Join(dir, "id")
@@ -92,7 +92,7 @@ func TestKeyCopyMatchesShell(t *testing.T) {
 		got = fpn(nt(strings.ReplaceAll(got, dir, "<D>")))
 		want := fmt.Sprintf("%s|ERR|%s", shOut.out, strings.TrimRight(stripPrompts(shOut.err), "\n"))
 		if code != shOut.code || got != want {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", s.name, shOut.code, code, want, got)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q", s.name, shOut.code, code, want, got)
 		}
 		if _, err := os.Stat(key + ".pub"); err != nil {
 			t.Errorf("%s: pub dosyası kalmadı", s.name)
@@ -109,7 +109,7 @@ func fpn(s string) string {
 
 var rePub = regexp.MustCompile(`ssh-ed25519 AAAA[A-Za-z0-9+/=]+`)
 
-func TestRemoveInteractiveMatchesShell(t *testing.T) {
+func TestRemoveInteractiveMatchesRecording(t *testing.T) {
 	tools := fakeTools(t)
 	build := func() string {
 		d := t.TempDir()
@@ -148,14 +148,14 @@ func TestRemoveInteractiveMatchesShell(t *testing.T) {
 		wantOut := g.Out
 		gotOut := strings.ReplaceAll(out.String(), d2, "<D>")
 		if goCode != shCode || wantOut != gotOut {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", c.name, shCode, goCode, wantOut, gotOut)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q", c.name, shCode, goCode, wantOut, gotOut)
 		}
 		if a, b := g.Tree, tree(t, d2); a != b {
-			t.Errorf("%s: ağaç farklı\nkabuk: %s\ngo:    %s", c.name, a, b)
+			t.Errorf("%s: ağaç farklı\nkayıt: %s\ngo:    %s", c.name, a, b)
 		}
 		k2, _ := os.ReadFile(kc2)
 		if g.KC != string(k2) {
-			t.Errorf("%s: Keychain kalanı farklı kabuk=%q go=%q", c.name, g.KC, k2)
+			t.Errorf("%s: Keychain kalanı farklı kayıt=%q go=%q", c.name, g.KC, k2)
 		}
 		_ = tools
 	}

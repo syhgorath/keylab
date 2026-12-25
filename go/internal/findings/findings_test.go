@@ -62,7 +62,7 @@ func compareFindings(t *testing.T, label, state string) {
 	}
 	got := reTmp.ReplaceAllString(res.Format(), "<T>")
 	if code != gcode || out != got {
-		t.Errorf("%s: python=%d go=%d\npython: %q\ngo:     %q", label, code, gcode, trunc(out), trunc(got))
+		t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:     %q", label, code, gcode, trunc(out), trunc(got))
 	}
 }
 
@@ -73,7 +73,7 @@ func trunc(s string) string {
 	return s
 }
 
-func TestFindingsFixturesMatchPython(t *testing.T) {
+func TestFindingsFixturesMatchRecording(t *testing.T) {
 	good := row("SSH-7408", "orta", "uyari", "Zayıf", "ssh", "PermitRootLogin=no", "evet", "ubuntu")
 	cases := map[string]string{
 		"basit":             hdr + good,
@@ -123,7 +123,7 @@ func TestFindingsFixturesMatchPython(t *testing.T) {
 	}
 }
 
-func TestFindingsNewestSymlinkDepthMatchPython(t *testing.T) {
+func TestFindingsNewestSymlinkDepthMatchRecording(t *testing.T) {
 	good := hdr + row("n1", "orta", "uyari", "x", "", "", "", "ubuntu")
 	state := t.TempDir()
 	put(t, state, "linux-hardening/web1/out/web1/a/bulgular.tsv", hdr+row("eski", "orta", "uyari", "x", "", "", "", "ubuntu"), 1_600_000_000)
@@ -151,7 +151,7 @@ func TestFindingsNewestSymlinkDepthMatchPython(t *testing.T) {
 	compareFindings(t, "yok", t.TempDir())
 }
 
-func TestFindingsFuzzMatchPython(t *testing.T) {
+func TestFindingsFuzzMatchRecording(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	pick := func(l []string) string { return l[rng.Intn(len(l))] }
 	ids := []string{"A1", "ssh-1", "-x", "", "a b", strings.Repeat("a", 41), "ok_1.2"}

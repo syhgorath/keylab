@@ -36,7 +36,7 @@ func mkUSB(t *testing.T) string {
 	return u
 }
 
-func TestEjectMatchesShell(t *testing.T) {
+func TestEjectMatchesRecording(t *testing.T) {
 	gold := shellgold.Open(t, "shell")
 	type eg struct {
 		Out  string
@@ -90,7 +90,7 @@ func TestEjectMatchesShell(t *testing.T) {
 		so, sc := sg.Out, sg.Code
 		go_, _, gc := run()
 		if sc != gc || so != go_ {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", c.name, sc, gc, so, go_)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q", c.name, sc, gc, so, go_)
 		}
 	}
 }

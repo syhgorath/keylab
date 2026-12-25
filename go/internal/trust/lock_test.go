@@ -61,7 +61,7 @@ func full(id string) string {
 	return block(id, "repo", "o/"+id, "version", "1.2.3", "sha256", sha1, "signers", goodSigner)
 }
 
-func TestLockMatchesShell(t *testing.T) {
+func TestLockMatchesRecording(t *testing.T) {
 	cases := map[string]string{
 		"geçerli":            full("utility") + "\n" + full("kurulum"),
 		"yorumlu":            "# başlık\n\n" + full("a") + "# son\n",
@@ -110,12 +110,12 @@ func TestLockMatchesShell(t *testing.T) {
 			gcode = 1
 		}
 		if sh.code != gcode {
-			t.Errorf("%s: kabuk=%d (%q) go=%d (%v)", name, sh.code, sh.stderr, gcode, err)
+			t.Errorf("%s: kayıt=%d (%q) go=%d (%v)", name, sh.code, sh.stderr, gcode, err)
 			continue
 		}
 		if err != nil {
 			if strings.TrimSpace(sh.stderr) != err.Error() {
-				t.Errorf("%s: ileti kabuk=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
+				t.Errorf("%s: ileti kayıt=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
 			}
 			continue
 		}
@@ -124,7 +124,7 @@ func TestLockMatchesShell(t *testing.T) {
 		got := append([]string(nil), lock.IDs()...)
 		sort.Strings(got)
 		if strings.Join(want, ",") != strings.Join(got, ",") {
-			t.Errorf("%s: kimlikler kabuk=%v go=%v", name, want, got)
+			t.Errorf("%s: kimlikler kayıt=%v go=%v", name, want, got)
 		}
 		for _, id := range want {
 			e, _ := lock.Get(id)
@@ -133,7 +133,7 @@ func TestLockMatchesShell(t *testing.T) {
 				v := fields[k]
 				g := runShellG(t)
 				if strings.TrimSuffix(g.stdout, "\n") != v {
-					t.Errorf("%s: %s.%s kabuk=%q go=%q", name, id, k, g.stdout, v)
+					t.Errorf("%s: %s.%s kayıt=%q go=%q", name, id, k, g.stdout, v)
 				}
 			}
 		}
@@ -156,7 +156,7 @@ func TestRealLockParses(t *testing.T) {
 	}
 }
 
-func TestVersionCmpMatchesShell(t *testing.T) {
+func TestVersionCmpMatchesRecording(t *testing.T) {
 	vs := []string{"0.0.0", "0.1.0", "0.1.2", "0.10.0", "0.9.9", "1.0.0", "1.0.01", "01.0.0", "10.0.0", "2.2.0", "3.7.0", "0.13.0", "0.12.1", "99999999.0.0"}
 	for _, a := range vs {
 		for _, b := range vs {
@@ -164,7 +164,7 @@ func TestVersionCmpMatchesShell(t *testing.T) {
 			want := strings.TrimSpace(sh.stdout)
 			got := map[int]string{1: "1", 0: "0", -1: "-1"}[VersionCmp(a, b)]
 			if want != got {
-				t.Errorf("%s %s: kabuk=%s go=%s", a, b, want, got)
+				t.Errorf("%s %s: kayıt=%s go=%s", a, b, want, got)
 			}
 		}
 	}

@@ -49,7 +49,7 @@ func fileState(p string) string {
 	return fmt.Sprintf("%o|%q", st.Mode().Perm(), b)
 }
 
-func TestVarsFileOpsMatchShell(t *testing.T) {
+func TestVarsFileOpsMatchRecording(t *testing.T) {
 	inits := map[string]string{
 		"yok":           "\x00",
 		"bos":           "",
@@ -93,21 +93,21 @@ func TestVarsFileOpsMatchShell(t *testing.T) {
 			}
 			label := fmt.Sprintf("%s %s %q=%q", iname, o.kind, o.name, o.val)
 			if sh.code != gcode {
-				t.Errorf("%s: çıkış kabuk=%d go=%d (%v) stderr=%q", label, sh.code, gcode, gerr, sh.stderr)
+				t.Errorf("%s: çıkış kayıt=%d go=%d (%v) stderr=%q", label, sh.code, gcode, gerr, sh.stderr)
 				continue
 			}
 			if gerr != nil && sh.stderr != "" && strings.TrimSpace(sh.stderr) != gerr.Error() {
-				t.Errorf("%s: ileti kabuk=%q go=%q", label, sh.stderr, gerr)
+				t.Errorf("%s: ileti kayıt=%q go=%q", label, sh.stderr, gerr)
 			}
 			if a, b := shStates[0], fileState(gf); a != b {
-				t.Errorf("%s: dosya farkı\n kabuk=%s\n go   =%s", label, a, b)
+				t.Errorf("%s: dosya farkı\n kayıt=%s\n go   =%s", label, a, b)
 			}
 			// get: aynı dosya durumunda aynı değer
 			if o.kind == "set" && gerr == nil {
 				g := runBash(t)
 				gv, ok := VarsGet(gf, o.name)
 				if (g.code == 0) != ok || (ok && g.stdout != gv) {
-					t.Errorf("%s: get kabuk=%d %q go=%v %q", label, g.code, g.stdout, ok, gv)
+					t.Errorf("%s: get kayıt=%d %q go=%v %q", label, g.code, g.stdout, ok, gv)
 				}
 			}
 		}
@@ -120,7 +120,7 @@ func TestVarsFileOpsMatchShell(t *testing.T) {
 		g := runBash(t)
 		gv, ok := VarsGet(f, n)
 		if (g.code == 0) != ok || (ok && g.stdout != gv) {
-			t.Errorf("get %q: kabuk=%d %q go=%v %q", n, g.code, g.stdout, ok, gv)
+			t.Errorf("get %q: kayıt=%d %q go=%v %q", n, g.code, g.stdout, ok, gv)
 		}
 	}
 	if _, ok := VarsGet(filepath.Join(dir, "yok.vars"), "a"); ok {
@@ -153,7 +153,7 @@ func TestVarsSetKeepsBackslash(t *testing.T) {
 	}
 }
 
-func TestVarsMissingMatchesShell(t *testing.T) {
+func TestVarsMissingMatchesRecording(t *testing.T) {
 	for _, p := range realManifests(t) {
 		dir := t.TempDir()
 		vf := filepath.Join(dir, "x.vars")
@@ -167,7 +167,7 @@ func TestVarsMissingMatchesShell(t *testing.T) {
 			want := splitLines(sh.stdout)
 			got := VarsMissing(p, vf)
 			if !reflect.DeepEqual(got, want) {
-				t.Errorf("%s %q: kabuk=%q go=%q", manifestRel(p), content, want, got)
+				t.Errorf("%s %q: kayıt=%q go=%q", manifestRel(p), content, want, got)
 			}
 		}
 		// zorunlu değişkenleri doldurunca boşalmalı
@@ -177,13 +177,13 @@ func TestVarsMissingMatchesShell(t *testing.T) {
 			}
 			sh := runBash(t)
 			if got := VarsMissing(p, vf); !reflect.DeepEqual(got, splitLines(sh.stdout)) {
-				t.Errorf("doldurma sonrası fark: kabuk=%q go=%q", sh.stdout, got)
+				t.Errorf("doldurma sonrası fark: kayıt=%q go=%q", sh.stdout, got)
 			}
 		}
 	}
 }
 
-func TestInventoryMatchesShell(t *testing.T) {
+func TestInventoryMatchesRecording(t *testing.T) {
 	type c struct{ group, alias, host, user, port, key, become string }
 	base := c{"Grup", "srv1", "10.0.0.5", "root", "22", "/home/u/.ssh/id", ""}
 	cases := []c{base}
@@ -224,7 +224,7 @@ func TestInventoryMatchesShell(t *testing.T) {
 			gcode = 1
 		}
 		if sh.code != gcode || shStates[0] != fileState(gf) || (err != nil && strings.TrimSpace(sh.stderr) != err.Error()) {
-			t.Errorf("#%d %+v: kabuk=%d %q go=%v\n kabuk dosya=%s\n go dosya   =%s", i, cs, sh.code, sh.stderr, err, shStates[0], fileState(gf))
+			t.Errorf("#%d %+v: kayıt=%d %q go=%v\n kabuk dosya=%s\n go dosya   =%s", i, cs, sh.code, sh.stderr, err, shStates[0], fileState(gf))
 		}
 	}
 	// var olan dosyanın üzerine yazmaz
@@ -234,11 +234,11 @@ func TestInventoryMatchesShell(t *testing.T) {
 	sh := runBash(t)
 	err := WriteInventory(gf, "G", "s", "h", "u", "22", "/k", "")
 	if sh.code == 0 || err == nil || strings.TrimSpace(sh.stderr) != err.Error() {
-		t.Errorf("var olan dosya: kabuk=%d %q go=%v", sh.code, sh.stderr, err)
+		t.Errorf("var olan dosya: kayıt=%d %q go=%v", sh.code, sh.stderr, err)
 	}
 }
 
-func TestBuildArgvMatchesShell(t *testing.T) {
+func TestBuildArgvMatchesRecording(t *testing.T) {
 	check := func(label string, info []string, action string) {
 		t.Helper()
 		sh := shRec(t, kvKey("sh", "argv", strings.Join(info, "\n"), action))
@@ -257,17 +257,17 @@ func TestBuildArgvMatchesShell(t *testing.T) {
 			}
 		}
 		if sh.code != gcode {
-			t.Errorf("%s: çıkış kabuk=%d (%q) go=%d (%v)", label, sh.code, sh.stderr, gcode, err)
+			t.Errorf("%s: çıkış kayıt=%d (%q) go=%d (%v)", label, sh.code, sh.stderr, gcode, err)
 			return
 		}
 		if gcode != 0 {
 			if strings.TrimSpace(sh.stderr) != err.Error() {
-				t.Errorf("%s: ileti kabuk=%q go=%q", label, sh.stderr, err)
+				t.Errorf("%s: ileti kayıt=%q go=%q", label, sh.stderr, err)
 			}
 			return
 		}
 		if !reflect.DeepEqual(argv, shArgv) || inter != shInter {
-			t.Errorf("%s: kabuk=%q int=%v go=%q int=%v", label, shArgv, shInter, argv, inter)
+			t.Errorf("%s: kayıt=%q int=%v go=%q int=%v", label, shArgv, shInter, argv, inter)
 		}
 	}
 	for _, p := range realManifests(t) {
@@ -299,17 +299,17 @@ func TestBuildArgvMatchesShell(t *testing.T) {
 	check("komut yok", []string{"runner=ansible", "action=x"}, "x")
 }
 
-func TestNetSuggestForMatchesShell(t *testing.T) {
+func TestNetSuggestForMatchesRecording(t *testing.T) {
 	for _, a := range []string{"10.0.0.5/24", "10.0.0.5", "::1", "fe80::1/64", "10.0.0.5/32", "10.0.0.5/33", "10.0.0.5/x", "x/24", "10.0.0.5/", "2001:db8::5/128", "1.2.3.4/0", "1.2.3.4/1000"} {
 		sh := runBash(t)
 		l, c := NetSuggestFor(a)
 		if (sh.code == 0) != (c == 0) || (c == 0 && !reflect.DeepEqual(l, splitLines(sh.stdout))) {
-			t.Errorf("%q: kabuk=%d %q go=%d %q", a, sh.code, sh.stdout, c, l)
+			t.Errorf("%q: kayıt=%d %q go=%d %q", a, sh.code, sh.stdout, c, l)
 		}
 	}
 }
 
-func TestInfoAccessorsMatchShell(t *testing.T) {
+func TestInfoAccessorsMatchRecording(t *testing.T) {
 	info := []string{"id=x", "action=a", "action=b", "action.a.platforms=ubuntu-26.04,debian-13", "action.b.cmd=c d", "runner=ansible", "x=a=b"}
 	for _, k := range []string{"id", "action", "x", "yok", "action.a.platforms"} {
 		sh := runBash(t)
@@ -324,7 +324,7 @@ func TestInfoAccessorsMatchShell(t *testing.T) {
 	for _, c := range [][2]string{{"a", "ubuntu-26.04"}, {"a", "debian-13"}, {"a", "arch"}, {"a", ""}, {"b", "arch"}, {"yok", "x"}} {
 		sh := runBash(t)
 		if (sh.code == 0) != ActionOnPlatform(info, c[0], c[1]) {
-			t.Errorf("platform %v: kabuk=%d go=%v", c, sh.code, ActionOnPlatform(info, c[0], c[1]))
+			t.Errorf("platform %v: kayıt=%d go=%v", c, sh.code, ActionOnPlatform(info, c[0], c[1]))
 		}
 	}
 }

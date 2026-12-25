@@ -222,14 +222,14 @@ func runScenario(t *testing.T, w *world, sc scenario) (sh, gv runOut) {
 func compareRuns(t *testing.T, name string, sh, gv runOut) {
 	t.Helper()
 	if sh.rc != gv.rc {
-		t.Errorf("[%s] çıkış kabuk=%d go=%d\n kabuk stderr=%q\n go stderr   =%q", name, sh.rc, gv.rc, sh.stderr, gv.stderr)
+		t.Errorf("[%s] çıkış kayıt=%d go=%d\n kabuk stderr=%q\n go stderr   =%q", name, sh.rc, gv.rc, sh.stderr, gv.stderr)
 		return
 	}
 	if sh.stdout != gv.stdout {
-		t.Errorf("[%s] stdout\n kabuk=%q\n go   =%q", name, sh.stdout, gv.stdout)
+		t.Errorf("[%s] stdout\n kayıt=%q\n go   =%q", name, sh.stdout, gv.stdout)
 	}
 	if sh.stderr != gv.stderr {
-		t.Errorf("[%s] stderr\n kabuk=%q\n go   =%q", name, sh.stderr, gv.stderr)
+		t.Errorf("[%s] stderr\n kayıt=%q\n go   =%q", name, sh.stderr, gv.stderr)
 	}
 	if !reflect.DeepEqual(sh.tree, gv.tree) {
 		var ks []string
@@ -244,13 +244,13 @@ func compareRuns(t *testing.T, name string, sh, gv runOut) {
 		sort.Strings(ks)
 		for _, k := range ks {
 			if sh.tree[k] != gv.tree[k] {
-				t.Errorf("[%s] durum farkı %s\n kabuk=%q\n go   =%q", name, k, sh.tree[k], gv.tree[k])
+				t.Errorf("[%s] durum farkı %s\n kayıt=%q\n go   =%q", name, k, sh.tree[k], gv.tree[k])
 			}
 		}
 	}
 }
 
-func TestAnsibleExecMatchesShell(t *testing.T) {
+func TestAnsibleExecMatchesRecording(t *testing.T) {
 	util, _ := filepath.Abs("testdata/packages/utility/0.1.0")
 	kur, _ := filepath.Abs("testdata/packages/kurulum/0.1.0")
 	freshPreview := []string{"%d|0.1.0|preview|ok"}
@@ -312,7 +312,7 @@ func synthScriptPkg(t *testing.T, sudo bool) string {
 	return dir
 }
 
-func TestScriptRunnerMatchesShell(t *testing.T) {
+func TestScriptRunnerMatchesRecording(t *testing.T) {
 	w := newWorld(t)
 	_ = manifest.InfoGet
 	for _, c := range []struct {
