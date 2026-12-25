@@ -31,20 +31,18 @@ func fakePythons(t *testing.T, versions map[string]string) {
 	t.Setenv("FAKE_LOG", filepath.Join(dir, "calls.log"))
 }
 
-func TestPythonInRangeMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestPythonInRangeMatchesRecording(t *testing.T) {
 	for _, v := range []string{"3.12.0", "3.12.4", "3.11.9", "3.13.1", "4.0.0", "3.9.6", "2.7.18", "3.12", "x", "", "3.12.4.1", "03.12.0", "3.100.0"} {
 		for _, r := range []string{">=3.12", ">=3.12,<4.0", ">=3.10,<3.13", ">=3.12,<3.12", ">=3", "3.12", ">=3.12,", ">=3.12,<4", ""} {
-			sh := runShell(t, root, nil, "", "", "comp_python_in_range", v, r)
+			sh := runShell(t)
 			if got := PythonInRange(v, r); (sh.code == 0) != got {
-				t.Errorf("%q %q: kabuk=%d go=%v", v, r, sh.code, got)
+				t.Errorf("%q %q: kayıt=%d go=%v", v, r, sh.code, got)
 			}
 		}
 	}
 }
 
-func TestRequirementsHashedMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestRequirementsHashedMatchesRecording(t *testing.T) {
 	h := "--hash=sha256:" + strings.Repeat("a", 64)
 	cases := map[string]string{
 		"geçerli":         "pkg==1.0 \\\n  " + h + "\n",
@@ -75,62 +73,44 @@ func TestRequirementsHashedMatchesShell(t *testing.T) {
 		name, content := p.K, p.V
 		f := filepath.Join(dir, "r.txt")
 		os.WriteFile(f, []byte(content), 0o600)
-		sh := runShell(t, root, nil, "", "", "comp_requirements_hashed", f)
+		sh := runShell(t)
 		err := RequirementsHashed(f)
 		if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != err.Error()) {
-			t.Errorf("[%s] kabuk=%d %q go=%v", name, sh.code, sh.stderr, err)
+			t.Errorf("[%s] kayıt=%d %q go=%v", name, sh.code, sh.stderr, err)
 		}
 	}
-	sh := runShell(t, root, nil, "", "", "comp_requirements_hashed", filepath.Join(dir, "yok"))
+	sh := runShell(t)
 	if err := RequirementsHashed(filepath.Join(dir, "yok")); (sh.code == 0) != (err == nil) || strings.TrimSpace(sh.stderr) != err.Error() {
 		t.Errorf("olmayan dosya: %q %v", sh.stderr, err)
 	}
 }
 
-func TestPickPythonAndEnvIDMatchShell(t *testing.T) {
-	root := goldRoot(t)
+func TestPickPythonAndEnvIDMatchRecording(t *testing.T) {
 	fakePythons(t, map[string]string{"py-old": "3.9.1", "py-mid": "3.11.2", "py-new": "3.13.0", "py-broken": ""})
 	// (boş aday listesi makinedeki python'lara bağlı: altın dosyaya girmez)
 	for _, cands := range []string{"py-old py-mid py-new", "py-new py-mid", "py-old", "yok py-broken py-mid", "py-broken"} {
 		for _, rng := range []string{">=3.12", ">=3.10,<3.12", ">=3.14"} {
 			t.Setenv("SSHPOCKET_PYTHON_CANDIDATES", cands)
-			sh := runShell(t, root, nil, "", "", "comp_pick_python", rng)
+			sh := runShell(t)
 			got, ok := PickPython(rng)
 			got = reTmp.ReplaceAllString(got, "<T>")
 			if (sh.code == 0) != ok || (ok && sh.stdout != got) {
-				t.Errorf("%q %q: kabuk=%d %q go=%v %q", cands, rng, sh.code, sh.stdout, ok, got)
+				t.Errorf("%q %q: kayıt=%d %q go=%v %q", cands, rng, sh.code, sh.stdout, ok, got)
 			}
 		}
 	}
 	dir := t.TempDir()
 	req := filepath.Join(dir, "requirements.txt")
 	os.WriteFile(req, []byte("a==1 \\\n  --hash=sha256:"+strings.Repeat("b", 64)+"\n"), 0o600)
-	// env_id işletim sistemi/mimariye bağlıdır (macOS ve Linux'ta farklı özet): altın dosyaya girmez; kabuk motoru varsa canlı karşılaştırılır,
-	// yoksa yalnız biçim denetlenir.
+	// env_id işletim sistemi/mimariye bağlıdır (macOS ve Linux'ta farklı özet): altın dosyaya girmez; yalnız biçim denetlenir.
 	for _, pv := range []string{"3.12.4", "3.13.0", ""} {
 		got, err := EnvID(req, pv)
 		if err != nil || !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(got) {
 			t.Errorf("env_id %q: go=%q %v", pv, got, err)
 			continue
 		}
-		if lroot, ok := liveRoot(); ok {
-			sh := runShellLive(t, lroot, nil, "", "", "comp_env_id", req, pv)
-			if strings.TrimSpace(sh.stdout) != got {
-				t.Errorf("env_id %q: kabuk=%q go=%q", pv, sh.stdout, got)
-			}
-		}
 	}
 	// saplama: SSHPOCKET_PY_STUB_PATH ile verilen yol xcode-select -p başarısızsa atlanır (macOS dışı: asla stub değil)
-	// (işletim sistemine bağlı: altın dosyaya girmez; yalnız kabuk motoru varsa karşılaştırılır)
-	if lroot, ok := liveRoot(); ok {
-		sh := runShellLive(t, lroot, []string{"SSHPOCKET_PY_STUB_PATH=/usr/bin/python3"}, "", "", "comp_python_is_stub", "/usr/bin/python3")
-		if got := func() bool {
-			t.Setenv("SSHPOCKET_PY_STUB_PATH", "/usr/bin/python3")
-			return PythonIsStub("/usr/bin/python3")
-		}(); (sh.code == 0) != got {
-			t.Errorf("stub: kabuk=%d go=%v", sh.code, got)
-		}
-	}
 	t.Setenv("SSHPOCKET_PY_STUB_PATH", "/usr/bin/python3")
 	if PythonIsStub("/baska/python3") {
 		t.Error("başka yol stub sayıldı")
@@ -158,8 +138,7 @@ func venvSnapshot(cache string) map[string]string {
 	return out
 }
 
-func TestVenvEnsureMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestVenvEnsureMatchesRecording(t *testing.T) {
 	h := "--hash=sha256:" + strings.Repeat("c", 64)
 	for _, c := range []struct {
 		name string
@@ -213,28 +192,25 @@ func TestVenvEnsureMatchesShell(t *testing.T) {
 				return o
 			}
 			t.Setenv("SSHPOCKET_CACHE_DIR", shCache)
-			shg := goldDo(t, func() venvGold {
-				x := runShellLive(t, root, nil, "", "", "comp_venv_ensure", "pk", pkg, ">=3.12")
-				return venvGold{x.code, cn(x.stdout, shCache), cn(x.stderr, shCache), snapN(venvSnapshot(shCache), shCache)}
-			})
+			shg := goldGet[venvGold](t)
 			sh := shOut{shg.Code, shg.Stdout, shg.Stderr}
 			t.Setenv("SSHPOCKET_CACHE_DIR", goCache)
 			dir, err := VenvEnsure("pk", pkg, ">=3.12", "")
 			if (sh.code == 0) != (err == nil) {
-				t.Fatalf("kabuk=%d (%q) go=%v", sh.code, sh.stderr, err)
+				t.Fatalf("kayıt=%d (%q) go=%v", sh.code, sh.stderr, err)
 			}
 			if err != nil {
 				// kabuk, başarısız temizlikte olmayan klasör için `rm` hatası da basar (gürültü); asıl ileti son satırdır
 				lines := strings.Split(strings.TrimSpace(sh.stderr), "\n")
 				if last := lines[len(lines)-1]; last != cn(err.Error(), goCache) {
-					t.Errorf("ileti kabuk=%q go=%q", last, err)
+					t.Errorf("ileti kayıt=%q go=%q", last, err)
 				}
 			}
 			if err == nil && sh.stdout != cn(dir, goCache) {
-				t.Errorf("dizin kabuk=%q go=%q", sh.stdout, dir)
+				t.Errorf("dizin kayıt=%q go=%q", sh.stdout, dir)
 			}
 			if a, b := shg.Snap, snapN(venvSnapshot(goCache), goCache); !reflect.DeepEqual(a, b) {
-				t.Errorf("önbellek farkı\n kabuk=%v\n go   =%v", a, b)
+				t.Errorf("önbellek farkı\n kayıt=%v\n go   =%v", a, b)
 			}
 			if err == nil {
 				// ikinci çağrı: hiçbir şey kurulmaz, aynı dizin; lookup de bulur

@@ -105,7 +105,11 @@ type runGold struct {
 // normTmp: geçici yollar altın dosyaya girmesin (iki tarafa da uygulanır).
 func normTmp(o runOut) runOut {
 	r, _ := filepath.Abs("../../..")
-	n := func(s string) string { return reTmp.ReplaceAllString(strings.ReplaceAll(s, r, "<R>"), "<T>") } // depo kökü: kişisel yol altın dosyaya girmesin
+	fx, _ := filepath.Abs("testdata/packages") // fikstür paketler, kayıt anında gerçek components/ klasöründeydi: aynı belirteçle eşlenir
+	n := func(s string) string {
+		s = strings.ReplaceAll(s, fx, "<R>/components")
+		return reTmp.ReplaceAllString(strings.ReplaceAll(s, r, "<R>"), "<T>") // depo kökü: kişisel yol altın dosyaya girmesin
+	}
 	tree := map[string]string{}
 	for k, v := range o.tree {
 		tree[k] = n(v)
@@ -173,7 +177,7 @@ func prepState(t *testing.T, state string, sc scenario, id string) {
 	os.WriteFile(filepath.Join(dir, "results"), []byte(sb.String()), 0o600)
 }
 
-func runScenario(t *testing.T, root string, w *world, sc scenario) (sh, gv runOut) {
+func runScenario(t *testing.T, w *world, sc scenario) (sh, gv runOut) {
 	t.Helper()
 	for k, v := range sc.env {
 		t.Setenv(k, v)
@@ -202,45 +206,30 @@ func runScenario(t *testing.T, root string, w *world, sc scenario) (sh, gv runOu
 		os.WriteFile(values, []byte(sc.vars), 0o600)
 	}
 
-	for impl := 0; impl < 2; impl++ {
-		state := t.TempDir()
-		prepState(t, state, sc, id)
-		if impl == 0 {
-			env := []string{
-				"SSHPOCKET_STATE_DIR=" + state, "SSHPOCKET_KNOWN_HOSTS=" + known,
-				"COMP_CTX_PKGDIR=" + sc.pkgDir, "COMP_CTX_BINDIR=" + bin, "COMP_CTX_SERVER=srv", "COMP_CTX_HOST=" + host, "COMP_CTX_USER=" + sc.user,
-				"COMP_CTX_PORT=22", "COMP_CTX_KEY=" + w.key, "COMP_CTX_PREFIX=SRV", "COMP_CTX_PROFILE=" + sc.profile, "COMP_CTX_VALUES=" + valArg,
-				"COMP_CTX_BECOME_EXE=" + sc.becomeExe, "COMP_CTX_RUNSET=" + sc.runset, "COMP_REQUIRES_TTL=1800",
-			}
-			g := goldDo(t, func() runGold {
-				o := runShellLive(t, root, env, sc.stdin, "", "comp_exec_action", strings.Join(info, "\n"), id, ver, sc.action)
-				x := normTmp(runOut{o.code, normOut(o.stdout, state), normOut(o.stderr, state), stateTree(state)})
-				return runGold{x.rc, x.stdout, x.stderr, x.tree}
-			})
-			sh = runOut{g.RC, g.Stdout, g.Stderr, g.Tree}
-		} else {
-			var so, se bytes.Buffer
-			ec := &ExecCtx{PkgDir: sc.pkgDir, BinDir: bin, Server: "srv", Host: host, User: sc.user, Port: "22", Key: w.key, Prefix: "SRV", Profile: sc.profile,
-				ValuesFile: valArg, BecomeExe: sc.becomeExe, RunSet: sc.runset, Gates: &Gates{StateDir: state}, KnownHosts: known,
-				Stdin: strings.NewReader(sc.stdin), Stdout: &so, Stderr: &se, Ctx: context.Background()}
-			res := ExecAction(ec, info, id, ver, sc.action)
-			gv = normTmp(runOut{res.RC, normOut(so.String(), state), normOut(se.String(), state), stateTree(state)})
-		}
-	}
+	g := goldGet[runGold](t)
+	sh = runOut{g.RC, g.Stdout, g.Stderr, g.Tree}
+	state := t.TempDir()
+	prepState(t, state, sc, id)
+	var so, se bytes.Buffer
+	ec := &ExecCtx{PkgDir: sc.pkgDir, BinDir: bin, Server: "srv", Host: host, User: sc.user, Port: "22", Key: w.key, Prefix: "SRV", Profile: sc.profile,
+		ValuesFile: valArg, BecomeExe: sc.becomeExe, RunSet: sc.runset, Gates: &Gates{StateDir: state}, KnownHosts: known,
+		Stdin: strings.NewReader(sc.stdin), Stdout: &so, Stderr: &se, Ctx: context.Background()}
+	res := ExecAction(ec, info, id, ver, sc.action)
+	gv = normTmp(runOut{res.RC, normOut(so.String(), state), normOut(se.String(), state), stateTree(state)})
 	return
 }
 
 func compareRuns(t *testing.T, name string, sh, gv runOut) {
 	t.Helper()
 	if sh.rc != gv.rc {
-		t.Errorf("[%s] çıkış kabuk=%d go=%d\n kabuk stderr=%q\n go stderr   =%q", name, sh.rc, gv.rc, sh.stderr, gv.stderr)
+		t.Errorf("[%s] çıkış kayıt=%d go=%d\n kabuk stderr=%q\n go stderr   =%q", name, sh.rc, gv.rc, sh.stderr, gv.stderr)
 		return
 	}
 	if sh.stdout != gv.stdout {
-		t.Errorf("[%s] stdout\n kabuk=%q\n go   =%q", name, sh.stdout, gv.stdout)
+		t.Errorf("[%s] stdout\n kayıt=%q\n go   =%q", name, sh.stdout, gv.stdout)
 	}
 	if sh.stderr != gv.stderr {
-		t.Errorf("[%s] stderr\n kabuk=%q\n go   =%q", name, sh.stderr, gv.stderr)
+		t.Errorf("[%s] stderr\n kayıt=%q\n go   =%q", name, sh.stderr, gv.stderr)
 	}
 	if !reflect.DeepEqual(sh.tree, gv.tree) {
 		var ks []string
@@ -255,16 +244,15 @@ func compareRuns(t *testing.T, name string, sh, gv runOut) {
 		sort.Strings(ks)
 		for _, k := range ks {
 			if sh.tree[k] != gv.tree[k] {
-				t.Errorf("[%s] durum farkı %s\n kabuk=%q\n go   =%q", name, k, sh.tree[k], gv.tree[k])
+				t.Errorf("[%s] durum farkı %s\n kayıt=%q\n go   =%q", name, k, sh.tree[k], gv.tree[k])
 			}
 		}
 	}
 }
 
-func TestAnsibleExecMatchesShell(t *testing.T) {
-	root := goldRoot(t)
-	util := filepath.Join(root, "components/utility/0.1.0")
-	kur := filepath.Join(root, "components/kurulum/0.1.0")
+func TestAnsibleExecMatchesRecording(t *testing.T) {
+	util, _ := filepath.Abs("testdata/packages/utility/0.1.0")
+	kur, _ := filepath.Abs("testdata/packages/kurulum/0.1.0")
 	freshPreview := []string{"%d|0.1.0|preview|ok"}
 	okOut := "SSHPOCKET_PROGRESS alan=base sira=1/1 durum=bitti degisen=2\nSSHPOCKET_RESULT utility.durum timezone=UTC locale=en_US ntp_servis=yes ntp_senkron=yes offset_ms=3 kaynak_sayisi=2"
 	scs := []scenario{
@@ -301,7 +289,7 @@ func TestAnsibleExecMatchesShell(t *testing.T) {
 			for _, k := range []string{"FAKE_ANS_OUT", "FAKE_ANS_RC", "FAKE_ASK", "FAKE_ANS_SIGNAL"} {
 				t.Setenv(k, "")
 			}
-			sh, gv := runScenario(t, root, w, sc)
+			sh, gv := runScenario(t, w, sc)
 			compareRuns(t, sc.name, sh, gv)
 			if sc.name == "durum başarı" && (!strings.Contains(sh.stdout, "ARGV:") || !strings.Contains(sh.stdout, "VARS:")) {
 				t.Errorf("sahte ansible çalışmadı: %q", sh.stdout)
@@ -324,8 +312,7 @@ func synthScriptPkg(t *testing.T, sudo bool) string {
 	return dir
 }
 
-func TestScriptRunnerMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestScriptRunnerMatchesRecording(t *testing.T) {
 	w := newWorld(t)
 	_ = manifest.InfoGet
 	for _, c := range []struct {
@@ -358,7 +345,7 @@ func TestScriptRunnerMatchesShell(t *testing.T) {
 				c.mod(dir)
 			}
 			sc := scenario{name: c.name, pkgDir: dir, action: "durum", user: "deploy", profile: "ubuntu-26.04", vars: "\x00", env: c.env, becomeExe: ""}
-			sh, gv := runScenario(t, root, w, sc)
+			sh, gv := runScenario(t, w, sc)
 			compareRuns(t, c.name, sh, gv)
 			// uzak geçici dosya her çıkışta silinmeli (geçerli yol varsa)
 			if c.name == "sudo yolu" {
@@ -373,16 +360,14 @@ func TestScriptRunnerMatchesShell(t *testing.T) {
 
 // Regresyon (gerçek VM denemesinde bulundu): girdi akışı HİÇ kapanmıyorsa (terminal) alt süreç bittiğinde koşu da bitmeli.
 func TestExecDoesNotHangOnOpenStdin(t *testing.T) {
-	root := repoRoot(t)
 	w := newWorld(t)
-	_ = root
 	pr, pw, err := os.Pipe() // yazan uç açık kalır: okuma sonsuza dek bloklar
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pw.Close()
 	defer pr.Close()
-	util := filepath.Join(root, "components/utility/0.1.0")
+	util, _ := filepath.Abs("testdata/packages/utility/0.1.0")
 	info := infoOf(t, filepath.Join(util, "component.json"))
 	state := t.TempDir()
 	var so, se bytes.Buffer
@@ -406,12 +391,11 @@ type blockingReader struct{ r *os.File }
 func (b blockingReader) Read(p []byte) (int, error) { return b.r.Read(p) } // *os.File DEĞİL: boru yolu denenir
 
 func TestExecDoesNotHangOnOpenNonFileStdin(t *testing.T) {
-	root := repoRoot(t)
 	w := newWorld(t)
 	pr, pw, _ := os.Pipe()
 	defer pw.Close()
 	defer pr.Close()
-	util := filepath.Join(root, "components/utility/0.1.0")
+	util, _ := filepath.Abs("testdata/packages/utility/0.1.0")
 	info := infoOf(t, filepath.Join(util, "component.json"))
 	var so, se bytes.Buffer
 	ec := &ExecCtx{PkgDir: util, BinDir: w.bin, Server: "srv", Host: "10.0.0.5", User: "deploy", Port: "22", Key: w.key, Prefix: "SRV", Profile: "ubuntu-26.04",

@@ -22,18 +22,11 @@ import (
 	"keylab/internal/trust"
 )
 
-func repoRoot(t *testing.T) string {
+func requireSSHKeygen(t *testing.T) {
 	t.Helper()
-	r, _ := filepath.Abs("../../..")
-	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
-		if _, err := os.Stat(filepath.Join(r, "referans/kabuk/sistem/Helpers/ComponentsCLI.sh")); err != nil {
-			t.Skip(shellgold.KabukYok)
-		}
-	}
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen yok")
 	}
-	return r
 }
 
 func shaHex(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
@@ -177,49 +170,23 @@ func (w *world) goCLI(stdin string) (*Components, *bytes.Buffer, *bytes.Buffer) 
 	return c, &so, &se
 }
 
-var shLibs = []string{"Validate.sh", "ModuleFiles.sh", "SSHHelper.sh", "SSHModule.sh", "SSHModuleEdit.sh", "Servers.sh", "Components.sh", "ComponentsInstall.sh", "ComponentsManifest.sh", "ComponentsVenv.sh", "ComponentsRun.sh", "ComponentsVars.sh", "ComponentsGates.sh", "ComponentsOnboard.sh", "ComponentsReport.sh", "ComponentsIndex.sh", "ComponentsCLI.sh"}
-
 type res struct {
 	code     int
 	out, err string
 }
 
-// gres: kabuk çalışmasının kaydedilen sonucu (çıktılar ve dosya ağacı, geçici yollar/damgalar normalleştirilmiş).
+// gres: kabuk çalışmasının kayıtlı sonucu (çıktılar ve dosya ağacı, geçici yollar/damgalar normalleştirilmiş).
 type gres struct {
 	Code           int
 	Out, Err, Tree string
 }
 
-// shell: kabuk çalışmasının sonucu. Oynatmada altın dosyadan gelir (anahtar: test adı + çağrı sırası); w.tree() kayıtlı ağacı döndürür.
-func (w *world) shell(t *testing.T, r, stdin string, args ...string) res {
+// shell: kabuk çalışmasının kayıtlı sonucu (altın dosya; anahtar: test adı + çağrı sırası); w.tree() kayıtlı ağacı döndürür.
+func (w *world) shell(t *testing.T) res {
 	t.Helper()
-	g := shellgold.Do(t, w.f.gold, w.f.gold.Next(t), func() gres {
-		x := w.shellLive(t, r, stdin, args...)
-		return gres{x.code, w.norm(x.out), w.norm(x.err), w.treeLive(t)}
-	})
+	g := shellgold.Get[gres](t, w.f.gold, w.f.gold.Next(t))
 	w.goldTree = &g.Tree
 	return res{g.Code, g.Out, g.Err}
-}
-
-func (w *world) shellLive(t *testing.T, r, stdin string, args ...string) res {
-	t.Helper()
-	prelude := `comp_download() { cp "$NETDIR/$(printf '%s' "$1" | tr '/:' '__')" "$2"; }
-comp_index_download() { cp "$NETDIR/$(printf '%s' "$1" | tr '/:' '__')" "$2"; }
-comp_http_head() { case "$1" in *o/alfa*) echo https://github.com/o/alfa/releases/tag/v1.2.0 ;; *o/beta*) echo https://github.com/o/beta/releases/tag/v1.0.0 ;; *) : ;; esac; }
-comp_http_json() { printf '[\n  {\n    "tag_name": "v3.0.0"\n  }\n]\n'; }`
-	script := `export SISTEM_PATH="$1"; shift; for l in ` + strings.Join(shLibs, " ") + `; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; eval "$PRELUDE"; components_cli "$@"`
-	cmd := exec.Command("bash", append([]string{"-c", script, "_", filepath.Join(r, "referans/kabuk/sistem")}, args...)...)
-	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8", "PRELUDE="+prelude, "NETDIR="+w.f.netDir, "SSHPOCKET_COMPONENTS_DIR="+w.comp, "SSHPOCKET_COMPONENTS_LOCK="+w.lock,
-		"SSHPOCKET_INDEX_SIGNERS="+w.signers, "SSHPOCKET_INDEX_URL="+idxBase, "SSHPOCKET_SERVERS_DIR="+w.servers, "SCRIPT_VERSION=9.9.9")
-	cmd.Stdin = strings.NewReader(stdin)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	return res{code, so.String(), se.String()}
 }
 
 var rePrompt = regexp.MustCompile(`[^\n]*\[y/N\] `)
@@ -230,10 +197,10 @@ func (w *world) tree(t *testing.T) string {
 	if w.goldTree != nil {
 		return *w.goldTree
 	}
-	return w.treeLive(t)
+	return w.walkTree()
 }
 
-func (w *world) treeLive(t *testing.T) string {
+func (w *world) walkTree() string {
 	var lines []string
 	filepath.Walk(w.comp, func(p string, info os.FileInfo, err error) error {
 		if err != nil || p == w.comp {
@@ -275,10 +242,10 @@ func compare(t *testing.T, label string, sh, g res, w1, w2 *world, t1, t2 string
 	t.Helper()
 	gerr := rePrompt.ReplaceAllString(g.err, "")
 	if sh.code != g.code || w1.norm(sh.out) != w2.norm(g.out) || w1.norm(sh.err) != w2.norm(gerr) {
-		t.Errorf("%s: kabuk=%d go=%d\nstdout kabuk: %q\nstdout go:    %q\nstderr kabuk: %q\nstderr go:    %q", label, sh.code, g.code, w1.norm(sh.out), w2.norm(g.out), w1.norm(sh.err), w2.norm(gerr))
+		t.Errorf("%s: kayıt=%d go=%d\nstdout kayıt: %q\nstdout go:    %q\nstderr kayıt: %q\nstderr go:    %q", label, sh.code, g.code, w1.norm(sh.out), w2.norm(g.out), w1.norm(sh.err), w2.norm(gerr))
 	}
 	if t1 != t2 {
-		t.Errorf("%s: dosya ağacı farklı\nkabuk:\n%s\ngo:\n%s", label, t1, t2)
+		t.Errorf("%s: dosya ağacı farklı\nkayıt:\n%s\ngo:\n%s", label, t1, t2)
 	}
 }
 
@@ -303,12 +270,12 @@ var scenarios = []scenario{
 	{"boş kilit", []string{}, map[string]string{}, false},
 }
 
-func TestListMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+func TestListMatchesRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
 	for _, s := range scenarios {
 		w1, w2 := f.world(t, s.lock, s.install, s.index), f.world(t, s.lock, s.install, s.index)
-		sh := w1.shell(t, r, "", "list")
+		sh := w1.shell(t)
 		g := run(t, w2, "", func(c *Components) int { return c.List() })
 		compare(t, "list/"+s.name, sh, g, w1, w2, w1.tree(t), w2.tree(t))
 	}
@@ -317,18 +284,18 @@ func TestListMatchesShell(t *testing.T) {
 	for _, w := range []*world{w1, w2} {
 		os.WriteFile(filepath.Join(w.comp, "alfa", "1.0.0", "VERSION"), []byte("oynandı\n"), 0o644)
 	}
-	compare(t, "list/bozuk", w1.shell(t, r, "", "list"), run(t, w2, "", func(c *Components) int { return c.List() }), w1, w2, w1.tree(t), w2.tree(t))
+	compare(t, "list/bozuk", w1.shell(t), run(t, w2, "", func(c *Components) int { return c.List() }), w1, w2, w1.tree(t), w2.tree(t))
 	// eksik kurulum: current var, klasör yok
 	// kilit bozuk
 	w1, w2 = f.world(t, []string{"alfa"}, nil, false), f.world(t, []string{"alfa"}, nil, false)
 	for _, w := range []*world{w1, w2} {
 		os.WriteFile(w.lock, []byte("[alfa]\nrepo = o/alfa\n"), 0o600)
 	}
-	compare(t, "list/bozuk kilit", w1.shell(t, r, "", "list"), run(t, w2, "", func(c *Components) int { return c.List() }), w1, w2, w1.tree(t), w2.tree(t))
+	compare(t, "list/bozuk kilit", w1.shell(t), run(t, w2, "", func(c *Components) int { return c.List() }), w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestSyncMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+func TestSyncMatchesRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
 	cases := []struct {
 		name, stdin string
@@ -353,14 +320,14 @@ func TestSyncMatchesShell(t *testing.T) {
 				os.WriteFile(filepath.Join(w.comp, "alfa", "1.0.0", "VERSION"), []byte("oynandı\n"), 0o644)
 			}
 		}
-		sh := w1.shell(t, r, c.stdin, append([]string{"sync"}, c.args...)...)
+		sh := w1.shell(t)
 		g := run(t, w2, c.stdin, func(cc *Components) int { return cc.Sync(len(c.args) > 0 && c.args[0] == "--yes") })
 		compare(t, "sync/"+c.name, sh, g, w1, w2, w1.tree(t), w2.tree(t))
 	}
 }
 
-func TestUpdateUpgradeMatchShell(t *testing.T) {
-	r := repoRoot(t)
+func TestUpdateUpgradeMatchRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
 	type tc struct {
 		name, stdin string
@@ -384,7 +351,7 @@ func TestUpdateUpgradeMatchShell(t *testing.T) {
 	}
 	for _, c := range cases {
 		w1, w2 := f.world(t, c.s.lock, c.s.install, c.s.index), f.world(t, c.s.lock, c.s.install, c.s.index)
-		sh := w1.shell(t, r, c.stdin, c.cmd...)
+		sh := w1.shell(t)
 		g := run(t, w2, c.stdin, func(cc *Components) int {
 			if c.cmd[0] == "update" {
 				return cc.Update()
@@ -395,12 +362,12 @@ func TestUpdateUpgradeMatchShell(t *testing.T) {
 	}
 }
 
-func TestCheckNewMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+func TestCheckNewMatchesRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
 	s := scenarios[1]
 	w1, w2 := f.world(t, s.lock, s.install, s.index), f.world(t, s.lock, s.install, s.index)
-	sh := w1.shell(t, r, "", "check-new")
+	sh := w1.shell(t)
 	c, so, se := w2.goCLI("")
 	c.Head = func(url string) string {
 		switch {
@@ -416,8 +383,8 @@ func TestCheckNewMatchesShell(t *testing.T) {
 	compare(t, "check-new", sh, res{code, so.String(), se.String()}, w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestPruneMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+func TestPruneMatchesRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
 	build := func() *world {
 		w := f.world(t, []string{"alfa", "beta"}, map[string]string{"alfa": "1.0.0", "beta": "1.0.0"}, false)
@@ -450,25 +417,20 @@ func TestPruneMatchesShell(t *testing.T) {
 		{"bilinmeyen bayrak", "", []string{"--x"}},
 	} {
 		w1, w2 := build(), build()
-		sh := w1.shell(t, r, c.stdin, append([]string{"prune"}, c.args...)...)
+		sh := w1.shell(t)
 		g := run(t, w2, c.stdin, func(cc *Components) int { return cc.Prune(c.args) })
 		compare(t, "prune/"+c.name, sh, g, w1, w2, w1.tree(t), w2.tree(t))
 	}
 	// kurulu paket yok
 	w1, w2 := f.world(t, nil, nil, false), f.world(t, nil, nil, false)
-	compare(t, "prune/boş", w1.shell(t, r, "", "prune"), run(t, w2, "", func(c *Components) int { return c.Prune(nil) }), w1, w2, w1.tree(t), w2.tree(t))
+	compare(t, "prune/boş", w1.shell(t), run(t, w2, "", func(c *Components) int { return c.Prune(nil) }), w1, w2, w1.tree(t), w2.tree(t))
 }
 
-func TestValidateMatchesShell(t *testing.T) {
-	r := repoRoot(t)
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 yok")
-	}
+func TestValidateMatchesRecording(t *testing.T) {
+	requireSSHKeygen(t)
 	f := newFixtures(t)
-	pkg := filepath.Join(r, "components/utility/0.1.0")
-	if _, err := os.Stat(pkg); err != nil {
-		t.Skip("örnek paket yok")
-	}
+	r, _ := filepath.Abs("../../..")
+	pkg, _ := filepath.Abs("testdata/packages/utility/0.1.0")
 	w1, w2 := f.world(t, nil, nil, false), f.world(t, nil, nil, false)
 	// kurulu paket kimliği için components'e bildirimi olan gerçek paketi kopyala
 	for _, w := range []*world{w1, w2} {
@@ -478,10 +440,39 @@ func TestValidateMatchesShell(t *testing.T) {
 		os.WriteFile(filepath.Join(w.comp, "utility", "current"), []byte("0.1.0\n"), 0o644)
 	}
 	for _, args := range [][]string{{pkg}, {pkg, "--strict"}, {pkg, "--unsigned"}, {"utility"}, {"utility", "--strict"}, {"yok"}, {}, {"--strict"}, {filepath.Join(r, "nonexistent")}} {
-		sh := w1.shell(t, r, "", append([]string{"validate"}, args...)...)
+		sh := w1.shell(t)
 		g := run(t, w2, "", func(c *Components) int { return c.Validate(args) })
 		// çıktılardaki dünya yolları farklı: norm değişir
 		sh.out, g.out = strings.ReplaceAll(sh.out, w1.root, "<W>"), strings.ReplaceAll(g.out, w2.root, "<W>")
+		// kayıt anında paket depo kökündeki components/ altındaydı; fikstür testdata'da durur: aynı belirteçle eşlenir
+		g.out = strings.ReplaceAll(strings.ReplaceAll(g.out, pkg, "<R>/components/utility/0.1.0"), r, "<R>")
+		g.err = strings.ReplaceAll(strings.ReplaceAll(g.err, pkg, "<R>/components/utility/0.1.0"), r, "<R>")
 		compare(t, fmt.Sprintf("validate %v", args), sh, g, w1, w2, "", "")
+	}
+}
+
+// Kayıtlı eşlik testi (TestValidateMatchesRecording) yalnız sorunsuz paketi görür: --strict'in uyarıyı hataya çevirdiği burada sınanır.
+func TestValidateStrictTurnsWarningsIntoFailures(t *testing.T) {
+	requireSSHKeygen(t)
+	f := newFixtures(t)
+	w := f.world(t, nil, nil, false)
+	src, _ := filepath.Abs("testdata/packages/utility/0.1.0")
+	pkg := filepath.Join(t.TempDir(), "utility-0.1.0")
+	if out, err := exec.Command("cp", "-R", src, pkg).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v %s", err, out)
+	}
+	if err := os.Remove(filepath.Join(pkg, "README.md")); err != nil { // eksik README: yalnız uyarı
+		t.Fatal(err)
+	}
+	normal := run(t, w, "", func(c *Components) int { return c.Validate([]string{pkg}) })
+	strict := run(t, w, "", func(c *Components) int { return c.Validate([]string{pkg, "--strict"}) })
+	if normal.code != 0 {
+		t.Errorf("uyarı yalnız uyarıdır, çıkış 0 olmalı: %d\n%s", normal.code, normal.out)
+	}
+	if strict.code == 0 || !strings.Contains(strict.out, "--strict") {
+		t.Errorf("--strict uyarıyı hata saymalı: kod %d\n%s", strict.code, strict.out)
+	}
+	if bad := run(t, w, "", func(c *Components) int { return c.Validate([]string{"--strict"}) }); bad.code != 2 {
+		t.Errorf("hedefsiz çağrı kullanım hatası (2) vermeli: %d", bad.code)
 	}
 }
