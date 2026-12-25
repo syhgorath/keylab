@@ -82,20 +82,6 @@ func dirTree(t *testing.T, dir string) string {
 	return strings.Join(lines, "\n")
 }
 
-func runShellScript(t *testing.T, r, script string, env []string, stdin string, args ...string) res {
-	cmd := exec.Command("bash", append([]string{"-c", script, "_", filepath.Join(r, "referans/kabuk/sistem")}, args...)...)
-	cmd.Env = append(os.Environ(), append(env, "LC_ALL=en_US.UTF-8", "SSHPOCKET_UI=numbers", "USER=testkullanici")...) // sabit kullanıcı: altın dosyada kişisel ad olmasın, CI'da da aynı
-	cmd.Stdin = strings.NewReader(stdin)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	return res{code, so.String(), se.String()}
-}
-
 func goServers(root, answers, secret string) (*Servers, *bytes.Buffer, *bytes.Buffer, func()) {
 	var so, se bytes.Buffer
 	pr, pw, _ := os.Pipe()
@@ -112,7 +98,7 @@ type sgold struct {
 }
 
 func TestImportSSHConfigMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	cfg := filepath.Join(t.TempDir(), "config")
 	os.WriteFile(cfg, []byte("Host web1\n  HostName 10.0.0.5\n  User root\n  IdentityFile ~/k\nHost mevcut\n  HostName 10.0.0.6\nHost bozuk\n  HostName a b\nHost Yeni-Ad\n  HostName y.example\n  Port 2200\nHost *\n  User x\n"), 0o600)
@@ -122,14 +108,9 @@ func TestImportSSHConfigMatchesShell(t *testing.T) {
 		{"hepsi", cfg, "a\n"}, {"seçim", cfg, "1,4\n"}, {"boşluklu", cfg, "1 2\n"}, {"geçersiz", cfg, "9, x, 2\n"},
 		{"sıfır geçersiz", cfg, "0, 1\n"}, {"iptal", cfg, "\n"}, {"girdi yok", cfg, ""}, {"config yok", filepath.Join(t.TempDir(), "yok"), ""}, {"joker", empty, "a\n"},
 	} {
-		d1, d2 := t.TempDir(), t.TempDir()
-		for _, d := range []string{d1, d2} {
-			os.MkdirAll(filepath.Join(d, "mevcut"), 0o700)
-		}
-		sh := shellgold.Do(t, gold, gold.Next(t), func() sgold {
-			x := runShellScript(t, r, `export SISTEM_PATH="$1"; bash "$1/ImportSSHConfig.sh" "$2"`, []string{"SSHPOCKET_SERVERS_DIR=" + d1, "SSHPOCKET_MODULES_DIR=" + filepath.Join(d1, "..yok")}, c.in, c.cfg)
-			return sgold{x.code, strings.ReplaceAll(strings.ReplaceAll(x.out, d1, "<D>"), c.cfg, "<CFG>"), dirTree(t, d1), ""}
-		})
+		d2 := t.TempDir()
+		os.MkdirAll(filepath.Join(d2, "mevcut"), 0o700)
+		sh := shellgold.Get[sgold](t, gold, gold.Next(t))
 		s, so, _, closeFn := goServers(d2, c.in, "")
 		code := s.ImportSSHConfig(c.cfg)
 		closeFn()
@@ -141,11 +122,9 @@ func TestImportSSHConfigMatchesShell(t *testing.T) {
 }
 
 func TestKnockManageMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	mgrEnv(t)
-	libs := "Validate.sh ModuleFiles.sh SSHHelper.sh SSHModule.sh SSHModuleEdit.sh Servers.sh Knock.sh"
-	script := `export SISTEM_PATH="$1"; shift; for l in ` + libs + `; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; knock_manage "$@"`
 	for _, c := range []struct {
 		name, answers, secret, kc, env string
 	}{
@@ -155,17 +134,11 @@ func TestKnockManageMatchesShell(t *testing.T) {
 		{"geri q", "q\n", "", "", "IP=1.1.1.1\n"},
 		{"girdi yok", "", "", "", "IP=1.1.1.1\n"},
 	} {
-		d1, d2 := t.TempDir(), t.TempDir()
-		kc1, kc2 := filepath.Join(t.TempDir(), "kc"), filepath.Join(t.TempDir(), "kc")
-		os.WriteFile(kc1, []byte(c.kc), 0o600)
+		d2 := t.TempDir()
+		kc2 := filepath.Join(t.TempDir(), "kc")
 		os.WriteFile(kc2, []byte(c.kc), 0o600)
-		mkServer(t, d1, "web1", c.env, false)
 		mkServer(t, d2, "web1", c.env, false)
-		sh := shellgold.Do(t, gold, gold.Next(t), func() sgold {
-			x := runShellScript(t, r, script, []string{"FAKE_KC=" + kc1}, c.answers+c.secret, "WEB1", filepath.Join(d1, "web1"))
-			k, _ := os.ReadFile(kc1)
-			return sgold{x.code, strings.ReplaceAll(x.out, d1, "<D>"), dirTree(t, d1), string(k)}
-		})
+		sh := shellgold.Get[sgold](t, gold, gold.Next(t))
 		t.Setenv("FAKE_KC", kc2)
 		s, so, _, closeFn := goServers(d2, c.answers, c.secret)
 		code := s.KnockManage("web1")
@@ -179,11 +152,9 @@ func TestKnockManageMatchesShell(t *testing.T) {
 }
 
 func TestKeychainManageMatchesShell(t *testing.T) {
-	r := repoRoot(t)
+	requireSSHKeygen(t)
 	gold := shellgold.Open(t, "servers")
 	mgrEnv(t)
-	libs := "Validate.sh ModuleFiles.sh SSHHelper.sh SSHModule.sh SSHModuleEdit.sh Servers.sh"
-	script := `export SISTEM_PATH="$1"; shift; for l in ` + libs + `; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; ssh_keychain_manage "$@"`
 	for _, c := range []struct {
 		name, answers, secret, kc string
 		withKey                   bool
@@ -200,25 +171,17 @@ func TestKeychainManageMatchesShell(t *testing.T) {
 		{"durum var", "0\n", "", "USBMonitor_WEB1_Passphrase=x\n", true, "0", "0", false},
 		{"girdi yok", "", "", "", true, "0", "0", false},
 	} {
-		d1, d2 := t.TempDir(), t.TempDir()
-		kc1, kc2 := filepath.Join(t.TempDir(), "kc"), filepath.Join(t.TempDir(), "kc")
-		a1, a2 := filepath.Join(t.TempDir(), "agent"), filepath.Join(t.TempDir(), "agent")
-		os.WriteFile(kc1, []byte(c.kc), 0o600)
+		d2 := t.TempDir()
+		kc2 := filepath.Join(t.TempDir(), "kc")
+		a2 := filepath.Join(t.TempDir(), "agent")
 		os.WriteFile(kc2, []byte(c.kc), 0o600)
 		env := "IP=1.1.1.1\nUSER=u\n"
-		mkServer(t, d1, "web1", env, c.withKey)
 		mkServer(t, d2, "web1", env, c.withKey)
 		if c.prefill {
-			o, _ := exec.Command("ssh-keygen", "-lf", filepath.Join(d1, "web1", "id_ed25519_web1")).Output()
-			os.WriteFile(a1, o, 0o600)
 			o2, _ := exec.Command("ssh-keygen", "-lf", filepath.Join(d2, "web1", "id_ed25519_web1")).Output()
 			os.WriteFile(a2, o2, 0o600)
 		}
-		sh := shellgold.Do(t, gold, gold.Next(t), func() sgold {
-			x := runShellScript(t, r, script, []string{"FAKE_KC=" + kc1, "FAKE_AGENT=" + a1, "FAKE_ADD_FAIL=" + c.addFail, "FAKE_ADD_FAIL_KC=" + c.kcFail}, c.answers+c.secret, "WEB1", filepath.Join(d1, "web1", "id_ed25519_web1"))
-			k, _ := os.ReadFile(kc1)
-			return sgold{x.code, strings.ReplaceAll(x.out, d1, "<D>"), "", string(k)}
-		})
+		sh := shellgold.Get[sgold](t, gold, gold.Next(t))
 		t.Setenv("FAKE_KC", kc2)
 		t.Setenv("FAKE_AGENT", a2)
 		t.Setenv("FAKE_ADD_FAIL", c.addFail)

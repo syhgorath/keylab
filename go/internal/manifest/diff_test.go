@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -22,25 +21,15 @@ import (
 // Kabuk motorundaki Python doğrulayıcı referanstır: aynı girdide çıkış kodu, stdout ve stderr aynı olmalı.
 // Bilinçli fark: Go, Python'un `$` ile kabul ettiği sondaki satır sonunu reddeder (TestTrailingNewlineStricter).
 
-// goldRoot: altın dosyalı testler için kök; oynatmada kabuk/python gerekmez, yalnız kayıt modunda gerekir.
-func goldRoot(t *testing.T) string {
-	t.Helper()
-	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" {
-		return repoRoot(t)
-	}
-	root, _ := filepath.Abs("../../..")
-	return root
-}
-
 var (
 	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
 
 var gold = shellgold.NewGold("shell")
 
-func goldDo[T any](t *testing.T, f func() T) T {
+func goldGet[T any](t *testing.T) T {
 	t.Helper()
-	return shellgold.GoldDo(gold, t, f)
+	return shellgold.GoldGet[T](gold, t)
 }
 
 // pyGold: python/kabuk çalışmasının kaydedilen biçimi (anahtar: test adı + sıra).
@@ -61,15 +50,6 @@ func normSS(ss []string, extra string) []string {
 		out[i] = reTmp.ReplaceAllString(l, "<T>")
 	}
 	return out
-}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	root := shellgold.RequireEngine(t, "sistem/Helpers/component_manifest.py")
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 yok")
-	}
-	return root
 }
 
 type pyOut struct {
@@ -110,74 +90,41 @@ func squash(ss []string) []string {
 	return []string{fmt.Sprintf("özet sha256=%x satır=%d", sum[:8], len(ss))}
 }
 
-// pyRec: run'ın sonucunu kayıttan oynatır; KEYLAB_KAYIT_KABUK=1 iken çalıştırıp yazar. Çıktıdaki geçici yollar <T> olur.
-func pyRec(t *testing.T, key string, run func() pyOut) pyOut {
+// pyRec: kayıtlı sonucu (testdata/kv.json) döndürür. Çıktıdaki geçici yollar <T> olarak kaydedilmiştir.
+func pyRec(t *testing.T, key string) pyOut {
 	t.Helper()
 	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
-	g := shellgold.Do(t, kvSt, key, func() pyGold {
-		o := run()
-		return pyGold{o.code, squash(normSS(o.stdout, "")), squash(normSS(o.stderr, ""))}
-	})
+	g := shellgold.Get[pyGold](t, kvSt, key)
 	return pyOut{g.Code, g.Stdout, g.Stderr}
 }
 
-// shRec: kabuk çalışmasının ham sonucu (geçici yol normalleştirmesi YOK: çıktıda /tmp/... yolları anlamlıdır); anahtar çağırandan.
-func shRec(t *testing.T, key string, run func() shOut) shOut {
+// shRec: kabuk çalışmasının ham kayıtlı sonucu (geçici yol normalleştirmesi YOK: çıktıda /tmp/... yolları anlamlıdır).
+func shRec(t *testing.T, key string) shOut {
 	t.Helper()
 	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
 	type shGold struct {
 		Code           int
 		Stdout, Stderr string
 	}
-	g := shellgold.Do(t, kvSt, key, func() shGold {
-		o := run()
-		return shGold{o.code, o.stdout, o.stderr}
-	})
+	g := shellgold.Get[shGold](t, kvSt, key)
 	return shOut{g.Code, g.Stdout, g.Stderr}
 }
 
-// pyRecF: pyRec + Python'un yazdığı dosyanın içeriği (ör. vars.json); oynatmada dosya yazılmaz, içerik kayıttan gelir.
-func pyRecF(t *testing.T, key string, run func() (pyOut, string)) (pyOut, string) {
+// pyRecF: pyRec + Python'un yazdığı dosyanın kayıtlı içeriği (ör. vars.json).
+func pyRecF(t *testing.T, key string) (pyOut, string) {
 	t.Helper()
 	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
 	type fileGold struct {
 		pyGold
 		File string
 	}
-	g := shellgold.Do(t, kvSt, key, func() fileGold {
-		o, f := run()
-		return fileGold{pyGold{o.code, squash(normSS(o.stdout, "")), squash(normSS(o.stderr, ""))}, f}
-	})
+	g := shellgold.Get[fileGold](t, kvSt, key)
 	return pyOut{g.Code, g.Stdout, g.Stderr}, g.File
 }
 
-func runPy(t *testing.T, root string, data []byte, args ...string) pyOut {
+func runPy(t *testing.T, data []byte, args ...string) pyOut {
 	t.Helper()
-	return pyRec(t, kvKey(append([]string{"py", string(data)}, args...)...), func() pyOut { return runPyLive(t, root, data, args...) })
-}
-
-func runPyLive(t *testing.T, root string, data []byte, args ...string) pyOut {
-	t.Helper()
-	f, err := os.CreateTemp("", "cm-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
-	f.Write(data)
-	f.Close()
-	cmd := exec.Command("python3", append([]string{"-I", filepath.Join(root, "referans/kabuk/sistem/Helpers/component_manifest.py"), f.Name()}, args...)...)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err = cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	// Python şartnamesi terminal eylemini bilmez (#370'te Go iletisi genişletildi); yalnız bu ileti farkı kabul edilir.
-	errOut := strings.ReplaceAll(se.String(), "script runner için cmd", "script runner ve terminal eylemi için cmd")
-	return pyOut{code, splitLines(so.String()), splitLines(errOut)}
+	return pyRec(t, kvKey(append([]string{"py", string(data)}, args...)...))
 }
 
 func splitLines(s string) []string {
@@ -188,9 +135,9 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-func compare(t *testing.T, label string, root string, data []byte) {
+func compare(t *testing.T, label string, data []byte) {
 	t.Helper()
-	py := runPy(t, root, data)
+	py := runPy(t, data)
 	lines, errs, code := Validate(data, "", "")
 	if code != py.code || !reflect.DeepEqual(squash(lines), py.stdout) || !reflect.DeepEqual(squash(errs), py.stderr) {
 		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
@@ -198,8 +145,8 @@ func compare(t *testing.T, label string, root string, data []byte) {
 }
 
 // realManifests: testdata/manifests altındaki gerçek paket bildirimleri (linux-hardening 0.2.0, 0.3.0, 0.8.0).
-// Yollar paket klasörüne göredir: kayıt anahtarları ve çıktılar her makinede aynıdır. root yalnız kayıt modunda anlamlıdır.
-func realManifests(t *testing.T, root string) []string {
+// Yollar paket klasörüne göredir: kayıt anahtarları ve çıktılar her makinede aynıdır.
+func realManifests(t *testing.T) []string {
 	m, _ := filepath.Glob("testdata/manifests/*/*/component.json")
 	sort.Strings(m)
 	if len(m) == 0 {
@@ -215,14 +162,13 @@ func manifestRel(p string) string {
 }
 
 func TestRealManifestsMatchPython(t *testing.T) {
-	root := goldRoot(t)
-	for _, p := range realManifests(t, root) {
+	for _, p := range realManifests(t) {
 		data, _ := os.ReadFile(p)
 		rel := manifestRel(p)
-		compare(t, rel, root, data)
+		compare(t, rel, data)
 		// beklenen kimlik/sürüm eşleşmesi
 		lines, _, code := Validate(data, "yok", "")
-		py := runPy(t, root, data, "yok")
+		py := runPy(t, data, "yok")
 		if code != py.code || !reflect.DeepEqual(squash(lines), py.stdout) {
 			t.Errorf("%s: id uyuşmazlığı farkı", rel)
 		}
@@ -304,8 +250,7 @@ var junk = []any{nil, true, false, 0, 1, -1, 1000, 1.5, "", "x", "UPPER", "a b",
 const mutSample = 6
 
 func TestMutationsMatchPython(t *testing.T) {
-	root := goldRoot(t)
-	all := realManifests(t, root)
+	all := realManifests(t)
 	pick := map[string]bool{"linux-hardening/0.2.0": true, "linux-hardening/0.3.0": true}
 	type job struct {
 		label string
@@ -349,7 +294,7 @@ func TestMutationsMatchPython(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := range ch {
-				compare(t, j.label, root, j.data)
+				compare(t, j.label, j.data)
 			}
 		}()
 	}
