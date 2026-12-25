@@ -428,15 +428,9 @@ func TestPruneMatchesShell(t *testing.T) {
 
 func TestValidateMatchesShell(t *testing.T) {
 	requireSSHKeygen(t)
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 yok")
-	}
 	f := newFixtures(t)
 	r, _ := filepath.Abs("../../..")
-	pkg := filepath.Join(r, "components/utility/0.1.0")
-	if _, err := os.Stat(pkg); err != nil {
-		t.Skip("örnek paket yok")
-	}
+	pkg, _ := filepath.Abs("testdata/packages/utility/0.1.0")
 	w1, w2 := f.world(t, nil, nil, false), f.world(t, nil, nil, false)
 	// kurulu paket kimliği için components'e bildirimi olan gerçek paketi kopyala
 	for _, w := range []*world{w1, w2} {
@@ -450,6 +444,35 @@ func TestValidateMatchesShell(t *testing.T) {
 		g := run(t, w2, "", func(c *Components) int { return c.Validate(args) })
 		// çıktılardaki dünya yolları farklı: norm değişir
 		sh.out, g.out = strings.ReplaceAll(sh.out, w1.root, "<W>"), strings.ReplaceAll(g.out, w2.root, "<W>")
+		// kayıt anında paket depo kökündeki components/ altındaydı; fikstür testdata'da durur: aynı belirteçle eşlenir
+		g.out = strings.ReplaceAll(strings.ReplaceAll(g.out, pkg, "<R>/components/utility/0.1.0"), r, "<R>")
+		g.err = strings.ReplaceAll(strings.ReplaceAll(g.err, pkg, "<R>/components/utility/0.1.0"), r, "<R>")
 		compare(t, fmt.Sprintf("validate %v", args), sh, g, w1, w2, "", "")
+	}
+}
+
+// Kayıtlı eşlik testi (TestValidateMatchesShell) yalnız sorunsuz paketi görür: --strict'in uyarıyı hataya çevirdiği burada sınanır.
+func TestValidateStrictTurnsWarningsIntoFailures(t *testing.T) {
+	requireSSHKeygen(t)
+	f := newFixtures(t)
+	w := f.world(t, nil, nil, false)
+	src, _ := filepath.Abs("testdata/packages/utility/0.1.0")
+	pkg := filepath.Join(t.TempDir(), "utility-0.1.0")
+	if out, err := exec.Command("cp", "-R", src, pkg).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v %s", err, out)
+	}
+	if err := os.Remove(filepath.Join(pkg, "README.md")); err != nil { // eksik README: yalnız uyarı
+		t.Fatal(err)
+	}
+	normal := run(t, w, "", func(c *Components) int { return c.Validate([]string{pkg}) })
+	strict := run(t, w, "", func(c *Components) int { return c.Validate([]string{pkg, "--strict"}) })
+	if normal.code != 0 {
+		t.Errorf("uyarı yalnız uyarıdır, çıkış 0 olmalı: %d\n%s", normal.code, normal.out)
+	}
+	if strict.code == 0 || !strings.Contains(strict.out, "--strict") {
+		t.Errorf("--strict uyarıyı hata saymalı: kod %d\n%s", strict.code, strict.out)
+	}
+	if bad := run(t, w, "", func(c *Components) int { return c.Validate([]string{"--strict"}) }); bad.code != 2 {
+		t.Errorf("hedefsiz çağrı kullanım hatası (2) vermeli: %d", bad.code)
 	}
 }
