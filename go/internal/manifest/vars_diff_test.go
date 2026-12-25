@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -16,28 +15,10 @@ import (
 
 // component_run.py ile karşılaştırmalı testler (describe, check, vars, platform, env, net-*).
 
-func runRunPy(t *testing.T, root string, args ...string) pyOut {
+func runRunPy(t *testing.T) pyOut {
 	t.Helper()
-	g := goldDo(t, func() pyGold {
-		o := runRunPyLive(t, root, args...)
-		return pyGold{o.code, normSS(o.stdout, ""), normSS(o.stderr, "")}
-	})
+	g := goldGet[pyGold](t)
 	return pyOut{g.Code, g.Stdout, g.Stderr}
-}
-
-func runRunPyLive(t *testing.T, root string, args ...string) pyOut {
-	t.Helper()
-	cmd := exec.Command("python3", append([]string{"-I", filepath.Join(root, "referans/kabuk/sistem/Helpers/component_run.py")}, args...)...)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	return pyOut{code, splitLines(so.String()), splitLines(se.String())}
 }
 
 func eq(t *testing.T, label string, py pyOut, lines, errs []string, code int) {
@@ -57,11 +38,10 @@ func writeTemp(t *testing.T, dir, name, content string) string {
 }
 
 func TestDescribePlatformMatchPython(t *testing.T) {
-	root := goldRoot(t)
 	dir := t.TempDir()
-	for _, p := range realManifests(t, root) {
+	for _, p := range realManifests(t) {
 		rel := manifestRel(p)
-		py := pyRec(t, kvKey("run", "describe", p), func() pyOut { return runRunPyLive(t, root, "describe", p) })
+		py := pyRec(t, kvKey("run", "describe", p))
 		l, e, c := Describe(p, "", false)
 		eq(t, rel+" describe", py, l, e, c)
 
@@ -77,14 +57,14 @@ func TestDescribePlatformMatchPython(t *testing.T) {
 		}
 		for _, id := range append(ids, "", "bilinmeyen") {
 			vf := writeTemp(t, dir, "v.vars", fmt.Sprintf("# not\n%s=%s\nother = 1\n", pv, id))
-			py := pyRec(t, kvKey("run", "describe-vars", p, pv, id), func() pyOut { return runRunPyLive(t, root, "describe", p, vf) })
+			py := pyRec(t, kvKey("run", "describe-vars", p, pv, id))
 			l, e, c := Describe(p, vf, true)
 			eq(t, rel+" describe vars="+id, py, l, e, c)
-			py = pyRec(t, kvKey("run", "platform", p, pv, id), func() pyOut { return runRunPyLive(t, root, "platform", p, vf) })
+			py = pyRec(t, kvKey("run", "platform", p, pv, id))
 			pl, pe, pc := Platform(p, vf)
 			eq(t, rel+" platform vars="+id, py, nonEmpty(pl), pe, pc)
 		}
-		py = pyRec(t, kvKey("run", "describe-yok", p), func() pyOut { return runRunPyLive(t, root, "describe", p, filepath.Join(dir, "yok.vars")) })
+		py = pyRec(t, kvKey("run", "describe-yok", p))
 		l, e, c = Describe(p, filepath.Join(dir, "yok.vars"), true)
 		eq(t, rel+" describe yok", py, l, e, c)
 	}
@@ -110,11 +90,10 @@ func pickedManifest(p string) bool { return true } // testdata/manifests altınd
 const checkSample = 8
 
 func TestCheckMatchesPython(t *testing.T) {
-	root := goldRoot(t)
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	for _, p := range realManifests(t, root) {
+	for _, p := range realManifests(t) {
 		if !pickedManifest(p) {
 			continue
 		}
@@ -152,7 +131,7 @@ func TestCheckMatchesPython(t *testing.T) {
 				go func(p, rel, name, raw string) {
 					defer wg.Done()
 					defer func() { <-sem }()
-					py := pyRec(t, kvKey("run", "check", rel, name, raw), func() pyOut { return runRunPyLive(t, root, "check", p, name, raw) })
+					py := pyRec(t, kvKey("run", "check", rel, name, raw))
 					warn, e, c := Check(p, name, raw)
 					var out []string
 					if warn {
@@ -162,7 +141,7 @@ func TestCheckMatchesPython(t *testing.T) {
 				}(p, rel, name, raw)
 			}
 		}
-		py := pyRec(t, kvKey("run", "check", rel, "olmayan_degisken", "x"), func() pyOut { return runRunPyLive(t, root, "check", p, "olmayan_degisken", "x") })
+		py := pyRec(t, kvKey("run", "check", rel, "olmayan_degisken", "x"))
 		_, e, c := Check(p, "olmayan_degisken", "x")
 		eq(t, rel+" check olmayan", py, nil, e, c)
 	}
@@ -172,9 +151,8 @@ func TestCheckMatchesPython(t *testing.T) {
 const varsTrials = 12
 
 func TestVarsMatchesPython(t *testing.T) {
-	root := goldRoot(t)
 	rng := rand.New(rand.NewSource(7))
-	for _, p := range realManifests(t, root) {
+	for _, p := range realManifests(t) {
 		if !pickedManifest(p) {
 			continue
 		}
@@ -246,24 +224,17 @@ func TestVarsMatchesPython(t *testing.T) {
 				s := specs[rng.Intn(len(specs))]
 				forced = []string{"--set", s.name + "=" + sample(s, rng.Intn(2) == 0)}
 			}
-			args := []string{"vars", p, vf, filepath.Join(dir, "py.json")}
 			opt := VarsOptions{OutPath: filepath.Join(dir, "go.json"), Forced: map[string]string{}}
 			if noReq {
-				args = append(args, "--no-required")
 				opt.NoReq = true
 			}
 			if forced != nil {
-				args = append(args, forced...)
 				k, v, _ := strings.Cut(forced[1], "=")
 				opt.Forced[k] = v
 			}
 			// kayıt anahtarı: bildirim + vars içeriği + bayraklar (geçici yollar anahtara girmez)
 			keyParts := []string{"run", "vars", p, buf.String(), fmt.Sprint(noReq), strings.Join(forced, "|")}
-			py, pyJSON := pyRecF(t, kvKey(keyParts...), func() (pyOut, string) {
-				o := runRunPyLive(t, root, args...)
-				b, _ := os.ReadFile(filepath.Join(dir, "py.json"))
-				return o, string(b)
-			})
+			py, pyJSON := pyRecF(t, kvKey(keyParts...))
 			warns, errs, code := BuildVars(p, vf, opt)
 			var out []string
 			for _, w := range warns {
@@ -285,9 +256,7 @@ func TestVarsMatchesPython(t *testing.T) {
 				}
 				// env: aynı vars.json üzerinde
 				el, ee, ec := Env(filepath.Join(dir, "go.json"), "srv", "apply", "ubuntu-26.04")
-				epy := pyRec(t, kvKey("run", "env", pyJSON), func() pyOut {
-					return runRunPyLive(t, root, "env", filepath.Join(dir, "py.json"), "srv", "apply", "ubuntu-26.04")
-				})
+				epy := pyRec(t, kvKey("run", "env", pyJSON))
 				eq(t, rel+" env", epy, el, ee, ec)
 			}
 		}
@@ -295,17 +264,16 @@ func TestVarsMatchesPython(t *testing.T) {
 }
 
 func TestEnvBadNames(t *testing.T) {
-	root := goldRoot(t)
 	dir := t.TempDir()
 	vj := writeTemp(t, dir, "v.json", `{"a_b": "it's \"q\" $x", "n": 5, "l": [1,"x",true], "t": true}`)
 	for _, args := range [][3]string{{"srv", "apply", "p"}, {"-bad", "apply", "p"}, {"srv", "a b", "p"}, {"srv", "apply", ""}} {
-		py := runRunPy(t, root, "env", vj, args[0], args[1], args[2])
+		py := runRunPy(t)
 		l, e, c := Env(vj, args[0], args[1], args[2])
 		eq(t, fmt.Sprint(args), py, l, e, c)
 	}
 	for i, body := range []string{`{"A": 1}`, `{"a": 1.5}`, `{"a": null}`, `{"a": {"b": 1}}`, `{"a": "x\u0001y"}`, `[1]`, `{"a": ["é", 2.5]}`} {
 		f := writeTemp(t, dir, fmt.Sprintf("b%d.json", i), body)
-		py := runRunPy(t, root, "env", f, "srv", "apply", "p")
+		py := runRunPy(t)
 		l, _, c := Env(f, "srv", "apply", "p")
 		// hata iletisinde Python'un okuma hatası metni değişebilir; çıkış kodu ve satırlar aynı olmalı
 		if c != py.code || (c == 0 && !reflect.DeepEqual(l, py.stdout)) {
@@ -315,10 +283,9 @@ func TestEnvBadNames(t *testing.T) {
 }
 
 func TestNetMatchesPython(t *testing.T) {
-	root := goldRoot(t)
 	addrs := []string{"10.0.0.5", "192.168.1.200", "::1", "fe80::1", "2001:db8::5", "300.1.1.1", "", "1.2.3", "01.2.3.4", "10.0.0.5/24"}
 	for _, a := range addrs {
-		py := runRunPy(t, root, "net-valid", a)
+		py := runRunPy(t)
 		s, c := NetValid(a)
 		var out []string
 		if c == 0 {
@@ -326,12 +293,12 @@ func TestNetMatchesPython(t *testing.T) {
 		}
 		eq(t, "net-valid "+a, py, out, nil, c)
 		for _, plen := range []string{"0", "8", "24", "32", "33", "64", "128", "129", "-1", "x", ""} {
-			py := runRunPy(t, root, "net-suggest", a, plen)
+			py := runRunPy(t)
 			l, c := NetSuggest(a, plen)
 			eq(t, "net-suggest "+a+" "+plen, py, l, nil, c)
 		}
 		for _, mk := range []string{"255.255.255.0", "255.255.0.0", "0xffffff00", "0xffff0000", "255.0.255.0", "0x0", "0xffffffff", "ffff:ffff:ffff:ffff::", "0xffffffffffffffff0000000000000000", "x", "", "255.255.255.255", "0.0.0.0"} {
-			py := runRunPy(t, root, "net-prefix", a, mk)
+			py := runRunPy(t)
 			s, c := NetPrefix(a, mk)
 			var out []string
 			if c == 0 {
@@ -344,7 +311,7 @@ func TestNetMatchesPython(t *testing.T) {
 	news := []string{"10.0.0.0/24", "10.0.0.5", "10.0.0.7/24", "10.0.0.0/16", "10.0.0.0/8", "192.168.5.0/24", "fe80::1", "fe80::/10", "2001:db8::/32", "x", "10.0.0.0/255.255.255.0", "0.0.0.0/0", "10.0.0.0/0.0.0.255"}
 	for _, l := range lists {
 		for _, n := range news {
-			py := runRunPy(t, root, "net-add", l, n)
+			py := runRunPy(t)
 			out, c := NetAdd(l, n)
 			eq(t, "net-add "+l+" + "+n, py, out, nil, c)
 		}

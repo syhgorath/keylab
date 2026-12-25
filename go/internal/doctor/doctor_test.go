@@ -16,24 +16,6 @@ import (
 var reMB = regexp.MustCompile(`boş alan: \d+ MB`)
 var reDropped = regexp.MustCompile(`(?m)^  (✅|⚠️ |❌) (curl|tar|sha256 aracı|nc|fzf|shasum).*\n`)
 
-func shellDoctor(t *testing.T, path string, env ...string) (int, string) {
-	root, _ := filepath.Abs("../../..")
-	if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Doctor.sh")); err != nil {
-		t.Skip(shellgold.KabukYok)
-	}
-	script := `export SISTEM_PATH="$1"; shift; for l in UI.sh Components.sh ComponentsVenv.sh Doctor.sh; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; doctor_run "$@"`
-	cmd := exec.Command("bash", "-c", script, "_", filepath.Join(root, "referans/kabuk/sistem"))
-	cmd.Env = append(os.Environ(), append(env, "SSHPOCKET_DOCTOR_OFFLINE=1", "PATH="+path)...)
-	var so bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &so
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	return code, so.String()
-}
-
 func norm(s string) string {
 	// önbellek klasörü adı bilerek değişti (kabuk: .cache/sshpocket, Go: .cache/keylab; eski klasör varsa o); karşılaştırmada eşitle
 	s = strings.ReplaceAll(s, ".cache/keylab", ".cache/sshpocket")
@@ -91,10 +73,7 @@ func TestDoctorMatchesShell(t *testing.T) {
 		"python yok":  mk("ssh", "ssh-keygen", "ssh-add", "ssh-copy-id", "security", "bash", "env", "df", "awk", "dirname", "uname", "tr", "head", "sort", "mktemp", "cat", "sed", "grep", "basename"),
 		"ssh-add yok": mk("ssh", "ssh-keygen", "security", "bash", "env", "df", "awk", "dirname", "uname", "tr", "head", "sort", "mktemp", "cat", "sed", "grep", "basename"),
 	} {
-		g := shellgold.Do(t, gold, "doctor|"+name, func() dGold {
-			c, o := shellDoctor(t, path)
-			return dGold{c, norm(osNeutral(o))}
-		})
+		g := shellgold.Get[dGold](t, gold, "doctor|"+name)
 		sc, so := g.Code, g.Out
 		gc, go_ := goDoctor(t, path)
 		go_ = osNeutral(go_)

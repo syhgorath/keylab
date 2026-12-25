@@ -167,8 +167,7 @@ bash go/scripts/keylabtest.sh           # yerel deneme klasörünü (~/Developer
 bash go/scripts/keylabtest.sh --main    # aynısı, ama GitHub'daki güncel main'i ayrı klonda çekip (çalışma dalınızdan bağımsız) ondan derler
 ```
 
-Eski kabuk/Python motoru emekliye ayrıldı: CI'da onunla canlı karşılaştırma yoktur. Karşılaştırmalı testler Go sonucunu `testdata/*.json` altındaki dondurulmuş kayıtlarla (eski motorun bir kez kaydedilmiş çıktıları, iletiler KeyLab ifadesine çevrilmiş) karşılaştırır; kabuk gerekmez. Bu kayıtlar artık "referans davranış" değil, regresyon güvencesidir: davranış bilerek değişirse ilgili kayıt elle güncellenir.
-Kayıt modu (`KEYLAB_KAYIT_KABUK=1`) yalnızca tarihsel amaçla duruyor: eski motoru `git archive kabuk-referansi referans | tar -x` ile geri getirir (bkz. `go/internal/shellgold`).
+Eski kabuk/Python motoru emekliye ayrıldı: CI'da onunla canlı karşılaştırma yoktur. Karşılaştırmalı testler Go sonucunu `testdata/*.json` altındaki dondurulmuş kayıtlarla (eski motorun bir kez kaydedilmiş çıktıları, iletiler KeyLab ifadesine çevrilmiş) karşılaştırır; kabuk gerekmez. Bu kayıtlar artık "referans davranış" değil, regresyon güvencesidir: davranış bilerek değişirse ilgili kayıt elle güncellenir. Eski motorun kendisi `kabuk-referansi` etiketinde durur.
 
 Katkı için [CONTRIBUTING.md](CONTRIBUTING.md), planlananlar için [ROADMAP.md](ROADMAP.md).
 

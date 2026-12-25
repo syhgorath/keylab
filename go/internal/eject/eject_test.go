@@ -3,7 +3,6 @@ package eject
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,12 +37,6 @@ func mkUSB(t *testing.T) string {
 }
 
 func TestEjectMatchesShell(t *testing.T) {
-	root, _ := filepath.Abs("../../..")
-	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
-		if _, err := os.Stat(filepath.Join(root, "referans/kabuk/sistem/Helpers/Eject.sh")); err != nil {
-			t.Skip(shellgold.KabukYok)
-		}
-	}
 	gold := shellgold.Open(t, "shell")
 	type eg struct {
 		Out  string
@@ -66,52 +59,36 @@ func TestEjectMatchesShell(t *testing.T) {
 	} {
 		bin := fakeBin(t, c.diskutil)
 		env := []string{"PATH=" + bin + ":/usr/bin:/bin", "FAKE_DEL_OK=" + c.delOK, "FAKE_EJECT_OK=" + c.eject, "FAKE_UNMOUNT_OK=" + c.umnt, "HOME=" + t.TempDir()}
-		run := func(isShell bool) (string, string, int) {
+		run := func() (string, string, int) {
 			usb := mkUSB(t)
 			if c.noUSB {
 				usb = filepath.Join(t.TempDir(), "yok")
 			}
 			log := filepath.Join(t.TempDir(), "log")
 			e := append(append([]string{}, env...), "FAKE_LOG="+log)
-			var out string
-			code := 0
-			if isShell {
-				script := `SISTEM_PATH="$1"; for l in SSHHelper.sh Eject.sh; do . "$SISTEM_PATH/Helpers/$l"; done; Log() { :; }; EjectUSB "$2"`
-				cmd := exec.Command("/bin/bash", "-c", script, "_", filepath.Join(root, "referans/kabuk/sistem"), usb)
-				cmd.Env = e
-				var b bytes.Buffer
-				cmd.Stdout, cmd.Stderr = &b, &b
-				if err := cmd.Run(); err != nil {
-					if ee, ok := err.(*exec.ExitError); ok {
-						code = ee.ExitCode()
-					}
-				}
-				out = b.String()
-			} else {
-				old := os.Environ()
-				os.Clearenv()
-				for _, kv := range e {
-					k, v, _ := strings.Cut(kv, "=")
-					os.Setenv(k, v)
-				}
-				wd, _ := os.Getwd()
-				var b bytes.Buffer
-				code = Run(&b, usb)
-				os.Chdir(wd)
-				os.Clearenv()
-				for _, kv := range old {
-					k, v, _ := strings.Cut(kv, "=")
-					os.Setenv(k, v)
-				}
-				out = b.String()
+			old := os.Environ()
+			os.Clearenv()
+			for _, kv := range e {
+				k, v, _ := strings.Cut(kv, "=")
+				os.Setenv(k, v)
 			}
+			wd, _ := os.Getwd()
+			var b bytes.Buffer
+			code := Run(&b, usb)
+			os.Chdir(wd)
+			os.Clearenv()
+			for _, kv := range old {
+				k, v, _ := strings.Cut(kv, "=")
+				os.Setenv(k, v)
+			}
+			out := b.String()
 			lg, _ := os.ReadFile(log)
 			norm := func(s string) string { return strings.ReplaceAll(s, usb, "<USB>") }
 			return norm(out) + "|LOG|" + norm(string(lg)), "", code
 		}
-		sg := shellgold.Do(t, gold, c.name, func() eg { o, _, c := run(true); return eg{o, c} })
+		sg := shellgold.Get[eg](t, gold, c.name)
 		so, sc := sg.Out, sg.Code
-		go_, _, gc := run(false)
+		go_, _, gc := run()
 		if sc != gc || so != go_ {
 			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", c.name, sc, gc, so, go_)
 		}

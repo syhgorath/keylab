@@ -5,9 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -40,46 +37,19 @@ var (
 	idxStore *shellgold.Store
 )
 
-// runIndexPy: eski motorun (component_index.py) bu girdideki sonucu; oynatmada kayıttan okunur. Anahtar: girdi özeti + zaman
+// runIndexPy: eski motorun (component_index.py) bu girdideki kayıtlı sonucu. Anahtar: girdi özeti + zaman
 // (mutasyon testi eşzamanlı koştuğundan sıra numarası kullanılamaz).
-func runIndexPy(t *testing.T, root string, data []byte, now int64) (int, []string, string) {
+func runIndexPy(t *testing.T, data []byte, now int64) (int, []string, string) {
 	t.Helper()
 	idxOnce.Do(func() { idxStore = shellgold.Open(t, "index") })
 	sum := sha256.Sum256(data)
-	key := fmt.Sprintf("%x|%d", sum[:8], now)
-	g := shellgold.Do(t, idxStore, key, func() idxGold {
-		c, l, e := runIndexPyLive(t, root, data, now)
-		return idxGold{c, l, e}
-	})
+	g := shellgold.Get[idxGold](t, idxStore, fmt.Sprintf("%x|%d", sum[:8], now))
 	return g.Code, g.Lines, g.Err
 }
 
-func runIndexPyLive(t *testing.T, root string, data []byte, now int64) (int, []string, string) {
+func cmpIndex(t *testing.T, label string, data []byte, now int64) {
 	t.Helper()
-	f, _ := os.CreateTemp("", "idx-*.json")
-	defer os.Remove(f.Name())
-	f.Write(data)
-	f.Close()
-	cmd := exec.Command("python3", "-I", filepath.Join(root, "referans/kabuk/sistem/Helpers/component_index.py"), f.Name(), fmt.Sprint(now))
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	var lines []string
-	if s := strings.TrimRight(so.String(), "\n"); s != "" {
-		lines = strings.Split(s, "\n")
-	}
-	return code, lines, strings.TrimSpace(se.String())
-}
-
-func cmpIndex(t *testing.T, label, root string, data []byte, now int64) {
-	t.Helper()
-	pc, pl, pe := runIndexPy(t, root, data, now)
+	pc, pl, pe := runIndexPy(t, data, now)
 	idx, perr := ParseIndex(data, now)
 	gc, gl, ge := 0, []string(nil), ""
 	if perr != nil {
@@ -99,17 +69,16 @@ func cmpIndex(t *testing.T, label, root string, data []byte, now int64) {
 }
 
 func TestParseIndexBasics(t *testing.T) {
-	root := goldRoot(t)
 	b, _ := json.Marshal(baseIndex())
-	cmpIndex(t, "geçerli", root, b, testNow)
+	cmpIndex(t, "geçerli", b, testNow)
 	// zaman kapıları
-	cmpIndex(t, "süresi dolmuş", root, b, 1796000000)
-	cmpIndex(t, "gelecekte", root, b, 1700000000)
-	cmpIndex(t, "sınır: issued+skew", root, b, 1792000000-86400)
-	cmpIndex(t, "tam sınır: issued == now+skew (kabul)", root, b, 1792886400-86400)
-	cmpIndex(t, "sınır+1: issued > now+skew (red)", root, b, 1792886400-86400-1)
-	cmpIndex(t, "tam valid_until", root, b, 1796083200) // 2026-12-01T00:00:00Z
-	cmpIndex(t, "valid_until+1", root, b, 1796083201)
+	cmpIndex(t, "süresi dolmuş", b, 1796000000)
+	cmpIndex(t, "gelecekte", b, 1700000000)
+	cmpIndex(t, "sınır: issued+skew", b, 1792000000-86400)
+	cmpIndex(t, "tam sınır: issued == now+skew (kabul)", b, 1792886400-86400)
+	cmpIndex(t, "sınır+1: issued > now+skew (red)", b, 1792886400-86400-1)
+	cmpIndex(t, "tam valid_until", b, 1796083200) // 2026-12-01T00:00:00Z
+	cmpIndex(t, "valid_until+1", b, 1796083201)
 	// ham metin durumları
 	for name, raw := range map[string]string{
 		"boş":                `{}`,
@@ -140,7 +109,7 @@ func TestParseIndexBasics(t *testing.T) {
 		if name == "büyük sayı" {
 			continue // Python sınırsız tamsayıyı kabul eder; Go int64 sınırı (bilinçli fark)
 		}
-		cmpIndex(t, name, root, []byte(raw), testNow)
+		cmpIndex(t, name, []byte(raw), testNow)
 	}
 	if _, perr := ParseIndex([]byte(`{"schema":1,"serial":99999999999999999999,"issued_at":"2026-10-25T00:00:00Z","valid_until":"2026-12-01T00:00:00Z","packages":{}}`), testNow); perr == nil {
 		t.Error("int64 dışı seri kabul edildi")
@@ -151,7 +120,6 @@ func TestParseIndexBasics(t *testing.T) {
 }
 
 func TestParseIndexMutationsMatchPython(t *testing.T) {
-	root := goldRoot(t)
 	junk := []any{nil, true, false, 0, 1, -1, 2, 1.5, "", "x", "UPPER", "o/x", "0.1.2", "1.2", "../x", "a..b/c", strings.Repeat("a", 70), sha1, "2026-10-25T00:00:00Z", "ubuntu-26.04",
 		[]any{}, []any{"ubuntu"}, []any{1}, []any{"A"}, map[string]any{}, map[string]any{"a": 1}}
 	base := baseIndex()
@@ -209,7 +177,7 @@ func TestParseIndexMutationsMatchPython(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := range ch {
-				cmpIndex(t, j.label, root, j.data, testNow)
+				cmpIndex(t, j.label, j.data, testNow)
 			}
 		}()
 	}

@@ -173,7 +173,7 @@ func prepState(t *testing.T, state string, sc scenario, id string) {
 	os.WriteFile(filepath.Join(dir, "results"), []byte(sb.String()), 0o600)
 }
 
-func runScenario(t *testing.T, root string, w *world, sc scenario) (sh, gv runOut) {
+func runScenario(t *testing.T, w *world, sc scenario) (sh, gv runOut) {
 	t.Helper()
 	for k, v := range sc.env {
 		t.Setenv(k, v)
@@ -202,31 +202,16 @@ func runScenario(t *testing.T, root string, w *world, sc scenario) (sh, gv runOu
 		os.WriteFile(values, []byte(sc.vars), 0o600)
 	}
 
-	for impl := 0; impl < 2; impl++ {
-		state := t.TempDir()
-		prepState(t, state, sc, id)
-		if impl == 0 {
-			env := []string{
-				"SSHPOCKET_STATE_DIR=" + state, "SSHPOCKET_KNOWN_HOSTS=" + known,
-				"COMP_CTX_PKGDIR=" + sc.pkgDir, "COMP_CTX_BINDIR=" + bin, "COMP_CTX_SERVER=srv", "COMP_CTX_HOST=" + host, "COMP_CTX_USER=" + sc.user,
-				"COMP_CTX_PORT=22", "COMP_CTX_KEY=" + w.key, "COMP_CTX_PREFIX=SRV", "COMP_CTX_PROFILE=" + sc.profile, "COMP_CTX_VALUES=" + valArg,
-				"COMP_CTX_BECOME_EXE=" + sc.becomeExe, "COMP_CTX_RUNSET=" + sc.runset, "COMP_REQUIRES_TTL=1800",
-			}
-			g := goldDo(t, func() runGold {
-				o := runShellLive(t, root, env, sc.stdin, "", "comp_exec_action", strings.Join(info, "\n"), id, ver, sc.action)
-				x := normTmp(runOut{o.code, normOut(o.stdout, state), normOut(o.stderr, state), stateTree(state)})
-				return runGold{x.rc, x.stdout, x.stderr, x.tree}
-			})
-			sh = runOut{g.RC, g.Stdout, g.Stderr, g.Tree}
-		} else {
-			var so, se bytes.Buffer
-			ec := &ExecCtx{PkgDir: sc.pkgDir, BinDir: bin, Server: "srv", Host: host, User: sc.user, Port: "22", Key: w.key, Prefix: "SRV", Profile: sc.profile,
-				ValuesFile: valArg, BecomeExe: sc.becomeExe, RunSet: sc.runset, Gates: &Gates{StateDir: state}, KnownHosts: known,
-				Stdin: strings.NewReader(sc.stdin), Stdout: &so, Stderr: &se, Ctx: context.Background()}
-			res := ExecAction(ec, info, id, ver, sc.action)
-			gv = normTmp(runOut{res.RC, normOut(so.String(), state), normOut(se.String(), state), stateTree(state)})
-		}
-	}
+	g := goldGet[runGold](t)
+	sh = runOut{g.RC, g.Stdout, g.Stderr, g.Tree}
+	state := t.TempDir()
+	prepState(t, state, sc, id)
+	var so, se bytes.Buffer
+	ec := &ExecCtx{PkgDir: sc.pkgDir, BinDir: bin, Server: "srv", Host: host, User: sc.user, Port: "22", Key: w.key, Prefix: "SRV", Profile: sc.profile,
+		ValuesFile: valArg, BecomeExe: sc.becomeExe, RunSet: sc.runset, Gates: &Gates{StateDir: state}, KnownHosts: known,
+		Stdin: strings.NewReader(sc.stdin), Stdout: &so, Stderr: &se, Ctx: context.Background()}
+	res := ExecAction(ec, info, id, ver, sc.action)
+	gv = normTmp(runOut{res.RC, normOut(so.String(), state), normOut(se.String(), state), stateTree(state)})
 	return
 }
 
@@ -262,7 +247,7 @@ func compareRuns(t *testing.T, name string, sh, gv runOut) {
 }
 
 func TestAnsibleExecMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+	root := repoRoot(t)
 	util := filepath.Join(root, "components/utility/0.1.0")
 	kur := filepath.Join(root, "components/kurulum/0.1.0")
 	freshPreview := []string{"%d|0.1.0|preview|ok"}
@@ -301,7 +286,7 @@ func TestAnsibleExecMatchesShell(t *testing.T) {
 			for _, k := range []string{"FAKE_ANS_OUT", "FAKE_ANS_RC", "FAKE_ASK", "FAKE_ANS_SIGNAL"} {
 				t.Setenv(k, "")
 			}
-			sh, gv := runScenario(t, root, w, sc)
+			sh, gv := runScenario(t, w, sc)
 			compareRuns(t, sc.name, sh, gv)
 			if sc.name == "durum başarı" && (!strings.Contains(sh.stdout, "ARGV:") || !strings.Contains(sh.stdout, "VARS:")) {
 				t.Errorf("sahte ansible çalışmadı: %q", sh.stdout)
@@ -325,7 +310,6 @@ func synthScriptPkg(t *testing.T, sudo bool) string {
 }
 
 func TestScriptRunnerMatchesShell(t *testing.T) {
-	root := goldRoot(t)
 	w := newWorld(t)
 	_ = manifest.InfoGet
 	for _, c := range []struct {
@@ -358,7 +342,7 @@ func TestScriptRunnerMatchesShell(t *testing.T) {
 				c.mod(dir)
 			}
 			sc := scenario{name: c.name, pkgDir: dir, action: "durum", user: "deploy", profile: "ubuntu-26.04", vars: "\x00", env: c.env, becomeExe: ""}
-			sh, gv := runScenario(t, root, w, sc)
+			sh, gv := runScenario(t, w, sc)
 			compareRuns(t, c.name, sh, gv)
 			// uzak geçici dosya her çıkışta silinmeli (geçerli yol varsa)
 			if c.name == "sudo yolu" {

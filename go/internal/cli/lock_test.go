@@ -46,11 +46,6 @@ func sh(t *testing.T, dir string, name string, args ...string) {
 func lockFixtures(t *testing.T) *lockFx {
 	t.Helper()
 	root, _ := filepath.Abs("../../..")
-	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" { // kayıt: kabuk motoru gerekir; oynatmada gerekmez (altın dosya)
-		if _, err := os.Stat(filepath.Join(root, "referans/kabuk/scripts/lock-component.sh")); err != nil {
-			t.Skip(shellgold.KabukYok)
-		}
-	}
 	for _, b := range []string{"bash", "ssh-keygen", "tar", "python3"} {
 		if _, err := exec.LookPath(b); err != nil {
 			t.Skip(b + " yok")
@@ -183,29 +178,6 @@ func (f *lockFx) read(lockPath, realPath string) lockRes {
 	return r
 }
 
-func (f *lockFx) runShell(t *testing.T, c lockCase) lockRes {
-	lockPath, realPath := f.setup(t, c)
-	arch, sig := f.archive, f.sig
-	if c.archive != "" {
-		arch, sig = c.archive, c.sig
-	}
-	cmd := exec.Command("bash", append([]string{filepath.Join(f.root, "referans/kabuk/scripts/lock-component.sh")}, c.args...)...)
-	cmd.Env = append(os.Environ(), "SSHPOCKET_COMPONENTS_LOCK="+lockPath, "LOCK_RELEASE_SIGNERS="+f.relSigners)
-	if !c.noArch {
-		cmd.Env = append(cmd.Env, "LOCK_COMPONENT_ARCHIVE="+arch, "LOCK_COMPONENT_SIG="+sig)
-	}
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	r := f.read(lockPath, realPath)
-	r.code, r.stdout, r.hata = code, so.String(), hataLines(se.String())
-	return r
-}
-
 func (f *lockFx) runGo(t *testing.T, c lockCase) lockRes {
 	lockPath, realPath := f.setup(t, c)
 	arch, sig := f.archive, f.sig
@@ -263,7 +235,7 @@ func TestLockMatchesShell(t *testing.T) {
 	for _, c := range cases {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
-			sg := shellgold.Do(t, store, c.name, func() lockGold { return f.gold(f.runShell(t, c)) })
+			sg := shellgold.Get[lockGold](t, store, c.name)
 			gg := f.gold(f.runGo(t, c))
 			s := lockRes{sg.Code, sg.Stdout, sg.Hata, sg.Lock, sg.LockSeen, sg.IsLink}
 			g := lockRes{gg.Code, gg.Stdout, gg.Hata, gg.Lock, gg.LockSeen, gg.IsLink}
