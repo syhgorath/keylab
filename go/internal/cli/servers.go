@@ -439,10 +439,16 @@ func SendKnock(ctx context.Context, serversDir, name string) error {
 
 // SendKnockWith: SendKnock, ama dizi verilen depodan okunur (misafir modda şifreli kasa).
 func SendKnockWith(ctx context.Context, kc platform.Secrets, serversDir, name string) error {
-	if !servers.NameValid(name) {
+	if !servers.DirNameSafe(name) {
 		return fmt.Errorf("geçersiz sunucu adı")
 	}
 	dir := filepath.Join(serversDir, name)
+	if !servers.KnockEnabled(dir) {
+		return nil // knock kapalıyken ad kuralı aranmaz: sunucu uygulamada kullanılabiliyorsa bağlanabilmeli
+	}
+	if !servers.NameValid(name) { // knock hesabı adı büyük harfe çevirir: yalnız küçük harf, rakam ve _ çakışmasız eşlenir
+		return fmt.Errorf("port knocking için sunucu adı küçük harfle başlamalı; yalnız küçük harf, rakam ve _ içermeli (%s)", name)
+	}
 	ip, _ := servers.Get(dir, "IP")
 	return servers.PreConnect(ctx, kc, dir, servers.Prefix(name), ip)
 }
