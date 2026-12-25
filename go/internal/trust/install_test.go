@@ -137,8 +137,7 @@ type installCase struct {
 	editInstall func(dir string)
 }
 
-func TestInstallArchiveMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestInstallArchiveMatchesRecording(t *testing.T) {
 	good := func(id, ver string) []byte { return buildTarGz(t, goodPkg(id, ver)) }
 	p := func(id, ver string, extra ...tfile) []byte { return buildTarGz(t, append(goodPkg(id, ver), extra...)) }
 	paxFirst := func(id, ver string) []byte { // git archive gibi: ilk kayıt pax genel başlığı
@@ -202,7 +201,7 @@ func TestInstallArchiveMatchesShell(t *testing.T) {
 				code int
 				msg  string
 			}
-			runImpl := func(impl int) { // 0 kabuk, 1 Go
+			runGo := func() {
 				e := newSignEnv(t)
 				lockID := c.id
 				if c.name == "kilitte yok" {
@@ -240,72 +239,50 @@ func TestInstallArchiveMatchesShell(t *testing.T) {
 					pd := buildTarGz(t, goodPkg(c.id, pv))
 					parc, psig := e.writeArchive(t, "pre-"+pv+".tar.gz", pd, ComponentNamespace)
 					e.writeLock(t, LockEntry{ID: lockID, Repo: "o/" + lockID, Version: pv, SHA256: shaHex(pd), Signers: e.signer()})
-					var out shOut
-					if impl == 0 {
-						out = runShell(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + e.lockPath, "SSHPOCKET_COMPONENTS_DIR=" + e.compDir, "SSHPOCKET_INSTALL_LOCK_TRIES=2"}, []string{"Components.sh", "ComponentsInstall.sh"}, "", "comp_install_archive", c.id, pv, parc, psig)
-					} else {
-						lk, err := LoadLock(e.lockPath)
-						if err != nil {
-							t.Fatal(err)
-						}
-						_, err = InstallArchive(e.compDir, lk, c.id, pv, parc, psig, "")
-						if err != nil {
-							out.code = 1
-						}
+					lk, err := LoadLock(e.lockPath)
+					if err != nil {
+						t.Fatal(err)
 					}
-					if out.code != 0 {
-						t.Fatalf("önkoşul kurulumu başarısız (impl %d): %v", impl, out)
+					if _, err = InstallArchive(e.compDir, lk, c.id, pv, parc, psig, ""); err != nil {
+						t.Fatalf("önkoşul kurulumu başarısız: %v", err)
 					}
 				}
 				if c.editInstall != nil {
 					c.editInstall(e.compDir)
 				}
 				lock(ls)
-				if impl == 0 {
-					args := []string{c.id, c.ver, arc, sig}
-					if expected != "" {
-						args = append(args, expected)
-					}
-					out := runShell(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + e.lockPath, "SSHPOCKET_COMPONENTS_DIR=" + e.compDir, "SSHPOCKET_INSTALL_LOCK_TRIES=2"}, []string{"Components.sh", "ComponentsInstall.sh"}, "", "comp_install_archive", args...)
-					res[0].code = out.code
-					res[0].msg = strings.TrimSpace(out.stdout + out.stderr)
+				lk, err := LoadLock(e.lockPath)
+				if err != nil {
+					res[1].code, res[1].msg = 1, err.Error()
 				} else {
-					lk, err := LoadLock(e.lockPath)
+					msg, err := InstallArchive(e.compDir, lk, c.id, c.ver, arc, sig, expected)
 					if err != nil {
 						res[1].code, res[1].msg = 1, err.Error()
 					} else {
-						msg, err := InstallArchive(e.compDir, lk, c.id, c.ver, arc, sig, expected)
-						if err != nil {
-							res[1].code, res[1].msg = 1, err.Error()
-						} else {
-							res[1].msg = msg
-						}
+						res[1].msg = msg
 					}
 				}
-				res[impl].snap = snapshot(e.compDir)
+				res[1].snap = snapshot(e.compDir)
 			}
-			// kabuk sonucu altın dosyadan (kayıt modunda gerçek kabuk koşar); Go gerçekten koşar
+			// kabuk sonucu kayıtlı altın dosyadan; Go gerçekten koşar
 			type instGold struct {
 				Code int
 				Msg  string
 				Snap map[string]string
 			}
-			ig := goldDo(t, func() instGold {
-				runImpl(0)
-				return instGold{res[0].code, reTmp.ReplaceAllString(res[0].msg, "<T>"), res[0].snap}
-			})
+			ig := goldGet[instGold](t)
 			res[0].code, res[0].msg, res[0].snap = ig.Code, ig.Msg, ig.Snap
-			runImpl(1)
+			runGo()
 			res[1].msg = reTmp.ReplaceAllString(res[1].msg, "<T>")
 			if res[0].code != res[1].code {
-				t.Errorf("çıkış kabuk=%d (%q) go=%d (%q)", res[0].code, res[0].msg, res[1].code, res[1].msg)
+				t.Errorf("çıkış kayıt=%d (%q) go=%d (%q)", res[0].code, res[0].msg, res[1].code, res[1].msg)
 				return
 			}
 			if res[0].msg != res[1].msg {
-				t.Errorf("ileti\n kabuk=%q\n go   =%q", res[0].msg, res[1].msg)
+				t.Errorf("ileti\n kayıt=%q\n go   =%q", res[0].msg, res[1].msg)
 			}
 			if !reflect.DeepEqual(res[0].snap, res[1].snap) {
-				t.Errorf("klasör farkı\n kabuk=%v\n go   =%v", sortedKV(res[0].snap), sortedKV(res[1].snap))
+				t.Errorf("klasör farkı\n kayıt=%v\n go   =%v", sortedKV(res[0].snap), sortedKV(res[1].snap))
 			}
 		})
 	}

@@ -3,7 +3,6 @@ package trust
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -40,8 +39,7 @@ func stateSnap(dir string) map[string]string {
 	return out
 }
 
-func TestRefreshMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestRefreshMatchesRecording(t *testing.T) {
 	needSSHKeygen(t)
 	type step struct {
 		name string
@@ -97,31 +95,23 @@ func TestRefreshMatchesShell(t *testing.T) {
 	// kapalı özellik
 	{
 		e := mk(false, priv, pub)
-		shCode := goldDo(t, func() int {
-			return runShell(t, root, []string{"SSHPOCKET_INDEX_SIGNERS=" + e.signers, "SSHPOCKET_COMPONENTS_DIR=" + e.comp}, []string{"Components.sh", "ComponentsInstall.sh", "ComponentsIndex.sh"}, "", "comp_index_refresh").code
-		})
+		shCode := goldGet[int](t)
 		c := &Client{ComponentsDir: e.comp, SignersFile: e.signers}
 		_, err := c.Refresh()
 		if shCode != 2 || !errors.Is(err, ErrDisabled) {
-			t.Errorf("kapalı: kabuk=%d go=%v", shCode, err)
+			t.Errorf("kapalı: kayıt=%d go=%v", shCode, err)
 		}
 	}
 
-	sh := mk(true, priv, pub)
 	gv := mk(true, priv, pub)
-	prelude := `comp_index_download() { local n="${1##*/}"; [ -f "$SRC/$n" ] || return 1; cp "$SRC/$n" "$2"; }`
 	for _, st := range steps {
-		st.prep(t, sh.src, priv)
 		st.prep(t, gv.src, priv)
 		type refGold struct {
 			Code   int
 			Stderr string
 			Snap   map[string]string
 		}
-		rg := goldDo(t, func() refGold {
-			o := runShell(t, root, []string{"SSHPOCKET_INDEX_SIGNERS=" + sh.signers, "SSHPOCKET_COMPONENTS_DIR=" + sh.comp, "SSHPOCKET_INDEX_NOW=" + fmt.Sprint(st.now), "SRC=" + sh.src}, []string{"Components.sh", "ComponentsInstall.sh", "ComponentsIndex.sh"}, prelude, "comp_index_refresh")
-			return refGold{o.code, strings.ReplaceAll(reTmp.ReplaceAllString(o.stderr, "<T>"), sh.comp, "COMP"), stateSnap(sh.dir)}
-		})
+		rg := goldGet[refGold](t)
 		out := shOut{rg.Code, "", rg.Stderr}
 		c := &Client{ComponentsDir: gv.comp, SignersFile: gv.signers, Now: func() int64 { return st.now },
 			Download: func(url, dest string, max int64) error {
@@ -133,14 +123,14 @@ func TestRefreshMatchesShell(t *testing.T) {
 			gcode = 1
 		}
 		if out.code != gcode {
-			t.Errorf("[%s] çıkış kabuk=%d (%q) go=%d (%v)", st.name, out.code, strings.TrimSpace(out.stderr), gcode, err)
+			t.Errorf("[%s] çıkış kayıt=%d (%q) go=%d (%v)", st.name, out.code, strings.TrimSpace(out.stderr), gcode, err)
 			continue
 		}
 		if err != nil && strings.TrimSpace(out.stderr) != strings.ReplaceAll(reTmp.ReplaceAllString(err.Error(), "<T>"), gv.comp, "COMP") {
-			t.Errorf("[%s] ileti kabuk=%q go=%q", st.name, strings.TrimSpace(out.stderr), err)
+			t.Errorf("[%s] ileti kayıt=%q go=%q", st.name, strings.TrimSpace(out.stderr), err)
 		}
 		if a, b := rg.Snap, stateSnap(gv.dir); !reflect.DeepEqual(a, b) {
-			t.Errorf("[%s] durum farkı kabuk=%v go=%v", st.name, a, b)
+			t.Errorf("[%s] durum farkı kayıt=%v go=%v", st.name, a, b)
 		}
 		if err == nil && idx == nil {
 			t.Errorf("[%s] indeks nil", st.name)
@@ -148,31 +138,30 @@ func TestRefreshMatchesShell(t *testing.T) {
 	}
 	// önbellekten yükleme: sağlam, sonra imza/durum bozulmaları
 	cached := func(label string) {
-		out := runShellG(t, root, []string{"SSHPOCKET_INDEX_SIGNERS=" + sh.signers, "SSHPOCKET_COMPONENTS_DIR=" + sh.comp, "SSHPOCKET_INDEX_NOW=" + fmt.Sprint(testNow)}, []string{"Components.sh", "ComponentsInstall.sh", "ComponentsIndex.sh"}, "", "comp_index_load_cached")
+		out := runShellG(t)
 		c := &Client{ComponentsDir: gv.comp, SignersFile: gv.signers, Now: func() int64 { return testNow }}
 		_, err := c.LoadCached()
 		if (out.code == 0) != (err == nil) {
-			t.Errorf("önbellek [%s] kabuk=%d (%q) go=%v", label, out.code, out.stderr, err)
+			t.Errorf("önbellek [%s] kayıt=%d (%q) go=%v", label, out.code, out.stderr, err)
 		}
 	}
 	cached("sağlam")
-	for _, e := range []env{sh, gv} {
+	for _, e := range []env{gv} {
 		b, _ := os.ReadFile(filepath.Join(e.comp, ".index", "state"))
 		os.WriteFile(filepath.Join(e.comp, ".index", "state"), []byte(strings.Replace(string(b), "serial=3", "serial=2", 1)), 0o600)
 	}
 	cached("durum uyuşmuyor")
-	for _, e := range []env{sh, gv} {
+	for _, e := range []env{gv} {
 		os.WriteFile(filepath.Join(e.comp, ".index", "index.json"), []byte(`{"schema":1}`), 0o600)
 	}
 	cached("içerik bozuldu")
-	for _, e := range []env{sh, gv} {
+	for _, e := range []env{gv} {
 		os.Remove(filepath.Join(e.comp, ".index", "index.json.sig"))
 	}
 	cached("imza yok")
 }
 
-func TestEvalMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestEvalMatchesRecording(t *testing.T) {
 	needSSHKeygen(t)
 	kd := t.TempDir()
 	priv, pub := newKey(t, kd, "idx")
@@ -208,7 +197,6 @@ func TestEvalMatchesShell(t *testing.T) {
 		mut("yanked ve eski depo", func(s *sc) { s.yanked = true; s.idxRepo = "x/y" }),
 		mut("10 > 9 sayısal", func(s *sc) { s.idxVer = "0.10.0"; s.installed = "0.9.0"; s.lockVer = "0.9.0" }),
 	}
-	prelude := `th() { comp_index_refresh >/dev/null 2>&1 || { echo "REFRESH-FAIL"; return 1; }; comp_index_eval p; }; comp_index_download() { cp "$SRC/${1##*/}" "$2"; }`
 	for _, c := range cases {
 		dir := t.TempDir()
 		src := filepath.Join(dir, "src")
@@ -241,7 +229,7 @@ func TestEvalMatchesShell(t *testing.T) {
 		}
 		// "me boş" senaryoları kayıt anında kabuğun repodaki VERSION dosyasını (o gün 3.7.0) okumasıyla kaydedildi. Repodaki VERSION artık
 		// değiştiği için (4.0.0 → "requires 4.0.0" artık karşılanır) kayıtlı davranış sabit bir sürümle yeniden üretilir; böylece test
-		// repo sürümüne bağlı kalmaz. Kabuk tarafına da aynı sürüm SCRIPT_VERSION ile verilir (yeniden kayıtta aynı sonucu verir).
+		// repo sürümüne bağlı kalmaz.
 		const goldVersion = "3.7.0"
 		me := c.me
 		if me == "" {
@@ -254,11 +242,7 @@ func TestEvalMatchesShell(t *testing.T) {
 			}
 			return s
 		}
-		outStdout := goldDo(t, func() string {
-			o := runShell(t, root, []string{"SSHPOCKET_INDEX_SIGNERS=" + signers, "SSHPOCKET_COMPONENTS_DIR=" + comp, "SSHPOCKET_COMPONENTS_LOCK=" + lockPath,
-				"SSHPOCKET_INDEX_NOW=" + fmt.Sprint(testNow), "SRC=" + src, "SCRIPT_VERSION=" + me}, []string{"Components.sh", "ComponentsInstall.sh", "ComponentsIndex.sh"}, prelude, "th")
-			return vn(o.stdout)
-		})
+		outStdout := goldGet[string](t)
 		out := shOut{0, outStdout, ""}
 		cl := &Client{ComponentsDir: comp, SignersFile: signers, SSHPocketVer: me, Now: func() int64 { return testNow },
 			Download: func(url, dest string, max int64) error { return copyFile(filepath.Join(src, filepath.Base(url)), dest) }}
@@ -273,7 +257,7 @@ func TestEvalMatchesShell(t *testing.T) {
 		v := cl.Eval(idx, lock, "p")
 		got := vn(v.Kind + "|" + v.Detail)
 		if want := strings.TrimSpace(out.stdout); want != got {
-			t.Errorf("%s: kabuk=%q go=%q", c.name, want, got)
+			t.Errorf("%s: kayıt=%q go=%q", c.name, want, got)
 		}
 	}
 }

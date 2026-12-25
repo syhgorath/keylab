@@ -49,8 +49,7 @@ func goKeyCopy(stdin string, user, ip, port, key string) (int, string) {
 	return code, out.String() + "|ERR|" + strings.TrimRight(stripPrompts(errb.String()), "\n")
 }
 
-func TestKeyCopyMatchesShell(t *testing.T) {
-	r := root(t)
+func TestKeyCopyMatchesRecording(t *testing.T) {
 	fakeTools(t)
 	dir := t.TempDir()
 	key := filepath.Join(dir, "id")
@@ -84,10 +83,7 @@ func TestKeyCopyMatchesShell(t *testing.T) {
 			os.Remove(key + ".pub")
 		}
 		// kabuk stdin'i: shell() yardımcısı stdin vermiyor; doğrudan çalıştır (altın dosyadan)
-		shG := goldDo(t, func() shT {
-			x := runShellStdin(t, r, s.stdin, []string{"FAKE_SSH_RC=" + s.sshRC, "FAKE_COPY_RC=" + s.copyRC}, "ssh_copy_key", s.user, "10.0.0.5", "22", s.keyPath)
-			return shT{x.code, fpn(nt(strings.ReplaceAll(x.out, dir, "<D>"))), fpn(nt(strings.ReplaceAll(x.err, dir, "<D>"))), ""}
-		})
+		shG := goldGet[shT](t)
 		shOut := sh{shG.Code, shG.Out, shG.Err}
 		if s.dropPub {
 			os.Remove(key + ".pub")
@@ -96,7 +92,7 @@ func TestKeyCopyMatchesShell(t *testing.T) {
 		got = fpn(nt(strings.ReplaceAll(got, dir, "<D>")))
 		want := fmt.Sprintf("%s|ERR|%s", shOut.out, strings.TrimRight(stripPrompts(shOut.err), "\n"))
 		if code != shOut.code || got != want {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", s.name, shOut.code, code, want, got)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q", s.name, shOut.code, code, want, got)
 		}
 		if _, err := os.Stat(key + ".pub"); err != nil {
 			t.Errorf("%s: pub dosyası kalmadı", s.name)
@@ -113,24 +109,7 @@ func fpn(s string) string {
 
 var rePub = regexp.MustCompile(`ssh-ed25519 AAAA[A-Za-z0-9+/=]+`)
 
-func runShellStdin(t *testing.T, r, stdin string, env []string, fn string, args ...string) sh {
-	t.Helper()
-	script := `export SISTEM_PATH="$1"; shift; for l in Validate.sh SSHHelper.sh SSHKeyCopy.sh; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; "$@"`
-	cmd := exec.Command("bash", append([]string{"-c", script, "_", filepath.Join(r, "referans/kabuk/sistem"), fn}, args...)...)
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Stdin = strings.NewReader(stdin)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	return sh{code, so.String(), se.String()}
-}
-
-func TestRemoveInteractiveMatchesShell(t *testing.T) {
-	r := root(t)
+func TestRemoveInteractiveMatchesRecording(t *testing.T) {
 	tools := fakeTools(t)
 	build := func() string {
 		d := t.TempDir()
@@ -154,28 +133,14 @@ func TestRemoveInteractiveMatchesShell(t *testing.T) {
 		{"geçersiz ad", "x\n", "Web", ""},
 		{"büyük Y", "web1\nY\n", "web1", "USBMonitor_WEB1_Passphrase\n"},
 	} {
-		d1, d2 := build(), build()
-		kc1, kc2 := filepath.Join(t.TempDir(), "kc"), filepath.Join(t.TempDir(), "kc")
-		os.WriteFile(kc1, []byte(c.kc), 0o600)
+		d2 := build()
+		kc2 := filepath.Join(t.TempDir(), "kc")
 		os.WriteFile(kc2, []byte(c.kc), 0o600)
 		type rm struct {
 			Code          int
 			Out, Tree, KC string
 		}
-		g := goldDo(t, func() rm {
-			cmd := exec.Command("bash", filepath.Join(r, "referans/kabuk/sistem/ModuleManager.sh"), "remove", c.target)
-			cmd.Env = append(os.Environ(), "SSHPOCKET_SERVERS_DIR="+d1, "SSHPOCKET_MODULES_DIR="+filepath.Join(d1, "..yok"), "FAKE_KC="+kc1)
-			cmd.Stdin = strings.NewReader(c.stdin)
-			var so, se bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &so, &se
-			shErr := cmd.Run()
-			code := 0
-			if ee, ok := shErr.(*exec.ExitError); ok {
-				code = ee.ExitCode()
-			}
-			k, _ := os.ReadFile(kc1)
-			return rm{code, strings.ReplaceAll(so.String(), d1, "<D>"), tree(t, d1), string(k)}
-		})
+		g := goldGet[rm](t)
 		shCode := g.Code
 		t.Setenv("FAKE_KC", kc2)
 		var out, errb bytes.Buffer
@@ -183,14 +148,14 @@ func TestRemoveInteractiveMatchesShell(t *testing.T) {
 		wantOut := g.Out
 		gotOut := strings.ReplaceAll(out.String(), d2, "<D>")
 		if goCode != shCode || wantOut != gotOut {
-			t.Errorf("%s: kabuk=%d go=%d\nkabuk: %q\ngo:    %q", c.name, shCode, goCode, wantOut, gotOut)
+			t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:    %q", c.name, shCode, goCode, wantOut, gotOut)
 		}
 		if a, b := g.Tree, tree(t, d2); a != b {
-			t.Errorf("%s: ağaç farklı\nkabuk: %s\ngo:    %s", c.name, a, b)
+			t.Errorf("%s: ağaç farklı\nkayıt: %s\ngo:    %s", c.name, a, b)
 		}
 		k2, _ := os.ReadFile(kc2)
 		if g.KC != string(k2) {
-			t.Errorf("%s: Keychain kalanı farklı kabuk=%q go=%q", c.name, g.KC, k2)
+			t.Errorf("%s: Keychain kalanı farklı kayıt=%q go=%q", c.name, g.KC, k2)
 		}
 		_ = tools
 	}
