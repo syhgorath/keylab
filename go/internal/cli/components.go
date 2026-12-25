@@ -304,8 +304,11 @@ func (c *Components) latestVersion(repo string) (string, bool) {
 	return rel[0].Tag[1:], true
 }
 
+// httpTransport: testlerde yerel TLS sunucusuna bağlanmak içindir; üretimde nil (varsayılan taşıma).
+var httpTransport http.RoundTripper
+
 func httpClient() *http.Client {
-	return &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Timeout: 15 * time.Second, Transport: httpTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // HTTPHead: HTTPS başlık isteği; Location değerini verir (yönlendirme izlenmez).
