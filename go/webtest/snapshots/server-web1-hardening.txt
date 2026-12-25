@@ -188,11 +188,11 @@
     <div aria-label="Paketler" class="tabs" id="srv-tabs" role="tablist">
       <button aria-selected="false" data-p="ozet" id="tab-ozet" role="tab">
         "Özet"
-      <button aria-selected="true" data-p="linux-hardening" id="tab-linux-hardening" role="tab">
+      <button aria-selected="true" data-n="9" data-p="linux-hardening" id="tab-linux-hardening" role="tab">
         "Hardening"
-      <button aria-selected="false" data-p="utility" id="tab-utility" role="tab">
+      <button aria-selected="false" data-n="4" data-p="utility" id="tab-utility" role="tab">
         "Utility"
-      <button aria-selected="false" data-p="kurulum" id="tab-kurulum" role="tab">
+      <button aria-selected="false" data-n="5" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
     <div id="srv-body" role="tabpanel">
       <div class="card hero-card">
@@ -208,10 +208,8 @@
                 "74"
               <span class="hero-of">
                 "/ 100"
-              <span class="badge warn">
-                "1 uyarı"
-              <span class="badge info">
-                "12 öneri"
+              <span class="badge warn" title="KeyLab ölçeği: 80+ iyi, 60–79 orta, 60 altı zayıf">
+                "orta seviye"
           <div class="hero-side">
             <div class="hero-meta">
               <b>
@@ -220,6 +218,22 @@
                 "Önceki: 68 (▲ +6)"
             <button class="btn" data-write="linux-hardening|audit">
               "Yeniden denetle"
+        <div class="st-grid hero-tiles">
+          <div class="st-tile">
+            <div class="st-label">
+              "Uyarı"
+            <div class="st-val warn">
+              "1"
+          <div class="st-tile">
+            <div class="st-label">
+              "İyileştirme önerisi"
+            <div class="st-val">
+              "12"
+          <div class="st-tile">
+            <div class="st-label">
+              "Son denetim"
+            <div class="st-val">
+              "2026-11-10"
         <div class="chartbox hero-chart">
           <svg aria-label="Lynis skoru geçmişi: 61, 68, 74" role="img" viewBox="0 0 630 190">
             <line class="gl" x1="30" x2="620" y1="168" y2="168">
@@ -257,6 +271,7 @@
             "Geçmiş, bu kontrolcüde kayıtlı tüm ölçümleri içerir."
           <button class="link" data-go-lynis-p="">
             "Bulguları gör →"
+      <div id="lyn-recs">
       <div class="pk-top">
         <div class="card pk-info">
           <div class="oz-top">

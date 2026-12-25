@@ -218,12 +218,14 @@ export function initServer(hooks) {
     if (!l) return `<div class="card hero-card"><div class="hero-top"><div><div class="hero-kicker">Lynis skoru — ${esc(s.name)}</div><div class="small muted sj-fe7b49">Bu sunucu için ölçüm yok. Denetim çalıştırılınca skor ve geçmiş burada görünür.</div></div>${btn}</div></div>`;
     const st = auditStale(s);
     const h = l.history || [], prev = h.length > 1 ? h[h.length - 2] : null, d = prev === null ? 0 : l.score - prev;
+    const lvl = l.score >= 80 ? ["iyi seviye", "ok"] : l.score >= 60 ? ["orta seviye", "warn"] : ["zayıf seviye", "danger"];
     const prevTxt = prev === null ? "henüz yok" : `${prev}${d === 0 ? " (değişmedi)" : ` (${d > 0 ? "▲ +" : "▼ "}${d})`}`;
     return `<div class="card hero-card"><div class="hero-top">
         <div><div class="hero-kicker">Lynis skoru — ${esc(s.name)} <span class="hero-sep" aria-hidden="true"></span> <span class="muted">Son denetim: ${esc((l.date || "").slice(0, 10))}</span>${st ? ' <span class="stale-flag">⚠ güncel değil</span>' : ""}</div>
-          <div class="hero-score"><b>${l.score}</b><span class="hero-of">/ 100</span><span class="badge ${l.warnings ? "warn" : "ok"}">${l.warnings} uyarı</span><span class="badge info">${l.suggestions} öneri</span></div></div>
+          <div class="hero-score"><b>${l.score}</b><span class="hero-of">/ 100</span><span class="badge ${lvl[1]}" title="KeyLab ölçeği: 80+ iyi, 60–79 orta, 60 altı zayıf">${lvl[0]}</span></div></div>
         <div class="hero-side"><div class="hero-meta"><b>Toplam ${h.length} ölçüm</b><span class="muted">Önceki: ${prevTxt}</span></div>${btn}</div></div>
       ${st ? `<div class="notice sj-d870e8"><span class="ico" aria-hidden="true">⚠</span><div>Son denetimden sonra sertleştirme uygulandı (<span title="${esc(localTime(st.time))}">${esc(ago(st.time))} önce</span>). Skor ve bulgular eski olabilir; <b>Yeniden denetle</b> ile güncelleyin.</div></div>` : ""}
+      <div class="st-grid hero-tiles"><div class="st-tile"><div class="st-label">Uyarı</div><div class="st-val ${l.warnings ? "warn" : "ok"}">${l.warnings}</div></div><div class="st-tile"><div class="st-label">İyileştirme önerisi</div><div class="st-val">${l.suggestions}</div></div><div class="st-tile"><div class="st-label">Son denetim</div><div class="st-val">${esc((l.date || "").slice(0, 10))}</div></div></div>
       <div class="chartbox hero-chart">${chart(l)}</div>
       <div class="oz-foot oz-foot-row"><span>Geçmiş, bu kontrolcüde kayıtlı tüm ölçümleri içerir.</span><button class="link" data-go-lynis-p>Bulguları gör →</button></div></div>`;
   }
@@ -255,6 +257,28 @@ export function initServer(hooks) {
     return `<div class="card st-card">${head}
       ${shown.length ? `<div class="st-grid">${shown.map(tile).join("")}</div>` : ""}
       ${rest.length ? `<details class="st-more"><summary class="small muted">${shown.length ? "Diğer değerler" : "Değerler"} (${rest.length})</summary><div class="chips">${rest.map(([n, v]) => `<span class="chip" title="${esc(n)}">${esc(ST_LABEL[n] || n)}: ${esc(v)}</span>`).join("")}</div></details>` : ""}</div>`;
+  }
+
+  // "Öne çıkan öneriler": son Lynis ölçümünün bulguları (önce uyarılar), en çok 5; tam liste Lynis sayfasında. Bulgular /api/lynis'ten gelir
+  // (sunucu+ölçüm tarihi başına bir kez okunur; 10 sn'lik tazelemede yeniden istenmez). Okunamazsa ya da bulgu yoksa kart hiç görünmez.
+  const recCache = new Map();
+  function recsHtml(list, total) {
+    if (!list.length) return "";
+    const top = [...list].sort((a, b) => (a.kind === "uyari" ? 0 : 1) - (b.kind === "uyari" ? 0 : 1)).slice(0, 5);
+    return `<div class="card recs-card"><div class="oz-top"><span class="oz-title">Öne çıkan öneriler</span><span class="oz-tag">${total} bulgu</span></div>
+      <div class="recs-list">${top.map(f => `<div class="rec-row"><span class="rec-id mono">${esc(f.id)}</span><span class="rec-text">${esc(f.text)}</span><span class="badge ${f.kind === "uyari" ? "warn" : "info"}">${f.kind === "uyari" ? "uyarı" : "öneri"}</span></div>`).join("")}</div>
+      <div class="oz-foot oz-foot-row"><span></span><button class="link" data-go-lynis-p>Tümünü gör →</button></div></div>`;
+  }
+  async function fillRecs(s) {
+    const box = $("#lyn-recs"); if (!box || !s.lynis) return;
+    const key = s.name + "|" + (s.lynis.date || "");
+    try {
+      if (!recCache.has(key)) recCache.set(key, ((await json("/api/lynis?server=" + encodeURIComponent(s.name))) || {}).findings || []);
+    } catch (e) { return; }
+    const box2 = $("#lyn-recs");
+    if (!box2 || appState.srvName !== s.name || appState.srvTab !== "linux-hardening") return;
+    box2.innerHTML = recsHtml(recCache.get(key), recCache.get(key).length);
+    $("#lyn-recs [data-go-lynis-p]")?.addEventListener("click", () => goLynis(s.name, "all"));
   }
 
   function pkgInfoCard(p, ok) {
@@ -457,7 +481,7 @@ export function initServer(hooks) {
     const pk = [...appState.srv.packages].sort((a, b) => ti(a.id) - ti(b.id));
     const tabs = [{ id: "ozet" }, ...pk];
     if (!tabs.some(p => p.id === appState.srvTab)) appState.srvTab = "ozet";
-    $("#srv-tabs").innerHTML = tabs.map(p => `<button role="tab" id="tab-${esc(p.id)}" aria-selected="${p.id === appState.srvTab}" data-p="${esc(p.id)}">${esc(p.id === "ozet" ? "Özet" : TAB_LABEL[p.id] || p.name || p.id)}</button>`).join("");
+    $("#srv-tabs").innerHTML = tabs.map(p => `<button role="tab" id="tab-${esc(p.id)}" aria-selected="${p.id === appState.srvTab}" data-p="${esc(p.id)}"${p.id === "ozet" ? "" : ` data-n="${p.actions.filter(a => a.applicable).length}"`}>${esc(p.id === "ozet" ? "Özet" : TAB_LABEL[p.id] || p.name || p.id)}</button>`).join("");
     $$("#srv-tabs button").forEach(b => b.addEventListener("click", () => { appState.srvTab = b.dataset.p; history.replaceState(null, "", `#s=${encodeURIComponent(appState.srvName)}&p=${encodeURIComponent(appState.srvTab)}`); renderServer(); }));
 
     const p = pk.find(x => x.id === appState.srvTab);
@@ -477,7 +501,8 @@ export function initServer(hooks) {
     // `settings` bildiren pakette ayar kartları kataloğun başındadır; utility'nin elle yazılmış "Saat ve NTP" kartı yalnız eski (settings'siz) sürüm içindir
     if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat) + (p.id === "utility" ? `<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}` : ""); bindCatalog(p.id); return; }
     const setCards = pkgSettings.cards(p);
-    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${setCards ? `<div class="store-grid">${setCards}</div>` : ""}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}${actionsSection(ok, na, p)}`;
+    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${setCards ? `<div class="store-grid">${setCards}</div>` : ""}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}${actionsSection(ok, na, p)}`;
+    if (p.id === "linux-hardening") fillRecs(s);
     $$("#srv-body [data-actcat]").forEach(b => b.addEventListener("click", () => { actFilter = b.dataset.actcat; applyActFilter(); }));
     $("#srv-body [data-go-lynis-p]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));
     applyActFilter();

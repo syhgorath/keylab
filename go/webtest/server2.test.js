@@ -17,7 +17,7 @@ const cards = h => h.$$("#act-list > .act").map(a => a.querySelector(".act-name"
 test("hardening: kahraman kartı (skor, uyarı/öneri, ölçüm sayısı, önceki skor, grafik)", async () => {
   const h = await open("#s=web1&p=linux-hardening");
   const k = txt(h, ".hero-card");
-  assert.match(k, /Lynis skoru — web1/); assert.match(k, /Son denetim: 2026-11-10/); assert.equal(txt(h, ".hero-score b"), "74"); assert.match(k, /1 uyarı/); assert.match(k, /12 öneri/);
+  assert.match(k, /Lynis skoru — web1/); assert.match(k, /Son denetim: 2026-11-10/); assert.equal(txt(h, ".hero-score b"), "74"); assert.match(k, /Uyarı1/); assert.match(k, /İyileştirme önerisi12/); assert.match(k, /orta seviye/); assert.deepEqual(h.$$("#srv-tabs button[data-n]").map(b => b.dataset.p), ["linux-hardening", "utility", "kurulum"]);
   assert.match(k, /Toplam 3 ölçüm/); assert.match(k, /Önceki: 68 \(▲ \+6\)/); assert.ok(h.$(".hero-chart svg")); assert.match(k, /Yeniden denetle/); assert.ok(h.$('.hero-card [data-write="linux-hardening|audit"]'), "audit eylemi write → onay düğmesi");
   assert.equal(h.$(".hero-card .stale-flag"), null); assert.deepEqual(h.errors, []); h.close();
 });
@@ -25,7 +25,7 @@ test("hardening: kahraman kartı (skor, uyarı/öneri, ölçüm sayısı, öncek
 test("hardening: önceki skor varyantları (düştü, değişmedi, henüz yok); uyarı yoksa 'ok' rozeti", async () => {
   let h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.history = [80, 74]; }); assert.match(txt(h, ".hero-card"), /Önceki: 80 \(▼ -6\)/); h.close();
   h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.history = [74, 74]; }); assert.match(txt(h, ".hero-card"), /Önceki: 74 \(değişmedi\)/); h.close();
-  h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.history = [74]; d.server.lynis.warnings = 0; }); assert.match(txt(h, ".hero-card"), /Önceki: henüz yok/); assert.match(txt(h, ".hero-card"), /Toplam 1 ölçüm/); assert.ok(h.$(".hero-score .badge.ok")); h.close();
+  h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.history = [74]; d.server.lynis.warnings = 0; }); assert.match(txt(h, ".hero-card"), /Önceki: henüz yok/); assert.match(txt(h, ".hero-card"), /Toplam 1 ölçüm/); assert.ok(h.$(".hero-tiles .st-val.ok")); h.close();
   h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.history = null; }); assert.match(txt(h, ".hero-card"), /Toplam 0 ölçüm/); h.close();
 });
 
@@ -190,4 +190,15 @@ test("eylem düğmeleri: Çalıştır / Onayla… / Terminal hepsi doğrudan gö
     const sent = x.calls.filter(c => c.path === "/api/term/task").map(c => `${c.body.server}/${c.body.package}/${c.body.action}`);
     assert.deepEqual(sent, [`web1/${pkg}/${action}`]); assert.ok(!x.$("#runmodal").classList.contains("open")); x.close();
   }
+});
+
+test("hardening: 'Öne çıkan öneriler' — uyarılar önce, en çok 5; bulgu yoksa kart yok; seviye rozeti", async () => {
+  const f = n => ({ "/api/lynis": () => { const d = fixture("lynis-web1"); d.findings = n; return d; } });
+  const mk = (id, kind) => ({ id, kind, text: "metin " + id, area: "x", value: "", detail: "", suggestion: "" });
+  let h = await boot({ hash: "#s=web1&p=linux-hardening", overrides: { ...srv(), ...f([mk("A-1", "oneri"), mk("A-2", "oneri"), mk("A-3", "oneri"), mk("A-4", "oneri"), mk("A-5", "oneri"), mk("W-1", "uyari")]) } });
+  await h.settle();
+  assert.deepEqual(h.$$("#lyn-recs .rec-id").map(e => e.textContent), ["W-1", "A-1", "A-2", "A-3", "A-4"]); assert.match(txt(h, "#lyn-recs"), /6 bulgu/); assert.deepEqual(h.errors, []); h.close();
+  h = await boot({ hash: "#s=web1&p=linux-hardening", overrides: { ...srv(), ...f([]) } }); await h.settle();
+  assert.equal(h.$("#lyn-recs .recs-card"), null); h.close();
+  h = await open("#s=web1&p=linux-hardening", d => { d.server.lynis.score = 85; }); assert.match(txt(h, ".hero-score"), /iyi seviye/); h.close();
 });

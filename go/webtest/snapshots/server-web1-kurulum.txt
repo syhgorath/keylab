@@ -188,11 +188,11 @@
     <div aria-label="Paketler" class="tabs" id="srv-tabs" role="tablist">
       <button aria-selected="false" data-p="ozet" id="tab-ozet" role="tab">
         "Özet"
-      <button aria-selected="false" data-p="linux-hardening" id="tab-linux-hardening" role="tab">
+      <button aria-selected="false" data-n="9" data-p="linux-hardening" id="tab-linux-hardening" role="tab">
         "Hardening"
-      <button aria-selected="false" data-p="utility" id="tab-utility" role="tab">
+      <button aria-selected="false" data-n="4" data-p="utility" id="tab-utility" role="tab">
         "Utility"
-      <button aria-selected="true" data-p="kurulum" id="tab-kurulum" role="tab">
+      <button aria-selected="true" data-n="5" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
     <div id="srv-body" role="tabpanel">
       <div class="store-head">
