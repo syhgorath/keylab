@@ -126,7 +126,8 @@ func EnvSet(file, want, value string) error {
 		return err
 	}
 	name := tmp.Name()
-	if err := tmp.Chmod(0o600); err == nil {
+	err = tmp.Chmod(0o600)
+	if err == nil {
 		_, err = tmp.WriteString(out.String())
 	}
 	if cerr := tmp.Close(); err == nil {

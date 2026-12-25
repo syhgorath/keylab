@@ -220,7 +220,7 @@ func (c *CLI) Run(id, action, server string) int {
 		v, ok := VenvLookup(id, pkg, rng)
 		if !ok {
 			say("Python ortamı kurulu değil. İlk kullanımda kurulacak: PyPI'dan yalnızca hash'li wheel paketleri (yaklaşık 10 MB indirme,\n")
-			say("diskte yaklaşık 90 MB; ~/.cache/sshpocket altında, sistem Python'una dokunulmaz).\n")
+			say("diskte yaklaşık 90 MB; ~/.cache/keylab altında, sistem Python'una dokunulmaz).\n")
 			ans, got := readLine("Kurulsun mu? [e/H]: ")
 			if !got {
 				say("Onay alınamadı.\n")

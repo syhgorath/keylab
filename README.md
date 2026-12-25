@@ -46,7 +46,7 @@ Her sunucu `servers/<ad>/` altında bir klasördür; passphrase macOS Keychain'd
 
 | Ne | Not |
 |---|---|
-| macOS 27 veya üstü, Apple Silicon (arm64) | Yalnızca güncel macOS ve Apple Silicon desteklenir; Intel ve eski macOS sürümleri için yayın yapılmaz |
+| macOS 27 veya üstü, Apple Silicon (arm64) | Yalnızca güncel macOS ve Apple Silicon desteklenir |
 | `ssh`, `ssh-keygen`, `ssh-add`, `ssh-copy-id`, `security`, `osascript`, `diskutil` | Hepsi macOS ile gelir; `./sshpocket doctor` eksik olanı söyler (hiçbir şey kurmaz) |
 | **Python ≥ 3.12** | Yalnızca **paketler** (Ansible) için; `brew install python@3.13`. sshpocket gerekli sanal ortamı kendisi kurar |
 
@@ -167,8 +167,7 @@ bash go/scripts/keylabtest.sh           # yerel deneme klasörünü (~/Developer
 bash go/scripts/keylabtest.sh --main    # aynısı, ama GitHub'daki güncel main'i ayrı klonda çekip (çalışma dalınızdan bağımsız) ondan derler
 ```
 
-Karşılaştırmalı testler Go sonucunu `testdata/*.json` altındaki altın dosyalarla (eski kabuk/Python motorunun kaydedilmiş çıktıları) karşılaştırır; kabuk gerekmez.
-Kayıtları yenilemek için eski motor `git checkout kabuk-referansi -- referans/kabuk` ile geri getirilir ve `KEYLAB_KAYIT_KABUK=1 go test ./internal/<paket>` çalıştırılır (bkz. `go/internal/shellgold`).
+Eski kabuk/Python motoru emekliye ayrıldı: CI'da onunla canlı karşılaştırma yoktur. Karşılaştırmalı testler Go sonucunu `testdata/*.json` altındaki dondurulmuş kayıtlarla (eski motorun bir kez kaydedilmiş çıktıları, iletiler KeyLab ifadesine çevrilmiş) karşılaştırır; kabuk gerekmez. Bu kayıtlar artık "referans davranış" değil, regresyon güvencesidir: davranış bilerek değişirse ilgili kayıt elle güncellenir. Eski motorun kendisi `kabuk-referansi` etiketinde durur.
 
 Katkı için [CONTRIBUTING.md](CONTRIBUTING.md), planlananlar için [ROADMAP.md](ROADMAP.md).
 

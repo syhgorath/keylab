@@ -13,7 +13,8 @@ type PTY interface {
 	TerminalSupported() bool
 }
 
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+// ShQuote: dizgiyi tek tırnak içine alır (içteki tek tırnak kapatılıp kaçışlanır).
+func ShQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // BSDScriptPTY: macOS/BSD `script -q /dev/null komut…`.
 type BSDScriptPTY struct{}
@@ -29,7 +30,7 @@ type UtilLinuxScriptPTY struct{}
 func (UtilLinuxScriptPTY) Wrap(argv []string) []string {
 	q := make([]string, len(argv))
 	for i, x := range argv {
-		q[i] = shQuote(x)
+		q[i] = ShQuote(x)
 	}
 	return []string{"script", "-qfec", strings.Join(q, " "), "/dev/null"}
 }

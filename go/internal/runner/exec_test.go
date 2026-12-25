@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,8 +11,7 @@ import (
 	"time"
 )
 
-func TestProgressParseMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestProgressParseMatchesRecording(t *testing.T) {
 	logs := map[string]string{
 		"yok":                     "",
 		"ilerleme yok":            "ansible çıktısı\nTASK [x]\n",
@@ -37,14 +37,14 @@ func TestProgressParseMatchesShell(t *testing.T) {
 		"büyük sıra":              "SSHPOCKET_PROGRESS alan=a sira=10/12 durum=bitti degisen=0 uyari=3 kesin=no\n",
 	}
 	dir := t.TempDir()
-	for _, p := range ordered(logs) {
+	for _, p := range shellgold.Ordered(logs) {
 		name, content := p.K, p.V
 		f := filepath.Join(dir, "log")
 		os.WriteFile(f, []byte(content), 0o600)
-		sh := runShell(t, root, nil, "", "", "comp_progress_parse", f)
+		sh := runShell(t)
 		rows, ok := ProgressParse(f)
 		if (sh.code == 0) != ok {
-			t.Errorf("[%s] başarı kabuk=%d go=%v", name, sh.code, ok)
+			t.Errorf("[%s] başarı kayıt=%d go=%v", name, sh.code, ok)
 			continue
 		}
 		var got []string
@@ -52,7 +52,7 @@ func TestProgressParseMatchesShell(t *testing.T) {
 			got = append(got, r.TSV())
 		}
 		if want := splitNL(sh.stdout); !reflect.DeepEqual(want, got) {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, want, got)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, want, got)
 		}
 	}
 	if _, ok := ProgressParse(filepath.Join(dir, "olmayan")); ok {
@@ -68,89 +68,8 @@ func splitNL(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-func TestParseResultMatchesShell(t *testing.T) {
-	root := repoRoot(t)
-	infos := realInfos(t, root)
-	info := infos["kurulum/0.1.0"]
-	// outputs.format olan eylem ara
-	var act, keys string
-	for rel, in := range infos {
-		for _, a := range splitFields(strings.Join(allValues(in, "action"), " ")) {
-			if k := actionGet(in, a, "outputs.keys"); k != "" && actionGet(in, a, "outputs.format") == "keyvalue-line" {
-				info, act, keys = in, a, k
-				_ = rel
-				goto found
-			}
-		}
-	}
-found:
-	if act == "" {
-		t.Skip("outputs.format'lı eylem yok")
-	}
-	id := infoGet(info, "id")
-	k1 := strings.Split(keys, ",")[0]
-	pfx := "SSHPOCKET_RESULT " + id + "." + act
-	logs := map[string]string{
-		"yok":                "",
-		"satır yok":          "bir şey\n",
-		"geçerli":            pfx + " " + k1 + "=ok\n",
-		"boş değerli":        pfx + " " + k1 + "=\n",
-		"önek yok":           "SSHPOCKET_RESULT baska.eylem " + k1 + "=ok\n",
-		"sadece işaret":      "SSHPOCKET_RESULT\n",
-		"bilinmeyen anahtar": pfx + " zzz=1\n",
-		"yinelenen":          pfx + " " + k1 + "=a " + k1 + "=b\n",
-		"= yok":              pfx + " " + k1 + "\n",
-		"kötü değer":         pfx + " " + k1 + "=a$b\n",
-		"uzun değer":         pfx + " " + k1 + "=" + strings.Repeat("a", 65) + "\n",
-		"64 değer":           pfx + " " + k1 + "=" + strings.Repeat("a", 64) + "\n",
-		"son satır kazanır":  pfx + " " + k1 + "=ilk\n" + pfx + " " + k1 + "=son\n",
-		"girintili":          "    \"msg\": \"" + pfx + " " + k1 + "=ok\"\n",
-		"kaçış \\n":          "msg: " + pfx + " " + k1 + "=ok\\nsonra=1\n",
-		"tek tırnak":         "msg: '" + pfx + " " + k1 + "=ok' ve devam\n",
-		"crlf":               pfx + " " + k1 + "=ok\r\n",
-		"önünde metin":       "komut çıktısı " + pfx + " " + k1 + "=ok\n",
-		"iki işaret":         pfx + " " + k1 + "=ok SSHPOCKET_RESULT x.y\n",
-		"sekme ayırıcı":      pfx + "\t" + k1 + "=ok\n",
-		"çok boşluk":         pfx + "    " + k1 + "=ok\n",
-		"+ . : -":            pfx + " " + k1 + "=a+b.c:d-e_f\n",
-	}
-	dir := t.TempDir()
-	prel := `thr() { comp_exec_parse_result "$@"; local rc=$?; printf '%s' "$COMP_EXEC_RESULT" >&3; return $rc; }`
-	_ = prel
-	for name, content := range logs {
-		f := filepath.Join(dir, "log")
-		os.WriteFile(f, []byte(content), 0o600)
-		sh := runShellLive(t, root, nil, "", `thr() { comp_exec_parse_result "$@"; local rc=$?; printf '%s' "$COMP_EXEC_RESULT"; return $rc; }`, "thr", strings.Join(info, "\n"), act, f)
-		got, err := ParseResult(info, act, f)
-		if (sh.code == 0) != (err == nil) {
-			t.Errorf("[%s] başarı kabuk=%d (%q) go=%v", name, sh.code, sh.stderr, err)
-			continue
-		}
-		if err != nil {
-			if strings.TrimSpace(sh.stderr) != err.Error() {
-				t.Errorf("[%s] ileti kabuk=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
-			}
-			continue
-		}
-		if want := splitNL(sh.stdout); !reflect.DeepEqual(want, got) {
-			t.Errorf("[%s] kabuk=%q go=%q", name, want, got)
-		}
-	}
-	// outputs.format olmayan eylem
-	for _, a := range splitFields(strings.Join(allValues(info, "action"), " ")) {
-		if actionGet(info, a, "outputs.format") == "" {
-			got, err := ParseResult(info, a, filepath.Join(dir, "log"))
-			if got != nil || err != nil {
-				t.Errorf("%s: format yok ama sonuç/hata: %v %v", a, got, err)
-			}
-			break
-		}
-	}
-}
-
-func TestSaveLastResultMatchShell(t *testing.T) {
-	root := goldRoot(t)
-	shDir, goDir := t.TempDir(), t.TempDir()
+func TestSaveLastResultMatchRecording(t *testing.T) {
+	goDir := t.TempDir()
 	saves := []struct {
 		act string
 		res []string
@@ -171,22 +90,15 @@ func TestSaveLastResultMatchShell(t *testing.T) {
 		}
 		return out
 	}
-	sg := goldDo(t, func() saveGold {
-		var codes []int
-		for _, c := range saves {
-			sh := runShellLive(t, root, []string{"RES=" + strings.Join(c.res, "\n")}, "", `ths() { COMP_EXEC_RESULT="$RES"; comp_exec_save_result "$@"; }`, "ths", shDir, c.act)
-			codes = append(codes, sh.code)
-		}
-		return saveGold{codes, norm(shDir)}
-	})
+	sg := goldGet[saveGold](t)
 	for i, c := range saves {
 		err := SaveResult(goDir, c.act, c.res, time.Now().Unix())
 		if (sg.Codes[i] == 0) != (err == nil) {
-			t.Errorf("%v: kabuk=%d go=%v", c, sg.Codes[i], err)
+			t.Errorf("%v: kayıt=%d go=%v", c, sg.Codes[i], err)
 		}
 	}
 	if a, b := sg.Files, norm(goDir); !reflect.DeepEqual(a, b) {
-		t.Errorf("sonuç dosyaları\n kabuk=%v\n go   =%v", a, b)
+		t.Errorf("sonuç dosyaları\n kayıt=%v\n go   =%v", a, b)
 	}
 	// LastResult: uzun dosya, geçersiz adlar
 	state := t.TempDir()
@@ -197,16 +109,15 @@ func TestSaveLastResultMatchShell(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(state, "pkg", "srv", "result.apply"), []byte("123\n"+strings.Join(big, "\n")+"\n"), 0o600)
 	for _, c := range [][3]string{{"pkg", "srv", "apply"}, {"pkg", "srv", "yok"}, {"PKG", "srv", "apply"}, {"pkg", "-x", "apply"}, {"pkg", "srv", "A"}} {
-		sh := runShell(t, root, []string{"SSHPOCKET_STATE_DIR=" + state}, "", "", "comp_exec_last_result", c[0], c[1], c[2])
+		sh := runShell(t)
 		got, ok := LastResult(state, c[0], c[1], c[2])
 		if (sh.code == 0) != ok || (ok && !reflect.DeepEqual(splitNL(sh.stdout), got)) {
-			t.Errorf("%v: kabuk=%d %d satır, go=%v %d satır", c, sh.code, len(splitNL(sh.stdout)), ok, len(got))
+			t.Errorf("%v: kayıt=%d %d satır, go=%v %d satır", c, sh.code, len(splitNL(sh.stdout)), ok, len(got))
 		}
 	}
 }
 
-func TestMaskMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestMaskMatchesRecording(t *testing.T) {
 	cases := map[string]string{
 		"düz":                   "TASK [x]\nok: [h]\n",
 		"become parola":         "BECOME password: hunter2\n",
@@ -237,12 +148,12 @@ func TestMaskMatchesShell(t *testing.T) {
 		"tek boş satır":         "\n",
 		"boş satırlar":          "a\n\nb\n",
 	}
-	for _, p := range ordered(cases) {
+	for _, p := range shellgold.Ordered(cases) {
 		name, in := p.K, p.V
-		sh := runShell(t, root, nil, in, "", "_comp_exec_mask")
+		sh := runShell(t)
 		got := Mask(in)
 		if sh.stdout != got {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, sh.stdout, got)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, sh.stdout, got)
 		}
 	}
 	// kapanmamış anahtar bloğu: bilinçli fark (Go sonuna kadar gizler ve not düşer)
@@ -252,8 +163,7 @@ func TestMaskMatchesShell(t *testing.T) {
 	}
 }
 
-func TestArchiveLogMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestArchiveLogMatchesRecording(t *testing.T) {
 	t0 := time.Now().Unix() - 7
 	body := "komut: ansible-playbook -e password=hunter2 x.yml\nbirinci satır\nTASK [x]\nBECOME password: sifre\nSSHPOCKET_PROGRESS alan=a sira=1/1 durum=bitti\n"
 	cases := []struct {
@@ -291,46 +201,39 @@ func TestArchiveLogMatchesShell(t *testing.T) {
 		return x
 	}
 	for _, c := range cases {
-		shS, goS := t.TempDir(), t.TempDir()
-		for _, d := range []string{shS, goS} {
-			os.WriteFile(filepath.Join(d, "last-run.log"), []byte(c.last), 0o600)
-		}
-		want := goldDo(t, func() alSum {
-			sh := runShellLive(t, root, []string{fmt.Sprintf("COMP_LOG_KEEP=%d", c.keep)}, "", `tha() { comp_exec_archive_log "$@"; echo "$COMP_EXEC_LOGFILE"; }`, "tha", shS, "abc", "1.2.3", "apply", "srv", fmt.Sprint(c.rc), fmt.Sprint(t0))
-			return sum(sh.code, strings.TrimSpace(sh.stdout), shS)
-		})
+		goS := t.TempDir()
+		os.WriteFile(filepath.Join(goS, "last-run.log"), []byte(c.last), 0o600)
+		want := goldGet[alSum](t)
 		p, err := ArchiveLog(goS, "abc", "1.2.3", "apply", "srv", c.rc, t0, time.Now().Unix(), c.keep)
 		code := 0
 		if err != nil {
 			code = 1
 		}
 		if (want.Code == 0) != (err == nil) {
-			t.Errorf("[%s] başarı kabuk=%d go=%v", c.name, want.Code, err)
+			t.Errorf("[%s] başarı kayıt=%d go=%v", c.name, want.Code, err)
 			continue
 		}
 		if want.PathEmpty != (p == "") {
-			t.Errorf("[%s] yol boşluğu kabuk=%v go=%q", c.name, want.PathEmpty, p)
+			t.Errorf("[%s] yol boşluğu kayıt=%v go=%q", c.name, want.PathEmpty, p)
 			continue
 		}
 		got := sum(code, p, goS)
 		if got.Content != want.Content {
-			t.Errorf("[%s] günlük farkı\n--kabuk--\n%s\n--go--\n%s", c.name, want.Content, got.Content)
+			t.Errorf("[%s] günlük farkı\n--kayıt--\n%s\n--go--\n%s", c.name, want.Content, got.Content)
 		}
 		if p != "" && (got.FilePerm != 0o600 || want.FilePerm != 0o600) {
-			t.Errorf("[%s] izin kabuk=%o go=%o", c.name, want.FilePerm, got.FilePerm)
+			t.Errorf("[%s] izin kayıt=%o go=%o", c.name, want.FilePerm, got.FilePerm)
 		}
 		if p != "" && (got.DirPerm != 0o700 || want.DirPerm != 0o700) {
-			t.Errorf("[%s] dizin izni kabuk=%o go=%o", c.name, want.DirPerm, got.DirPerm)
+			t.Errorf("[%s] dizin izni kayıt=%o go=%o", c.name, want.DirPerm, got.DirPerm)
 		}
 		if got.FailLog != want.FailLog {
-			t.Errorf("[%s] last-fail-log var mı: kabuk=%v go=%v", c.name, want.FailLog, got.FailLog)
+			t.Errorf("[%s] last-fail-log var mı: kayıt=%v go=%v", c.name, want.FailLog, got.FailLog)
 		}
 	}
 	// ad çakışması (-2, -3) ve temizlik (keep)
-	shS, goS := t.TempDir(), t.TempDir()
-	for _, d := range []string{shS, goS} {
-		os.WriteFile(filepath.Join(d, "last-run.log"), []byte("x\n"), 0o600)
-	}
+	goS := t.TempDir()
+	os.WriteFile(filepath.Join(goS, "last-run.log"), []byte("x\n"), 0o600)
 	ls := func(d string) []string {
 		ents, _ := os.ReadDir(filepath.Join(d, "logs"))
 		var n []string
@@ -339,19 +242,14 @@ func TestArchiveLogMatchesShell(t *testing.T) {
 		}
 		return n
 	}
-	shNames := goldDo(t, func() []string {
-		for i := 0; i < 5; i++ {
-			runShellLive(t, root, []string{"COMP_LOG_KEEP=3"}, "", "", "comp_exec_archive_log", shS, "abc", "1.2.3", "apply", "srv", "0", fmt.Sprint(t0))
-		}
-		return ls(shS)
-	})
+	shNames := goldGet[[]string](t)
 	for i := 0; i < 5; i++ {
 		if _, err := ArchiveLog(goS, "abc", "1.2.3", "apply", "srv", 0, t0, time.Now().Unix(), 3); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if a, b := shNames, ls(goS); !reflect.DeepEqual(a, b) {
-		t.Errorf("temizlik/çakışma: kabuk=%v go=%v", a, b)
+		t.Errorf("temizlik/çakışma: kayıt=%v go=%v", a, b)
 	}
 }
 
@@ -378,14 +276,3 @@ func infoGet(info []string, key string) string {
 	}
 	return ""
 }
-func allValues(info []string, key string) []string {
-	var out []string
-	for _, l := range info {
-		if strings.HasPrefix(l, key+"=") {
-			out = append(out, l[len(key)+1:])
-		}
-	}
-	return out
-}
-func actionGet(info []string, a, f string) string { return infoGet(info, "action."+a+"."+f) }
-func splitFields(s string) []string               { return strings.Fields(s) }

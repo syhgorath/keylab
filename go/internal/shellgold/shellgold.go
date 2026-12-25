@@ -1,11 +1,9 @@
-// Package shellgold: kabuk referansıyla karşılaştırmalı testler için kayıt/oynatma ("altın dosya").
+// Package shellgold: dondurulmuş eski-motor kayıtları ("altın dosya") için oynatma.
 //
-// Eskiden bu testler her koşuda referans/kabuk motorunu çalıştırırdı. Artık kabuğun çıktısı bir kez KAYDEDİLİR (testdata/*.json)
-// ve testler Go sonucunu kayıtla karşılaştırır; referans/kabuk depodan silindi.
-//
-//	Oynatma (varsayılan, CI):  kayıttan okur; kayıt yoksa test başarısız olur (anahtar iletide).
-//	Kayıt: KEYLAB_KAYIT_KABUK=1 go test ./internal/<paket> — eski motor gerekir (depodan silindi: `git checkout kabuk-referansi -- referans/kabuk`);
-//	yürütmeyi çalıştırır ve dosyayı yeniden yazar.
+// Eski kabuk/Python motoru emekliye ayrıldı. Testler Go sonucunu testdata/*.json içindeki kayıtlarla karşılaştırır; bu kayıtlar
+// eski motorun bir kez kaydedilmiş çıktılarıdır (iletiler KeyLab ifadesine çevrilmiştir) ve regresyon güvencesi olarak durur.
+// Bu kayıtları oynatan testlerin adı *MatchesRecording ile biter; hata iletilerindeki "kayıt=" kayıtlı eski-motor sonucudur, "go=" bugünkü Go sonucudur.
+// Yeni kayıt alınmaz: davranış bilerek değişirse ilgili kayıt elle güncellenir. Eski motorun kendisi `kabuk-referansi` etiketinde durur.
 //
 // Anahtar, çağıranın ürettiği DETERMİNİSTİK metindir (girdi içeriği, argümanlar; geçici klasör yolu, rastgele değer YOK).
 package shellgold
@@ -22,93 +20,39 @@ import (
 
 // Store: tek bir altın dosya.
 type Store struct {
-	path   string
-	mu     sync.Mutex
-	data   map[string]json.RawMessage
-	record bool
-	dirty  bool
-	seq    map[string]int
+	mu   sync.Mutex
+	data map[string]json.RawMessage
+	seq  map[string]int
 }
 
-// Open: testdata/<ad>.json dosyasını açar. Kayıt modunda test bitince değişiklikleri yazar.
+// Open: testdata/<ad>.json dosyasını açar.
 func Open(t testing.TB, ad string) *Store {
 	t.Helper()
-	s := &Store{path: filepath.Join("testdata", ad+".json"), data: map[string]json.RawMessage{}, seq: map[string]int{}, record: os.Getenv("KEYLAB_KAYIT_KABUK") == "1"}
-	b, err := os.ReadFile(s.path)
-	if s.record {
-		// kayıt modunda mevcut dosya yüklenir: aynı dosyayı paylaşan testler birbirini ezmez (eski kayıtları silmek için dosyayı silin)
-		if err == nil {
-			_ = json.Unmarshal(b, &s.data)
-		}
-	} else {
-		if err != nil {
-			t.Fatalf("altın dosya okunamadı (%v); kaydetmek için KEYLAB_KAYIT_KABUK=1 ile çalıştırın (eski motor gerekir: git checkout kabuk-referansi -- referans/kabuk)", err)
-		}
-		if err := json.Unmarshal(b, &s.data); err != nil {
-			t.Fatalf("altın dosya bozuk: %v", err)
-		}
+	s := &Store{data: map[string]json.RawMessage{}, seq: map[string]int{}}
+	b, err := os.ReadFile(filepath.Join("testdata", ad+".json"))
+	if err != nil {
+		t.Fatalf("altın dosya okunamadı: %v", err)
 	}
-	t.Cleanup(func() { s.flush(t) })
+	if err := json.Unmarshal(b, &s.data); err != nil {
+		t.Fatalf("altın dosya bozuk: %v", err)
+	}
 	return s
 }
 
-// Do: kayıt modunda run()'ı çalıştırıp sonucu saklar; oynatmada kayıtlı sonucu döndürür.
-func Do[T any](t testing.TB, s *Store, key string, run func() T) T {
+// Get: anahtarın kayıtlı sonucunu döndürür; kayıt yoksa test başarısız olur.
+func Get[T any](t testing.TB, s *Store, key string) T {
 	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.record {
-		v := run()
-		b, err := json.Marshal(v)
-		if err != nil {
-			t.Fatalf("kayıt serileştirilemedi: %v", err)
-		}
-		s.data[key] = b
-		s.dirty = true
-		s.flush(t) // kayıt modunda hemen yaz: alt testlerin Cleanup sırası ve paylaşılan paket düzeyi mağazalar için güvenli
-		return v
-	}
 	raw, ok := s.data[key]
 	if !ok {
-		t.Fatalf("kayıtlı kabuk sonucu yok (anahtar %q); KEYLAB_KAYIT_KABUK=1 ile yeniden kaydedin", key)
+		t.Fatalf("kayıtlı sonuç yok (anahtar %q); kayıt dosyası elle güncellenmeli", key)
 	}
 	var v T
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatalf("kayıt çözülemedi: %v", err)
 	}
 	return v
-}
-
-func (s *Store) flush(t testing.TB) {
-	if !s.record || !s.dirty {
-		return
-	}
-	keys := make([]string, 0, len(s.data))
-	for k := range s.data {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	ordered := make([]byte, 0, 1024)
-	ordered = append(ordered, "{\n"...)
-	for i, k := range keys {
-		kb, _ := json.Marshal(k)
-		ordered = append(ordered, ' ', ' ')
-		ordered = append(ordered, kb...)
-		ordered = append(ordered, ": "...)
-		ordered = append(ordered, s.data[k]...)
-		if i < len(keys)-1 {
-			ordered = append(ordered, ',')
-		}
-		ordered = append(ordered, '\n')
-	}
-	ordered = append(ordered, "}\n"...)
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		t.Errorf("testdata klasörü: %v", err)
-		return
-	}
-	if err := os.WriteFile(s.path, ordered, 0o644); err != nil {
-		t.Errorf("altın dosya yazılamadı: %v", err)
-	}
 }
 
 // Next: aynı testte sırayla çağrılan kabuk çalışmaları için deterministik anahtar (test adı + sıra numarası).
@@ -123,4 +67,40 @@ func (s *Store) Next(t testing.TB) string {
 	}
 	s.seq[name]++
 	return fmt.Sprintf("%s#%d", name, s.seq[name])
+}
+
+// Gold: tembel açılan altın dosya (paket başına bir tane; ad testdata/<ad>.json).
+type Gold struct {
+	name  string
+	once  sync.Once
+	store *Store
+}
+
+// NewGold: testdata/<ad>.json'u ilk kullanımda açacak altın dosya tanımı.
+func NewGold(name string) *Gold { return &Gold{name: name} }
+
+// GoldGet: g'nin altın dosyasında anahtar = test adı + sıra ile kayıtlı sonucu döndürür.
+func GoldGet[T any](g *Gold, t *testing.T) T {
+	t.Helper()
+	g.once.Do(func() { g.store = Open(t, g.name) })
+	return Get[T](t, g.store, g.store.Next(t))
+}
+
+// KV, Ordered: harita gezintisini deterministik yapar (altın dosya anahtarı sıraya bağlıdır).
+type KV[V any] struct {
+	K string
+	V V
+}
+
+func Ordered[V any](m map[string]V) []KV[V] {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]KV[V], 0, len(keys))
+	for _, k := range keys {
+		out = append(out, KV[V]{k, m[k]})
+	}
+	return out
 }

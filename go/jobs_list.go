@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"sort"
 )
@@ -40,6 +39,5 @@ func (a *App) jobSummaries() (list []jobSummary, running string, runningIDs []st
 
 func (a *App) jobsHandler(w http.ResponseWriter, r *http.Request) {
 	list, running, ids := a.jobSummaries()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"jobs": list, "running": running, "runningIds": ids})
+	writeJSON(w, map[string]any{"jobs": list, "running": running, "runningIds": ids})
 }

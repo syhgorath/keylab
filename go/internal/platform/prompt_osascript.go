@@ -39,7 +39,7 @@ func AppleScriptQuote(s string) string {
 func askpassScript(prompt string) string {
 	return "tell application \"System Events\"\n" +
 		"activate\n" +
-		"set r to text returned of (display dialog " + AppleScriptQuote(SanitizePrompt(prompt)) + " with title \"sshpocket\" default answer \"\" with hidden answer buttons {\"İptal\", \"Tamam\"} default button \"Tamam\" cancel button \"İptal\" with icon caution)\n" +
+		"set r to text returned of (display dialog " + AppleScriptQuote(SanitizePrompt(prompt)) + " with title \"KeyLab\" default answer \"\" with hidden answer buttons {\"İptal\", \"Tamam\"} default button \"Tamam\" cancel button \"İptal\" with icon caution)\n" +
 		"end tell\n" +
 		"return r"
 }

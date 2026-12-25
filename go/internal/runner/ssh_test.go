@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"keylab/internal/shellgold"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,18 +52,17 @@ func realKey(t *testing.T, dir string) (priv, pubLine string) {
 	return priv, f[0] + " " + f[1]
 }
 
-func TestKnownHostMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestKnownHostMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	_, pub := realKey(t, dir)
 	kh := filepath.Join(dir, "known_hosts")
 	os.WriteFile(kh, []byte("10.0.0.5 "+pub+"\n[10.0.0.6]:2222 "+pub+"\n"), 0o600)
 	for _, c := range [][2]string{{"10.0.0.5", "22"}, {"10.0.0.6", "2222"}, {"10.0.0.6", "22"}, {"10.0.0.5", "2222"}, {"10.9.9.9", "22"}} {
 		for _, file := range []string{kh, filepath.Join(dir, "yok")} {
-			sh := runShell(t, root, nil, "", "", "comp_gate_known_host", c[0], c[1], file)
+			sh := runShell(t)
 			err := KnownHost(c[0], c[1], file)
 			if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != err.Error()) {
-				t.Errorf("%v %s: kabuk=%d %q go=%v", c, filepath.Base(file), sh.code, sh.stderr, err)
+				t.Errorf("%v %s: kayıt=%d %q go=%v", c, filepath.Base(file), sh.code, sh.stderr, err)
 			}
 		}
 	}
@@ -73,8 +73,7 @@ func TestKnownHostMatchesShell(t *testing.T) {
 	}
 }
 
-func TestAgentMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestAgentMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	dir := t.TempDir()
 	priv, _ := realKey(t, dir)
@@ -83,10 +82,10 @@ func TestAgentMatchesShell(t *testing.T) {
 	for _, c := range []struct{ name, agent string }{{"ajanda", "256 " + fp + " (ED25519)\n"}, {"başka anahtar", "256 SHA256:baska (ED25519)\n"}, {"boş", ""}, {"parça", "x" + fp + "y\n"}} {
 		for _, key := range []string{priv, filepath.Join(dir, "yok")} {
 			t.Setenv("FAKE_AGENT", c.agent)
-			sh := runShell(t, root, nil, "", "", "comp_gate_agent", "pfx", key)
+			sh := runShell(t)
 			err := Agent("pfx", key, nil)
 			if (sh.code == 0) != (err == nil) || (err != nil && strings.TrimSpace(sh.stderr) != reTmp.ReplaceAllString(err.Error(), "<T>")) {
-				t.Errorf("%s %s: kabuk=%d %q go=%v", c.name, filepath.Base(key), sh.code, sh.stderr, err)
+				t.Errorf("%s %s: kayıt=%d %q go=%v", c.name, filepath.Base(key), sh.code, sh.stderr, err)
 			}
 		}
 	}
@@ -99,10 +98,9 @@ func TestAgentMatchesShell(t *testing.T) {
 	}
 }
 
-func TestDetectProfileMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestDetectProfileMatchesRecording(t *testing.T) {
 	fakeBin(t)
-	for _, p := range ordered(map[string]string{
+	for _, p := range shellgold.Ordered(map[string]string{
 		"ubuntu":        "NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"26.04\"\n",
 		"debian":        "ID=debian\nVERSION_ID=\"13\"\n",
 		"büyük harf":    "ID=Ubuntu\nVERSION_ID=\"22.04\"\n",
@@ -119,10 +117,10 @@ func TestDetectProfileMatchesShell(t *testing.T) {
 	}) {
 		name, osrel := p.K, p.V
 		t.Setenv("FAKE_OSREL", osrel)
-		sh := runShell(t, root, nil, "", "", "comp_detect_profile", "10.0.0.5", "22", "root", "/k")
+		sh := runShell(t)
 		got, _, err := DetectProfile("10.0.0.5", "22", "root", "/k")
 		if (sh.code == 0) != (err == nil) || (err == nil && sh.stdout != got) {
-			t.Errorf("[%s] kabuk=%d %q go=%q %v", name, sh.code, sh.stdout, got, err)
+			t.Errorf("[%s] kayıt=%d %q go=%q %v", name, sh.code, sh.stdout, got, err)
 		}
 	}
 	t.Setenv("FAKE_OSREL", "ID=ubuntu\nVERSION_ID=1\n")
@@ -133,16 +131,15 @@ func TestDetectProfileMatchesShell(t *testing.T) {
 	}
 }
 
-func TestDetectSudoWSMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestDetectSudoWSMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	for _, out := range []string{"SSHPOCKET_SUDO_WS=yes\n", "", "baska\n", "x SSHPOCKET_SUDO_WS=yes\n", "SSHPOCKET_SUDO_WS=yes\nextra\n", "SSHPOCKET_SUDO_WS=no\n"} {
 		for _, rc := range []string{"0", "1"} {
 			t.Setenv("FAKE_SUDOWS", out)
 			t.Setenv("FAKE_RC", rc)
-			sh := runShell(t, root, nil, "", "", "comp_detect_sudo_ws", "h", "22", "u", "/k")
+			sh := runShell(t)
 			if got := DetectSudoWS("h", "22", "u", "/k"); (sh.code == 0) != got {
-				t.Errorf("%q rc=%s: kabuk=%d go=%v", out, rc, sh.code, got)
+				t.Errorf("%q rc=%s: kayıt=%d go=%v", out, rc, sh.code, got)
 			}
 		}
 	}
@@ -161,8 +158,7 @@ func normClock(s string, exactMinutes bool) string {
 	return s
 }
 
-func TestWarnClockSkewMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestWarnClockSkewMatchesRecording(t *testing.T) {
 	fakeBin(t)
 	dir := t.TempDir()
 	priv, _ := realKey(t, dir)
@@ -171,7 +167,7 @@ func TestWarnClockSkewMatchesShell(t *testing.T) {
 		off  int64
 		tail string
 	}
-	for _, p := range ordered(map[string]skewCase{
+	for _, p := range shellgold.Ordered(map[string]skewCase{
 		"uyarı yok": {10, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "60 sn": {60, ""},
 		"10 dk geride": {-600, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "10 dk ileride ntp kapalı": {600, "Timezone=UTC\nNTPSynchronized=no\n"},
 		"tam 1 saat": {-3600, "Timezone=Europe/Istanbul\nNTPSynchronized=yes\n"}, "3 saat": {10800, "NTPSynchronized=yes\n"},
@@ -183,13 +179,13 @@ func TestWarnClockSkewMatchesShell(t *testing.T) {
 			epoch = "abc\n"
 		}
 		t.Setenv("FAKE_CLOCK", epoch+c.tail)
-		sh := runShell(t, root, nil, "", "", "comp_warn_clock_skew", "10.0.0.5", "2222", "root", priv)
+		sh := runShell(t)
 		var sb strings.Builder
 		WarnClockSkew("10.0.0.5", "2222", "root", priv, nil, &sb)
 		// ±1-2 sn kayması: dakika sayıları yuvarlama sınırında değilse aynı; zaman damgaları normalize
 		a, b := normClock(sh.stderr, false), normClock(reTmp.ReplaceAllString(sb.String(), "<T>"), false)
 		if a != b {
-			t.Errorf("[%s]\n kabuk=%q\n go   =%q", name, a, b)
+			t.Errorf("[%s]\n kayıt=%q\n go   =%q", name, a, b)
 		}
 	}
 	// hata: ssh başarısız → sessiz
@@ -210,8 +206,7 @@ func mustRun(t *testing.T, name string, args ...string) string {
 	return string(out)
 }
 
-func TestSSHHintMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestSSHHintMatchesRecording(t *testing.T) {
 	dir := t.TempDir()
 	texts := []string{
 		"", "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nx", "Offending ED25519 key in /home/u/.ssh/known_hosts:3", "No ED25519 host key is known for 10.0.0.5 and you have requested strict checking.",
@@ -224,10 +219,10 @@ func TestSSHHintMatchesShell(t *testing.T) {
 	for i, tx := range texts {
 		f := filepath.Join(dir, fmt.Sprintf("e%d", i))
 		os.WriteFile(f, []byte(tx), 0o600)
-		sh := runShell(t, root, nil, "", "", "comp_ssh_hint", f)
+		sh := runShell(t)
 		got := SSHHint([]byte(tx))
 		if want := strings.TrimSuffix(sh.stdout, "\n"); want != got {
-			t.Errorf("#%d %q:\n kabuk=%q\n go   =%q", i, tx, want, got)
+			t.Errorf("#%d %q:\n kayıt=%q\n go   =%q", i, tx, want, got)
 		}
 	}
 }

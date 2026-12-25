@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Haftalık tam koşu (macOS dahil): GitHub runner imajı kendiliğinden güncellenir; kod değişmese de macOS'ta bir şey bozulursa PR beklemeden yakalanır.
+  schedule:
+    - cron: '0 6 * * 1' # her pazartesi 06:00 UTC
+  workflow_dispatch: # elle: Actions → ci → Run workflow
 
 permissions:
   contents: read
@@ -13,7 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, macos-latest]
+        # macOS runner kapasitesi yetmediği için macOS yalnız haftalık zamanlamada ve elle koşar; PR'larda ve main'e birleşmede yalnız Linux.
+        # Geri almak için: main'de de macOS isteniyorsa koşulu `github.event_name != 'pull_request'` yapın.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-26.04","macos-latest"]' || '["ubuntu-26.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

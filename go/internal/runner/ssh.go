@@ -56,7 +56,7 @@ func KnownHost(host, port, knownHosts string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("Sunucunun host key'i tanınmıyor (%s). Önce sshpocket ile bir kez bağlanıp host key'i kabul edin.", q)
+	return fmt.Errorf("Sunucunun host key'i tanınmıyor (%s). Önce KeyLab ile bir kez bağlanıp host key'i kabul edin.", q)
 }
 
 // Agent: anahtar ssh-agent'ta mı (değilse addRetry ile eklemeyi dener; addRetry nil olabilir).
@@ -252,7 +252,7 @@ func SSHHint(stderrText []byte) string {
 	case has("REMOTE HOST IDENTIFICATION HAS CHANGED") || reHintOffending.MatchString(msg):
 		return "Sunucunun host key'i DEĞİŞMİŞ. Sunucu yeniden kurulduysa eski kaydı silin (ssh-keygen -R); aksi halde araya girilmiş olabilir, bağlanmayın."
 	case reHintNoHost.MatchString(msg) || has("Host key verification failed"):
-		return "Host key doğrulanamadı. Önce sshpocket'in Bağlan seçeneğiyle bu sunucuya bir kez bağlanıp host key'i kabul edin."
+		return "Host key doğrulanamadı. Önce KeyLab'ın Bağlan seçeneğiyle bu sunucuya bir kez bağlanıp host key'i kabul edin."
 	case has("Too many authentication failures"):
 		return "Çok fazla kimlik doğrulama denemesi (sunucuda MaxAuthTries düşük olabilir). ssh-agent'ta çok anahtar varsa ssh-add -D ile temizleyin."
 	case has("Permission denied (keyboard-interactive"):

@@ -81,7 +81,7 @@ SSHPOCKET_SIGNING_KEY="$KEY" bash go/scripts/build-release.sh   # (depoda çalı
 U="go/dist/keylab-$VERSION-darwin-arm64"
 [ -f "$U" ] && [ -f "$U.sig" ] || die "arm64 ikili ya da imzası üretilmedi"
 [ -f "go/dist/keylab-$VERSION-macos.zip" ] && [ -f "go/dist/keylab-$VERSION-macos.zip.sig" ] || die "KeyLab.app zip'i ya da imzası üretilmedi"
-"$U" version 2>&1 | grep -qF "$VERSION" || die "$U version çıktısında $VERSION yok"
+grep -qF "$VERSION" <<<"$("$U" version 2>&1)" || die "$U version çıktısında $VERSION yok"
 
 assets=()
 for f in go/dist/*-"$VERSION"-darwin-* "go/dist/keylab-$VERSION-macos.zip"; do

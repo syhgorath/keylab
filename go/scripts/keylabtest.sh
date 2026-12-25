@@ -219,7 +219,7 @@ izinli_adres() {
     case "$a" in 127.0.0.1|localhost|::1|"[::1]") return 0 ;; esac
     # shellcheck disable=SC2086 # bilerek: boşlukla/virgülle ayrılmış liste kelimelere bölünür
     for l in ${KEYLABTEST_IZINLI//,/ }; do [ "$l" = "$a" ] && return 0; done
-    [ -f "$KT/lab-hosts" ] && sed 's/#.*//; s/[[:space:]]//g' "$KT/lab-hosts" | grep -qxF "$a" && return 0
+    [ -f "$KT/lab-hosts" ] && grep -qxF "$a" < <(sed 's/#.*//; s/[[:space:]]//g' "$KT/lab-hosts") && return 0
     return 1
 }
 BAD=""; NSRV=0

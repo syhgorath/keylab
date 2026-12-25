@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"keylab/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,12 +54,11 @@ func goodApp(ver string) []zent {
 }
 
 type appFx struct {
-	e       *env
-	app     string
-	u       *Updater
-	steps   []string
-	pubZip  func(ver string, zipBytes []byte, signWith, ns string)
-	version string
+	e      *env
+	app    string
+	u      *Updater
+	steps  []string
+	pubZip func(ver string, zipBytes []byte, signWith, ns string)
 }
 
 func newAppFx(t *testing.T) *appFx {
@@ -134,7 +134,7 @@ func TestApplyAppReplacesWholeBundleAndKeepsOneBackup(t *testing.T) {
 func TestApplyAppRefusesBadSignatureTamperingAndWrongNamespace(t *testing.T) {
 	for name, mut := range map[string]func(f *appFx){
 		"yanlış anahtar": func(f *appFx) {
-			p2, _ := keypair(t, f.e.dir, "other")
+			p2, _ := testutil.Keypair(t, f.e.dir, "other")
 			f.pubZip("1.2.0", mkZip(t, goodApp("1.2.0")), p2, Namespace)
 		},
 		"yanlış ad alanı": func(f *appFx) { f.pubZip("1.2.0", mkZip(t, goodApp("1.2.0")), f.e.priv, "sshpocket-component") },

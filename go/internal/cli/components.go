@@ -304,8 +304,11 @@ func (c *Components) latestVersion(repo string) (string, bool) {
 	return rel[0].Tag[1:], true
 }
 
+// httpTransport: testlerde yerel TLS sunucusuna bağlanmak içindir; üretimde nil (varsayılan taşıma).
+var httpTransport http.RoundTripper
+
 func httpClient() *http.Client {
-	return &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Timeout: 15 * time.Second, Transport: httpTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // HTTPHead: HTTPS başlık isteği; Location değerini verir (yönlendirme izlenmez).
@@ -357,8 +360,8 @@ func (c *Components) CheckNew() int {
 			continue
 		}
 		if trust.VersionCmp(latest, e.Version) == 1 {
-			c.out("🆕 %s: %s yayınlanmış (sshpocket'ın kilidi: %s).\n", id, latest, e.Version)
-			c.out("   Yeni sürüm, yeni bir sshpocket sürümüyle (kilit güncellenince) gelir; şimdi kurulmaz.\n")
+			c.out("🆕 %s: %s yayınlanmış (KeyLab'ın kilidi: %s).\n", id, latest, e.Version)
+			c.out("   Yeni sürüm, yeni bir KeyLab sürümüyle (kilit güncellenince) gelir; şimdi kurulmaz.\n")
 		} else {
 			c.out("✅ %s: güncel (%s)\n", id, e.Version)
 		}
@@ -366,9 +369,8 @@ func (c *Components) CheckNew() int {
 	return 0
 }
 
-// Prune, comp_cli_prune.
-func (c *Components) Prune(args []string) int {
-	yes, dry := false, false
+// parsePruneArgs: prune bayrakları; tanınmayan bayrak ok=false.
+func parsePruneArgs(args []string) (yes, dry, ok bool) {
 	for _, a := range args {
 		switch a {
 		case "--yes":
@@ -376,70 +378,113 @@ func (c *Components) Prune(args []string) int {
 		case "--dry-run":
 			dry = true
 		default:
-			c.err("kullanım: --components prune [--yes] [--dry-run]\n")
-			return 2
+			return false, false, false
 		}
 	}
-	ents, _ := os.ReadDir(c.Dir)
+	return yes, dry, true
+}
+
+// installedIDs: bileşen klasöründeki geçerli, bağlantı olmayan paket klasörlerinin adları (sıralı).
+func installedIDs(dir string) []string {
+	ents, _ := os.ReadDir(dir)
 	var ids []string
 	for _, e := range ents {
-		li, err := os.Lstat(filepath.Join(c.Dir, e.Name()))
+		li, err := os.Lstat(filepath.Join(dir, e.Name()))
 		if err != nil || !li.IsDir() || li.Mode()&os.ModeSymlink != 0 || !trust.IDValid(e.Name()) {
 			continue
 		}
 		ids = append(ids, e.Name())
 	}
 	sort.Strings(ids)
+	return ids
+}
+
+// previousVersion: cur'dan küçük sürümlerin en büyüğü ("" yoksa).
+func previousVersion(vers []string, cur string) string {
+	prev := ""
+	for _, v := range vers {
+		if trust.VersionCmp(v, cur) == -1 && (prev == "" || trust.VersionCmp(v, prev) == 1) {
+			prev = v
+		}
+	}
+	return prev
+}
+
+// planPrune: tek paketin durumunu yazar ve silinecek sürümleri döndürür (etkin, önceki ve kilit sürümü kalır).
+func (c *Components) planPrune(lock *trust.Lock, id string) []string {
+	base := filepath.Join(c.Dir, id)
+	cur := trust.InstalledVersion(c.Dir, id)
+	if cur == "" {
+		c.out("  %s: etkin sürüm (current) yok; dokunulmadı\n", id)
+		return nil
+	}
+	lockv := ""
+	if lock != nil {
+		if e, ok := lock.Get(id); ok {
+			lockv = e.Version
+		}
+	}
+	vers := versionDirs(base)
+	prev := previousVersion(vers, cur)
+	var rmList []string
+	keep := 0
+	for _, v := range vers {
+		if v == cur || v == prev || v == lockv {
+			keep++
+		} else {
+			rmList = append(rmList, v)
+		}
+	}
+	if len(rmList) == 0 {
+		c.out("  %s: temiz (kalan %d sürüm; etkin %s)\n", id, keep, cur)
+		return nil
+	}
+	pv, lv := prev, lockv
+	if pv == "" {
+		pv = "-"
+	}
+	if lv == "" {
+		lv = "-"
+	}
+	c.out("  %s: etkin %s, önceki %s, kilit %s KALIR; silinecek: %s \n", id, cur, pv, lv, strings.Join(rmList, " "))
+	return rmList
+}
+
+// pruneRemoval: silinecek tek sürüm klasörü.
+type pruneRemoval struct{ id, v string }
+
+// applyPrune: sürüm klasörlerini (bağlantı değilse) siler, artık .files dosyasıyla birlikte.
+func (c *Components) applyPrune(removals []pruneRemoval) {
+	for _, r := range removals {
+		base := filepath.Join(c.Dir, r.id)
+		li, err := os.Lstat(filepath.Join(base, r.v))
+		if err != nil || !li.IsDir() || li.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(base, r.v)) == nil {
+			os.Remove(filepath.Join(base, r.v+".files"))
+			c.out("silindi: %s %s\n", r.id, r.v)
+		}
+	}
+}
+
+// Prune, comp_cli_prune.
+func (c *Components) Prune(args []string) int {
+	yes, dry, ok := parsePruneArgs(args)
+	if !ok {
+		c.err("kullanım: --components prune [--yes] [--dry-run]\n")
+		return 2
+	}
+	ids := installedIDs(c.Dir)
 	if len(ids) == 0 {
 		c.out("Kurulu paket yok.\n")
 		return 0
 	}
 	lock, _ := trust.LoadLock(c.LockPath)
-	type rm struct{ id, v string }
-	var removals []rm
+	var removals []pruneRemoval
 	for _, id := range ids {
-		base := filepath.Join(c.Dir, id)
-		cur := trust.InstalledVersion(c.Dir, id)
-		if cur == "" {
-			c.out("  %s: etkin sürüm (current) yok; dokunulmadı\n", id)
-			continue
-		}
-		lockv := ""
-		if lock != nil {
-			if e, ok := lock.Get(id); ok {
-				lockv = e.Version
-			}
-		}
-		vers := versionDirs(base)
-		prev := ""
-		for _, v := range vers {
-			if trust.VersionCmp(v, cur) == -1 && (prev == "" || trust.VersionCmp(v, prev) == 1) {
-				prev = v
-			}
-		}
-		var rmList []string
-		keep := 0
-		for _, v := range vers {
-			if v == cur || v == prev || v == lockv {
-				keep++
-			} else {
-				rmList = append(rmList, v)
-			}
-		}
-		if len(rmList) == 0 {
-			c.out("  %s: temiz (kalan %d sürüm; etkin %s)\n", id, keep, cur)
-			continue
-		}
-		pv, lv := prev, lockv
-		if pv == "" {
-			pv = "-"
-		}
-		if lv == "" {
-			lv = "-"
-		}
-		c.out("  %s: etkin %s, önceki %s, kilit %s KALIR; silinecek: %s \n", id, cur, pv, lv, strings.Join(rmList, " "))
-		for _, v := range rmList {
-			removals = append(removals, rm{id, v})
+		for _, v := range c.planPrune(lock, id) {
+			removals = append(removals, pruneRemoval{id, v})
 		}
 	}
 	if len(removals) == 0 {
@@ -454,17 +499,7 @@ func (c *Components) Prune(args []string) int {
 		c.out("Atlandı.\n")
 		return 1
 	}
-	for _, r := range removals {
-		base := filepath.Join(c.Dir, r.id)
-		li, err := os.Lstat(filepath.Join(base, r.v))
-		if err != nil || !li.IsDir() || li.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		if os.RemoveAll(filepath.Join(base, r.v)) == nil {
-			os.Remove(filepath.Join(base, r.v+".files"))
-			c.out("silindi: %s %s\n", r.id, r.v)
-		}
-	}
+	c.applyPrune(removals)
 	return 0
 }
 

@@ -8,11 +8,10 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/hex"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"keylab/internal/envx"
 	"keylab/internal/platform"
 	"keylab/internal/sshsession"
@@ -25,7 +24,6 @@ import (
 	"syscall"
 	"time"
 
-	"keylab/internal/cli"
 	"keylab/internal/runner"
 )
 
@@ -137,7 +135,7 @@ func (a *App) findServerQuiet(name string) (Server, bool) {
 	return Server{}, false
 }
 
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func shQuote(s string) string { return platform.ShQuote(s) }
 
 func (s Server) sshCmd() string {
 	k := ""
@@ -170,36 +168,57 @@ func defaultStateDir() string {
 	return envx.PickDir(filepath.Join(base, "keylab"), filepath.Join(base, "sshpocket"))
 }
 
-func main() {
-	// Dock/Finder'dan açılınca PATH çıplaktır (Homebrew yok): bilinen araç klasörlerini ekle; alt süreçler (terminal, eylemler, Ansible) devralır
-	platform.EnsureToolPath()
-	// ssh-add bizi SSH_ASKPASS olarak çağırdıysa: Keychain parolasını yaz ve çık (bkz. runner.AskpassMain)
-	if handled, code := runner.AskpassMain(os.Stdout); handled {
+// startOpts: komut satırı bayrakları.
+type startOpts struct {
+	servers, comps, state string
+	noOpen                bool
+	browserMode           string // normalize + etkin kip (auto/default/window)
+}
+
+// parseStartFlags: bayrakları okur ve doğrular; geçersizse mesaj yazıp çıkar.
+func parseStartFlags() startOpts {
+	o, code := parseStartArgs(os.Args[1:], os.Stderr)
+	if code != -1 {
 		os.Exit(code)
 	}
-	if code, ok := subcommand(os.Args[1:]); ok {
-		os.Exit(code)
+	return o
+}
+
+// parseStartArgs: parseStartFlags'in sınanabilir çekirdeği. Dönüş kodu -1: devam; aksi hâlde süreç bu kodla çıkmalı
+// (geçersiz bayrak ve kip 2, -h/-help 0). Hata ve yardım metni errOut'a yazılır.
+func parseStartArgs(args []string, errOut io.Writer) (startOpts, int) {
+	fs := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	servers := fs.String("servers", "", "sunucular klasörü (varsayılan: $KEYLAB_SERVERS, ikilinin yanındaki servers/ [taşınabilir], ~/.keylab/servers)")
+	comps := fs.String("components", "", "components klasörü (varsayılan: sunucular klasörünün yanında)")
+	state := fs.String("state", "", "durum/günlük klasörü (varsayılan: ~/.local/share/keylab; eski sshpocket klasörü varsa o)")
+	noOpen := fs.Bool("no-open", false, "tarayıcıyı açma")
+	browserMode := fs.String("browser", "auto", "tarayıcı: auto = gömülü pencere derlemesinde uygulamanın kendi penceresi, değilse Chrome/Edge/Brave/Chromium varsa KeyLab'a ait ayrı, eklentisiz profille uygulama penceresinde (yoksa sistem tarayıcısı); default = her zaman sistem tarayıcısı")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return startOpts{}, 0
+		}
+		return startOpts{}, 2
 	}
-	servers := flag.String("servers", "", "sunucular klasörü (varsayılan: $KEYLAB_SERVERS, ikilinin yanındaki servers/ [taşınabilir], ~/.keylab/servers)")
-	comps := flag.String("components", "", "components klasörü (varsayılan: sunucular klasörünün yanında)")
-	state := flag.String("state", "", "durum/günlük klasörü (varsayılan: ~/.local/share/keylab; eski sshpocket klasörü varsa o)")
-	noOpen := flag.Bool("no-open", false, "tarayıcıyı açma")
-	browserMode := flag.String("browser", "auto", "tarayıcı: auto = gömülü pencere derlemesinde uygulamanın kendi penceresi, değilse Chrome/Edge/Brave/Chromium varsa KeyLab'a ait ayrı, eklentisiz profille uygulama penceresinde (yoksa sistem tarayıcısı); default = her zaman sistem tarayıcısı")
-	flag.Parse()
 	bm, okMode := normalizeBrowserMode(*browserMode)
 	if !okMode {
-		fmt.Fprintln(os.Stderr, "-browser auto, default ya da window olmalı")
-		os.Exit(2)
+		fmt.Fprintln(errOut, "-browser auto, default ya da window olmalı")
+		return startOpts{}, 2
 	}
 	if bm == "window" && !windowSupported() {
-		fmt.Fprintln(os.Stderr, "bu derlemede pencere kabuğu yok (CGO ve -tags webview ile derlenmeli); -browser auto ya da default kullanın")
-		os.Exit(2)
+		fmt.Fprintln(errOut, "bu derlemede pencere kabuğu yok (CGO ve -tags webview ile derlenmeli); -browser auto ya da default kullanın")
+		return startOpts{}, 2
 	}
 	bm = effectiveBrowserMode(bm, windowSupported())
+	return startOpts{servers: *servers, comps: *comps, state: *state, noOpen: *noOpen, browserMode: bm}, -1
+}
+
+// resolveDataDirs: sunucular, components ve durum klasörlerini belirler; ilk açılışta oluşturur ve paket kilidini hazırlar.
+func resolveDataDirs(o startOpts) (sd, cd, st string) {
 	cwd, _ := os.Getwd()
 	exe := selfExe()
 	onExternal := platform.DefaultVolumes().MountRoot(appBase(exe)) != "" // uygulama USB/harici sürücüde mi?
-	dd, derr := prepareDataDirs(*servers, *comps, envServers(), exe, cwd, onExternal)
+	dd, derr := prepareDataDirs(o.servers, o.comps, envServers(), exe, cwd, onExternal)
 	if derr != nil {
 		fmt.Fprintln(os.Stderr, "veri klasörü oluşturulamadı:", derr)
 		os.Exit(1)
@@ -222,43 +241,43 @@ func main() {
 			fmt.Println("ilk açılış: paket kilidi (components.lock) oluşturuldu; paketler Paketler sayfasından kurulur")
 		}
 	}
-	st := *state
+	st = o.state
 	if st == "" {
 		st = stateDirFor(sd, selfExe())
 	}
-	// eski (düzgün kapanmamış: Cmd+Q, çökme…) oturumların artıkları: yetim özel ssh-agent'lar ve geçici klasörler (bkz. stale.go)
-	stale := cleanStaleSessions(staleEnv{root: os.TempDir(), self: os.Getpid(), procs: platform.ProcessCommands, kill: platform.Terminate, owned: ownedByUs})
-	if stale.Dirs+stale.Agents > 0 {
-		fmt.Printf("önceki oturum düzgün kapanmamıştı: %d geçici klasör silindi, %d özel ssh-agent durduruldu\n", stale.Dirs, stale.Agents)
+	return sd, cd, st
+}
+
+// setupPortableMode: taşınabilir düzende venv/tarayıcı profili geçici klasöre alınır (çıkışta silinir), known_hosts USB'de kalır;
+// misafir kipte özel ssh-agent başlatılır. Dönüş: tarayıcı profili kökü ve çıkışta çağrılacak temizlikler (taşınabilir değilse hepsi boş).
+func setupPortableMode(sd, st string) (traceProf string, traceCleanup, agentStop func()) {
+	if !isPortableLayout(sd, selfExe()) {
+		return "", nil, nil
 	}
-	var traceCleanup, agentStop func()
-	traceProf := ""
-	if isPortableLayout(sd, selfExe()) { // taşınabilir mod: venv/tarayıcı profili geçici klasörde (çıkışta silinir), known_hosts USB'de
-		var terr error
-		traceProf, traceCleanup, terr = setupPortableTraces(st)
-		if terr != nil {
-			fmt.Fprintln(os.Stderr, "uyarı: geçici klasör oluşturulamadı; önbellek ve tarayıcı profili bu bilgisayarın varsayılan yerlerinde tutulacak:", terr)
-		} else if !wantGuestMode(envx.Get("GUEST"), trustedMac()) {
-			if envx.Get("GUEST") == "" { // ortam değişkeni vermeden: işaret dosyası belirledi
-				fmt.Println("taşınabilir mod: bu bilgisayar güvenilir olarak işaretli; Keychain ve kendi ssh-agent'ınız kullanılıyor (Ayarlar > Bu Mac'te Keychain)")
-			}
-		} else { // misafir mod: özel ssh-agent, Keychain yok (KEYLAB_GUEST=0 ya da güvenilir Mac işaretiyle kapatılır)
-			if sock, stop, aerr := platform.StartPrivateAgent(traceProf); aerr != nil {
-				fmt.Fprintln(os.Stderr, "uyarı: özel ssh-agent başlatılamadı; misafir mod kapalı (bu bilgisayarın ssh-agent'ı ve Keychain'i kullanılacak):", aerr)
-			} else {
-				os.Setenv("SSH_AUTH_SOCK", sock)
-				platform.SetGuestMode(true)
-				sweepWebKitNow() // önceki oturumdan (Cmd+Q/çökme) kalan pencere verisi
-				agentStop = stop
-				fmt.Println("taşınabilir mod: özel ssh-agent (anahtarlar yalnız bu oturumda), Keychain kullanılmıyor")
-			}
+	var terr error
+	traceProf, traceCleanup, terr = setupPortableTraces(st)
+	if terr != nil {
+		fmt.Fprintln(os.Stderr, "uyarı: geçici klasör oluşturulamadı; önbellek ve tarayıcı profili bu bilgisayarın varsayılan yerlerinde tutulacak:", terr)
+	} else if !wantGuestMode(envx.Get("GUEST"), trustedMac()) {
+		if envx.Get("GUEST") == "" { // ortam değişkeni vermeden: işaret dosyası belirledi
+			fmt.Println("taşınabilir mod: bu bilgisayar güvenilir olarak işaretli; Keychain ve kendi ssh-agent'ınız kullanılıyor (Ayarlar > Bu Mac'te Keychain)")
+		}
+	} else { // misafir mod: özel ssh-agent, Keychain yok (KEYLAB_GUEST=0 ya da güvenilir Mac işaretiyle kapatılır)
+		if sock, stop, aerr := platform.StartPrivateAgent(traceProf); aerr != nil {
+			fmt.Fprintln(os.Stderr, "uyarı: özel ssh-agent başlatılamadı; misafir mod kapalı (bu bilgisayarın ssh-agent'ı ve Keychain'i kullanılacak):", aerr)
+		} else {
+			os.Setenv("SSH_AUTH_SOCK", sock)
+			platform.SetGuestMode(true)
+			sweepWebKitNow() // önceki oturumdan (Cmd+Q/çökme) kalan pencere verisi
+			agentStop = stop
+			fmt.Println("taşınabilir mod: özel ssh-agent (anahtarlar yalnız bu oturumda), Keychain kullanılmıyor")
 		}
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return traceProf, traceCleanup, agentStop
+}
+
+// newApp: dinleyiciye bağlı uygulama durumunu kurar (jetonlar, ortak SSH oturumu, çıkış temizlikleri).
+func newApp(ln net.Listener, sd, cd, st string, stale staleReport, traceCleanup, agentStop func()) *App {
 	tb := make([]byte, 24)
 	_, _ = rand.Read(tb)
 	bb := make([]byte, 24)
@@ -273,478 +292,90 @@ func main() {
 	app.addCleanup("sessions", sessionStop) // açık ortak bağlantılar önce kapanır
 	app.addCleanup("agent", agentStop)      // önce özel ajanı kapat, sonra geçici klasörü sil
 	app.addCleanup("tmp", traceCleanup)
+	return app
+}
+
+// handleSignals: Ctrl-C / kapatma: terminalleri bitir, geçici klasörü sil, çık.
+func handleSignals(app *App) {
 	sigc := make(chan os.Signal, 1)
 	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	go func() { // Ctrl-C / kapatma: terminalleri bitir, geçici klasörü sil, çık
+	go func() {
 		<-sigc
 		app.killAllTerms()
 		app.runCleanups()
 		sweepWebKitNow()
 		os.Exit(130)
 	}()
+}
 
-	sub, _ := fs.Sub(webFS, "web")
-	mux := http.NewServeMux()
-	mux.Handle("/", app.root(http.FileServer(http.FS(sub))))
-	mux.HandleFunc("/api/home", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		pk, serial := app.packages()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"servers": app.servers(false), "packages": pk, "indexSerial": serial})
-	}))
-	// gömülü terminal (bkz. term.go): hepsi guard'lı; POST uç noktaları CSRF başlığı ister
-	mux.HandleFunc("/api/term/open", app.guard(app.termOpenHandler))
-	mux.HandleFunc("/api/term/ticket", app.guard(app.termTicketHandler))
-	mux.HandleFunc("/api/term/task", app.guard(app.termTaskHandler))
-	mux.HandleFunc("/api/term/stream", app.guard(app.termStreamHandler))
-	mux.HandleFunc("/api/term/input", app.guard(app.termInputHandler))
-	mux.HandleFunc("/api/term/resize", app.guard(app.termResizeHandler))
-	mux.HandleFunc("/api/term/close", app.guard(app.termCloseHandler))
-	mux.HandleFunc("/api/term/list", app.guard(app.termListHandler))
-	mux.HandleFunc("/api/trusted-mac", app.guard(app.trustedMacHandler))
-	mux.HandleFunc("/api/vault", app.guard(app.vaultStatusHandler))
-	mux.HandleFunc("/api/vault/", app.guard(app.vaultActionHandler))
-	mux.HandleFunc("/api/monitor", app.guard(app.monitorHandler))
-	mux.HandleFunc("/api/python", app.guard(app.pythonHandler))
-	mux.HandleFunc("/api/update/check", app.guard(app.updateCheckHandler))
-	mux.HandleFunc("/api/update/status", app.guard(app.updateStatusHandler))
-	mux.HandleFunc("/api/update/apply", app.guard(app.updateApplyHandler))
-	mux.HandleFunc("/api/quit", app.guard(app.quitHandler))
-	mux.HandleFunc("/api/quit/status", app.guard(app.quitStatusHandler))
-	mux.HandleFunc("/api/quit/finish", app.guard(app.quitFinishHandler))
-	mux.HandleFunc("/api/status", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		detail := r.URL.Query().Get("detail") == "1" // ayrıntı: {ad: {up, conn}}; varsayılan eski biçim {ad: up}
-		res := map[string]bool{}
-		det := map[string]map[string]any{}
-		for _, sv := range app.servers(true) {
-			if sv.Checked {
-				res[sv.Name] = sv.Up
-				det[sv.Name] = map[string]any{"up": sv.Up, "conn": sv.Conn}
-			}
+// serveWindow: uygulamanın kendi penceresi (gömülü webview): pencere kapanınca süreç biter; terminaller ve geçici klasör/özel ajan temizlenir.
+func serveWindow(app *App, ln net.Listener, mux *http.ServeMux) {
+	go app.reapTerms()
+	go app.vaultIdleLoop(nil) // boşta kasa kilidi
+	wsrv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := wsrv.Serve(ln); err != nil && err != http.ErrServerClosed {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if detail {
-			_ = json.NewEncoder(w).Encode(det)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(res)
-	}))
-	mux.HandleFunc("/api/server", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		name := r.URL.Query().Get("name")
-		if !reName.MatchString(name) {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		s, ok := app.findServer(name)
-		if !ok {
-			http.Error(w, "sunucu yok", http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		ki, _ := (&cli.Servers{Dir: app.serversDir}).KnockStatus(name) // dizinin değeri yok; yalnızca "bu Mac'te kayıtlı mı"
-		_ = json.NewEncoder(w).Encode(map[string]any{"server": s, "packages": app.packageInfos(s), "knock": ki, "prep": app.prepState(s), "session": app.sessionStateOf(name)})
-	}))
-	mux.HandleFunc("/api/lynis", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		name := r.URL.Query().Get("server")
-		if !reName.MatchString(name) {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		report, list := app.findings(name)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"server": name, "report": report, "lynis": app.lynis(name), "findings": list})
-	}))
-	mux.HandleFunc("/api/packages", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"packages": app.packageOverview(), "servers": app.servers(false)})
-	}))
-	mux.HandleFunc("/api/run", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost {
-			var req struct {
-				Server, Package, Action, Item, Confirm string
-				Snapshot                               bool
-				AckDestructive                         bool
-			}
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil ||
-				!reName.MatchString(req.Server) || !reName.MatchString(req.Package) || !reAction.MatchString(req.Action) ||
-				(req.Item != "" && !reName.MatchString(req.Item)) {
-				http.Error(w, "geçersiz istek", http.StatusBadRequest)
-				return
-			}
-			j, code, err := app.startJob(req.Server, req.Package, req.Action, req.Item, req.Snapshot, req.Confirm, req.AckDestructive)
-			if err != nil {
-				http.Error(w, err.Error(), code)
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": j.ID})
-			return
-		}
-		id := r.URL.Query().Get("id")
-		from := 0
-		fmt.Sscanf(r.URL.Query().Get("from"), "%d", &from)
-		app.jmu.Lock()
-		defer app.jmu.Unlock()
-		j, ok := app.jobs[id]
-		if !ok {
-			http.Error(w, "iş yok", http.StatusNotFound)
-			return
-		}
-		if from < 0 || from > len(j.buf) {
-			from = len(j.buf)
-		}
-		chunk := j.buf[from:]
-		n := len(chunk)
-		if !j.Done {
-			n = validUTF8Prefix(chunk)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": j.ID, "server": j.Server, "package": j.Package, "action": j.Action, "started": j.Started,
-			"text": maskLine2(string(chunk[:n])), "next": from + n, "done": j.Done, "exit": j.Exit})
-	}))
-	// iş bir istem bekliyorsa (parola, e/h, ad onayı) kullanıcının yazdığı satırı pty'ye gönderir. İçerik ASLA günlüğe yazılmaz.
-	// iş parola bekliyorsa: sistem penceresinden alınan parola pty'ye yazılır ve bellekte sıfırlanır. Sayfa parolayı HİÇ görmez.
-	mux.HandleFunc("/api/server-files", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		files, state, err := app.serverFiles(r.URL.Query().Get("name"))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"files": files, "state": state})
-	}))
-	mux.HandleFunc("/api/server-rename", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ Old, New string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil {
-			http.Error(w, "geçersiz istek", http.StatusBadRequest)
-			return
-		}
-		if code, err := app.renameServer(strings.TrimSpace(req.Old), strings.TrimSpace(req.New)); err != nil {
-			http.Error(w, err.Error(), code)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/server-purge", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ Name string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&req) != nil {
-			http.Error(w, "geçersiz istek", http.StatusBadRequest)
-			return
-		}
-		if code, err := app.purgeServerState(req.Name); err != nil {
-			http.Error(w, err.Error(), code)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/server-create", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ Name, Host, User, Port, OS string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
-			http.Error(w, "geçersiz istek", http.StatusBadRequest)
-			return
-		}
-		if code, err := app.createServer(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS)); err != nil {
-			http.Error(w, err.Error(), code)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/jobs", app.guard(app.jobsHandler))
-	mux.HandleFunc("/api/ui-settings", app.guard(app.uiSettingsHandler))
-	mux.HandleFunc("/api/batch", app.guard(app.batchHandler))
-	mux.HandleFunc("/api/batch/options", app.guard(app.batchOptionsHandler))
-	mux.HandleFunc("/api/batch/cancel", app.guard(app.batchCancelHandler))
-	mux.HandleFunc("/api/backup-export", app.guard(app.backupExportHandler))
-	mux.HandleFunc("/api/backup-import", app.guard(app.backupImportHandler))
-	mux.HandleFunc("/api/ssh-config-hosts", app.guard(app.sshConfigHostsHandler))
-	mux.HandleFunc("/api/ssh-config-import", app.guard(app.sshConfigImportHandler))
-	mux.HandleFunc("/api/updates", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		rep, err := app.checkUpdates()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(rep)
-	}))
-	mux.HandleFunc("/api/upgrade", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct {
-			Package, Version string
-			Ack              bool
-		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil || !req.Ack {
-			http.Error(w, "onay gerekli", http.StatusBadRequest)
-			return
-		}
-		j, code, err := app.startUpgrade(req.Package, req.Version)
-		if err != nil {
-			http.Error(w, err.Error(), code)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": j.ID})
-	}))
-	mux.HandleFunc("/api/vars", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost {
-			var req struct {
-				Server, Package, Name, Value, Action string
-				Ack                                  bool
-			}
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil ||
-				!reName.MatchString(req.Server) || !reName.MatchString(req.Package) || (req.Action != "set" && req.Action != "unset") {
-				http.Error(w, "geçersiz istek", http.StatusBadRequest)
-				return
-			}
-			warn, code, err := app.saveVar(req.Server, req.Package, req.Name, req.Value, req.Action, req.Ack)
-			if err != nil {
-				w.WriteHeader(code)
-				_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "needAck": warn != "" && !req.Ack})
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "warn": warn != ""})
-			return
-		}
-		server, pkg := r.URL.Query().Get("server"), r.URL.Query().Get("package")
-		if !reName.MatchString(server) || !reName.MatchString(pkg) {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		list, err := app.varSchemas(server, pkg)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		if list == nil {
-			list = []VarSchema{}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"server": server, "package": pkg, "vars": list})
-	}))
-	mux.HandleFunc("/api/run/askpass", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ ID, Prompt string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		if !app.promptOS().Available() {
-			http.Error(w, "sistem parola penceresi bu platformda yok", http.StatusNotImplemented)
-			return
-		}
-		app.jmu.Lock()
-		j, ok := app.jobs[req.ID]
-		var in io.WriteCloser
-		if ok && !j.Done {
-			in = j.stdin
-		}
-		app.jmu.Unlock()
-		if in == nil {
-			http.Error(w, "çalışan iş yok", http.StatusNotFound)
-			return
-		}
-		pw, err := app.promptOS().Secret(req.Prompt)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		_, werr := in.Write(append(pw, '\n'))
-		for i := range pw { // bellekte sıfırla
-			pw[i] = 0
-		}
-		if werr != nil {
-			http.Error(w, "gönderilemedi", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/run/input", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ ID, Text string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil || len(req.Text) > 256 || strings.ContainsAny(req.Text, "\r\n\x00") {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		app.jmu.Lock()
-		j, ok := app.jobs[req.ID]
-		var in io.WriteCloser
-		if ok && !j.Done {
-			in = j.stdin
-		}
-		app.jmu.Unlock()
-		if in == nil {
-			http.Error(w, "çalışan iş yok", http.StatusNotFound)
-			return
-		}
-		if _, err := in.Write([]byte(req.Text + "\n")); err != nil {
-			http.Error(w, "gönderilemedi", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/run/cancel", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ ID string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		app.jmu.Lock()
-		j, ok := app.jobs[req.ID]
-		app.jmu.Unlock()
-		if !ok || j.Done {
-			http.Error(w, "çalışan iş yok", http.StatusNotFound)
-			return
-		}
-		if j.Action == "upgrade" {
-			http.Error(w, "paket kurulumu atomiktir; iptal edilemez", http.StatusConflict)
-			return
-		}
-		j.cancel()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	mux.HandleFunc("/api/about", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.aboutInfo())
-	}))
-	mux.HandleFunc("/api/profiles", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.profiles())
-	}))
-	mux.HandleFunc("/api/server-draft", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ Name, Host, User, Port, OS string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.draft(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS)))
-	}))
-	mux.HandleFunc("/api/logs", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(app.logs())
-	}))
-	mux.HandleFunc("/api/log", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		pkg, srv, file := q.Get("package"), q.Get("server"), q.Get("file")
-		if !reName.MatchString(pkg) || !reName.MatchString(srv) || !reFile.MatchString(file) {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		p := filepath.Join(app.stateDir, pkg, srv, filepath.FromSlash(file))
-		info, err := os.Lstat(p)
-		if err != nil || !info.Mode().IsRegular() {
-			http.Error(w, "yok", http.StatusNotFound)
-			return
-		}
-		f, err := os.Open(p)
-		if err != nil {
-			http.Error(w, "açılamadı", http.StatusInternalServerError)
-			return
-		}
-		defer f.Close()
-		buf := make([]byte, maxLogBytes)
-		n, _ := f.Read(buf)
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Log-Mtime", info.ModTime().UTC().Format(time.RFC3339Nano))
-		_, _ = w.Write(buf[:n])
-		if info.Size() > int64(n) {
-			_, _ = w.Write([]byte("\n… (kısaltıldı: ilk 1 MB gösteriliyor)\n"))
-		}
-	}))
-	mux.HandleFunc("/api/action", app.guard(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST", http.StatusMethodNotAllowed)
-			return
-		}
-		var req struct{ Name, Action string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
-			http.Error(w, "geçersiz", http.StatusBadRequest)
-			return
-		}
-		s, ok := app.findServer(req.Name)
-		if !ok || !s.Valid {
-			http.Error(w, "sunucu yok", http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch req.Action {
-		case "cmd":
-			_ = json.NewEncoder(w).Encode(map[string]string{"cmd": app.copyCmd(s)})
-		default:
-			http.Error(w, "bilinmeyen eylem", http.StatusBadRequest)
-		}
-	}))
-	mux.HandleFunc("/api/knock", app.guard(app.knockHandler))
-	mux.HandleFunc("/api/server-edit", app.guard(app.serverEditHandler))
-	mux.HandleFunc("/api/server-session", app.guard(app.serverSessionHandler))
-	url := fmt.Sprintf("http://%s/?t=%s", app.host, app.token)
-	fmt.Println("sshpocket (Go deneme):", url)
-	fmt.Println("sunucular:", sd, "| components:", cd, "| durum:", st, "| durdurmak için Ctrl-C")
-	if bm == "window" && !*noOpen {
-		// uygulamanın kendi penceresi (gömülü webview): pencere kapanınca süreç biter; terminaller ve geçici klasör/özel ajan temizlenir
-		go app.reapTerms()
-		go app.vaultIdleLoop(nil) // boşta kasa kilidi
-		wsrv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-		go func() {
-			if err := wsrv.Serve(ln); err != nil && err != http.ErrServerClosed {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
-		}()
-		runWindow(fmt.Sprintf("http://%s/?b=%s", app.host, app.bootTok), "KeyLab") // ana iş parçacığında bloklar; pencere kapanınca döner
-		app.killAllTerms()
-		app.runCleanups()
-		sweepWebKitNow() // pencere kapandı: WebKit'in yazdığı veri artık silinebilir
-		os.Exit(0)
+	}()
+	runWindow(fmt.Sprintf("http://%s/?b=%s", app.host, app.bootTok), "KeyLab") // ana iş parçacığında bloklar; pencere kapanınca döner
+	app.killAllTerms()
+	app.runCleanups()
+	sweepWebKitNow() // pencere kapandı: WebKit'in yazdığı veri artık silinebilir
+	os.Exit(0)
+}
+
+// openBrowser: KeyLab'a ait ayrı profille uygulama penceresi (yoksa sistem tarayıcısı) açar.
+func openBrowser(app *App, o startOpts, st, traceProf string) {
+	// komut satırına GERÇEK jeton değil, tek kullanımlık açılış jetonu yazılır (ps ile görünür); yazdırılan adres elle açmak içindir
+	bootURL := fmt.Sprintf("http://%s/?b=%s", app.host, app.bootTok)
+	profBase := st // ayrı profil USB'ye konmaz (FAT/exFAT'ta SingletonLock sembolik bağı oluşmaz): taşınabilirde geçici klasör, değilse varsayılan durum klasörü
+	if traceProf != "" {
+		profBase = traceProf
+	} else if o.state == "" {
+		profBase = defaultStateDir()
 	}
-	if !*noOpen && platform.DefaultBrowser().Supported() {
-		// komut satırına GERÇEK jeton değil, tek kullanımlık açılış jetonu yazılır (ps ile görünür); yazdırılan adres elle açmak içindir
-		bootURL := fmt.Sprintf("http://%s/?b=%s", app.host, app.bootTok)
-		profBase := st // ayrı profil USB'ye konmaz (FAT/exFAT'ta SingletonLock sembolik bağı oluşmaz): taşınabilirde geçici klasör, değilse varsayılan durum klasörü
-		if traceProf != "" {
-			profBase = traceProf
-		} else if *state == "" {
-			profBase = defaultStateDir()
-		}
-		if launchBrowser(bootURL, profBase, bm) {
-			fmt.Println("tarayıcı: KeyLab'a ait ayrı profil, eklentiler kapalı (uygulama penceresi); profil:", filepath.Join(profBase, "browser-profile"))
-		} else if bm == "auto" {
-			fmt.Println("not: Chrome/Edge/Brave/Chromium bulunamadı; sistem tarayıcısı açıldı (eklentileriniz etkin olabilir). Ayrı profil için bunlardan birini kurun.")
-		}
+	if launchBrowser(bootURL, profBase, o.browserMode) {
+		fmt.Println("tarayıcı: KeyLab'a ait ayrı profil, eklentiler kapalı (uygulama penceresi); profil:", filepath.Join(profBase, "browser-profile"))
+	} else if o.browserMode == "auto" {
+		fmt.Println("not: Chrome/Edge/Brave/Chromium bulunamadı; sistem tarayıcısı açıldı (eklentileriniz etkin olabilir). Ayrı profil için bunlardan birini kurun.")
+	}
+}
+
+func main() {
+	// Dock/Finder'dan açılınca PATH çıplaktır (Homebrew yok): bilinen araç klasörlerini ekle; alt süreçler (terminal, eylemler, Ansible) devralır
+	platform.EnsureToolPath()
+	// ssh-add bizi SSH_ASKPASS olarak çağırdıysa: Keychain parolasını yaz ve çık (bkz. runner.AskpassMain)
+	if handled, code := runner.AskpassMain(os.Stdout); handled {
+		os.Exit(code)
+	}
+	if code, ok := subcommand(os.Args[1:]); ok {
+		os.Exit(code)
+	}
+	opts := parseStartFlags()
+	sd, cd, st := resolveDataDirs(opts)
+	// eski (düzgün kapanmamış: Cmd+Q, çökme…) oturumların artıkları: yetim özel ssh-agent'lar ve geçici klasörler (bkz. stale.go)
+	stale := cleanStaleSessions(staleEnv{root: os.TempDir(), self: os.Getpid(), procs: platform.ProcessCommands, kill: platform.Terminate, owned: ownedByUs})
+	if stale.Dirs+stale.Agents > 0 {
+		fmt.Printf("önceki oturum düzgün kapanmamıştı: %d geçici klasör silindi, %d özel ssh-agent durduruldu\n", stale.Dirs, stale.Agents)
+	}
+	traceProf, traceCleanup, agentStop := setupPortableMode(sd, st)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	app := newApp(ln, sd, cd, st, stale, traceCleanup, agentStop)
+	handleSignals(app)
+	mux := app.routes()
+	fmt.Println("KeyLab (Go deneme):", fmt.Sprintf("http://%s/?t=%s", app.host, app.token))
+	fmt.Println("sunucular:", sd, "| components:", cd, "| durum:", st, "| durdurmak için Ctrl-C")
+	if opts.browserMode == "window" && !opts.noOpen {
+		serveWindow(app, ln, mux)
+	}
+	if !opts.noOpen && platform.DefaultBrowser().Supported() {
+		openBrowser(app, opts, st, traceProf)
 	}
 	go app.reapTerms()        // boşta/bitmiş terminal oturumlarını temizler
 	go app.vaultIdleLoop(nil) // boşta kasa kilidi

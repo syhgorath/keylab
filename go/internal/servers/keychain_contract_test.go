@@ -4,22 +4,11 @@ package servers
 // macOS uygulamasının aynı çağrıları yapması gerekir; bu testler bunu sabitler. Parola/değer komut satırında GEÇMEZ (yalnız -w ile çıktıda).
 
 import (
+	"keylab/internal/testutil"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
-
-func contractSecurity(t *testing.T, body string) string {
-	t.Helper()
-	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls.log")
-	script := "#!/bin/bash\necho \"$*\" >> \"" + log + "\"\n" + body + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "security"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	return log
-}
 
 func calls(t *testing.T, log string) []string {
 	b, _ := os.ReadFile(log)
@@ -31,7 +20,7 @@ func TestKeychainContractArgv(t *testing.T) {
 		t.Fatalf("servis adı değişti (eski kayıtlar okunamaz olur): %q", KeychainService)
 	}
 	const acct = "USBMonitor_WEB1_Passphrase"
-	log := contractSecurity(t, `case "$1" in find-generic-password) case " $* " in *" -w "*) echo "sir-deger";; esac; exit 0;; delete-generic-password) exit 0;; esac; exit 1`)
+	log := testutil.FakeSecurity(t, `case "$1" in find-generic-password) case " $* " in *" -w "*) echo "sir-deger";; esac; exit 0;; delete-generic-password) exit 0;; esac; exit 1`)
 
 	// Find: değeri -w ile okur ve sondaki satır sonunu atar
 	if v, ok := (Keychain{}).Find(acct); !ok || v != "sir-deger" {
@@ -58,7 +47,7 @@ func TestKeychainContractArgv(t *testing.T) {
 
 func TestKeychainContractFailuresAndMissingTool(t *testing.T) {
 	// araç hata verirse: yok sayılır (Find boş+false, Has false, Delete false)
-	contractSecurity(t, "exit 44")
+	testutil.FakeSecurity(t, "exit 44")
 	if v, ok := (Keychain{}).Find("A"); ok || v != "" {
 		t.Errorf("Find hata: %q %v", v, ok)
 	}

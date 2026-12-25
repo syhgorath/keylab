@@ -109,6 +109,5 @@ func (a *App) serverSessionHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bilinmeyen eylem", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(a.sessionStateOf(req.Name))
+	writeJSON(w, a.sessionStateOf(req.Name))
 }

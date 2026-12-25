@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"keylab/internal/shellgold"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -9,9 +10,9 @@ import (
 	"testing"
 )
 
-func compareScores(t *testing.T, label, state, py string) {
+func compareScores(t *testing.T, label, state string) {
 	t.Helper()
-	code, out := runPy(t, py, state, "linux-hardening", "web1")
+	code, out := runPy(t)
 	res, err := Scores(state, "linux-hardening", "web1")
 	gcode := 0
 	if err != nil {
@@ -19,12 +20,11 @@ func compareScores(t *testing.T, label, state, py string) {
 	}
 	got := FormatScores(res)
 	if code != gcode || out != got {
-		t.Errorf("%s: python=%d go=%d\npython: %q\ngo:     %q", label, code, gcode, out, got)
+		t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:     %q", label, code, gcode, out, got)
 	}
 }
 
-func TestScoresFixturesMatchPython(t *testing.T) {
-	py := pyScript(t, "component_scores.py")
+func TestScoresFixturesMatchRecording(t *testing.T) {
 	sums := map[string]string{
 		"lynis eski":    `{"hardening_index": 83, "date": "2026-10-25T08:44:34Z"}`,
 		"ortak":         `{"tool":"Tiger","date":"2026-10-26T08:44:34Z","score":71}`,
@@ -55,11 +55,11 @@ func TestScoresFixturesMatchPython(t *testing.T) {
 		"dizede NaN":    `{"tool":"NaN","score":9,"date":"2026-11-07T00:00:00Z"}`,
 	}
 	i := 0
-	for _, p := range ordered(sums) {
+	for _, p := range shellgold.Ordered(sums) {
 		name, c := p.K, p.V
 		state := t.TempDir()
 		put(t, state, "linux-hardening/web1/out/web1/x/summary.json", c, 1_700_000_000+int64(i))
-		compareScores(t, name, state, py)
+		compareScores(t, name, state)
 		i++
 	}
 	// araç başına yalnız son 2, farklı araçlar, mtime yedeği
@@ -68,12 +68,11 @@ func TestScoresFixturesMatchPython(t *testing.T) {
 		put(t, state, fmt.Sprintf("linux-hardening/web1/out/web1/d%d/summary.json", k), fmt.Sprintf(`{"tool":"Lynis","score":%d,"date":"2026-10-%02dT00:00:00Z"}`, 60+k, 10+k), 1_600_000_000)
 		put(t, state, fmt.Sprintf("linux-hardening/web1/out/web1/e%d/summary.json", k), fmt.Sprintf(`{"tool":"Aaa","score":%d}`, 40+k), 1_650_000_000+int64(k)*1000)
 	}
-	compareScores(t, "çok kayıt", state, py)
-	compareScores(t, "yok", t.TempDir(), py)
+	compareScores(t, "çok kayıt", state)
+	compareScores(t, "yok", t.TempDir())
 }
 
-func TestScoresFuzzMatchPython(t *testing.T) {
-	py := pyScript(t, "component_scores.py")
+func TestScoresFuzzMatchRecording(t *testing.T) {
 	rng := rand.New(rand.NewSource(11))
 	nums := []string{"0", "1000", "1000.1", "83", "83.5", "83.04", "2.25", "0.05", "999.95", "-0.0", "7e1", "null", "true", `"5"`, "[1]", "NaN", "Infinity", "-Infinity", "1e999"}
 	tools := []string{`"Lynis"`, `"A b"`, `"x/y"`, `""`, `"` + strings.Repeat("a", 21) + `"`, "null", "5", `"ok-1.2"`}
@@ -97,7 +96,7 @@ func TestScoresFuzzMatchPython(t *testing.T) {
 			}
 			put(t, state, fmt.Sprintf("linux-hardening/web1/o/%d/summary.json", k), "{"+strings.Join(f, ",")+"}", 1_700_000_000+int64(rng.Intn(100000)))
 		}
-		compareScores(t, fmt.Sprintf("fuzz %d", it), state, py)
+		compareScores(t, fmt.Sprintf("fuzz %d", it), state)
 	}
 }
 

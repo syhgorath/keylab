@@ -42,7 +42,7 @@ func classify(a ActionInfo) (run, term, write bool, reason string) {
 	case len(a.Requires) > 0 && !a.PrereqsOK:
 		return false, false, false, "önkoşul tamam değil: " + strings.Join(a.Requires, ", ") + " son 30 dk içinde başarıyla çalışmış olmalı"
 	case a.Confirm != "" && a.Confirm != "none":
-		return false, false, false, "onay ister: henüz bağlı değil (sshpocket menüsünden çalıştırın)"
+		return false, false, false, "onay ister: henüz bağlı değil (KeyLab menüsünden çalıştırın)"
 	case a.RequiresSud:
 		return false, true, false, "sudo parolası gerekir: parola arayüzde girilmez, Terminal'de girersiniz"
 	}
@@ -84,8 +84,6 @@ const (
 )
 
 var reSecretLine = regexp.MustCompile(`(?i)((become|sudo|passw[a-z]*|parola|token|secret|api[_-]?key)[A-Za-z_ ]{0,20}[:=]\s*)\S.*`)
-
-func maskLine(l string) string { return reSecretLine.ReplaceAllString(l, "${1}****") }
 
 // maskLine2: çok satırlı metinde her satıra uygular
 func maskLine2(t string) string { return reSecretLine.ReplaceAllString(t, "${1}****") }
@@ -406,7 +404,7 @@ func (a *App) startJobX(batch bool, server, pkg, action, item string, snapshot b
 	root := filepath.Dir(filepath.Clean(a.compDir))
 	exe, err := os.Executable() // eylemi Go yürütücüsü (internal/runner) çalıştırır: kendi ikilimiz, `run` alt komutu
 	if err != nil {
-		return nil, http.StatusInternalServerError, fmt.Errorf("sshpocket ikilisinin yolu bulunamadı: %w", err)
+		return nil, http.StatusInternalServerError, fmt.Errorf("KeyLab ikilisinin yolu bulunamadı: %w", err)
 	}
 	argv := jobArgv(exe, a.serversDir, a.compDir, a.stateDir, pkg, action, server, itemVar, item)
 	job, err := a.newJobX(batch, server, pkg, action)

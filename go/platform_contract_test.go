@@ -97,7 +97,7 @@ func TestContractNativePasswordDialogMac(t *testing.T) {
 	}
 	line := readLog(t, log)
 	// parola KOMUT SATIRINDA değil, yalnız osascript çıktısında gelir; betik istemi (kaçışlı) ve gizli girişi içerir
-	if !strings.HasPrefix(line, "-e ") || !strings.Contains(line, `with title "sshpocket"`) || !strings.Contains(line, "with hidden answer") ||
+	if !strings.HasPrefix(line, "-e ") || !strings.Contains(line, `with title "KeyLab"`) || !strings.Contains(line, "with hidden answer") ||
 		!strings.Contains(line, `buttons {"İptal", "Tamam"}`) || !strings.Contains(line, `\"web1\"`) || strings.Contains(line, "gizli-parola") {
 		t.Fatalf("osascript çağrısı: %q", line)
 	}

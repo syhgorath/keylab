@@ -9,7 +9,7 @@
 //     hata olursa geri konur. Kullanıcı verisine (servers/, components/, anahtarlar) dokunulmaz.
 //
 // Yayın varlıkları: keylab-X.Y.Z-darwin-arm64 ve aynı adla .sig (macOS: yalnız Apple Silicon, yalnız güncel macOS). Eski sshpocket-… adlı
-// kopyalar ve universal/amd64 4.0.5'ten itibaren yayımlanmaz; 4.0.x istemcileri arm64 adına geri düşüp güncellenir.
+// kopyalar 4.0.5'ten itibaren yayımlanmaz; 4.0.x istemcileri arm64 adına geri düşüp güncellenir.
 package selfupdate
 
 import (
@@ -104,7 +104,7 @@ func (u *Updater) assetNames(ver string) []string {
 	if arch == "" {
 		arch = runtime.GOARCH
 	}
-	// Tek ad: keylab-<sürüm>-<os>-<mimari>. macOS yayını yalnız Apple Silicon (arm64) içindir; universal/amd64 ve eski sshpocket-… adlı
+	// Tek ad: keylab-<sürüm>-<os>-<mimari>. macOS yayını yalnız Apple Silicon (arm64) içindir; eski sshpocket-… adlı
 	// kopyalar artık yayımlanmaz (4.0.5+).
 	return []string{fmt.Sprintf("keylab-%s-%s-%s", ver, goos, arch)}
 }
@@ -199,7 +199,7 @@ func (u *Updater) Run(checkOnly bool) (code int, updated bool) {
 		u.out("❌ İkilinin bildirdiği sürüm (%s) istenenle (%s) uyuşmuyor, kurulmadı.\n", strings.TrimPrefix(reported, "sshpocket "), latest)
 		return 1, false
 	}
-	u.out("\n──── Güncelleme özeti ────\n  %-9s %s → %s\n  %-9s ✅ doğrulandı\n───────────────────────────\n", "sshpocket", cur, latest, "imza")
+	u.out("\n──── Güncelleme özeti ────\n  %-9s %s → %s\n  %-9s ✅ doğrulandı\n───────────────────────────\n", "KeyLab", cur, latest, "imza")
 	if !u.confirm("Kurulsun mu? (sunucularınız/anahtarlarınız ve components/ korunur, yedek alınır)") {
 		u.out("İptal edildi.\n")
 		return 1, false
@@ -210,7 +210,7 @@ func (u *Updater) Run(checkOnly bool) (code int, updated bool) {
 		u.out("❌ Güncelleme başarısız.\n")
 		return 1, false
 	}
-	u.out("💾 Yedek: %s\n\n✅ Güncellendi: %s → %s. sshpocket'ı yeniden başlatın.\n", backup, cur, latest)
+	u.out("💾 Yedek: %s\n\n✅ Güncellendi: %s → %s. KeyLab'ı yeniden başlatın.\n", backup, cur, latest)
 	return 0, true
 }
 

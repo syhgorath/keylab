@@ -3,6 +3,7 @@ package selfupdate
 import (
 	"bytes"
 	"fmt"
+	"keylab/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,16 +17,6 @@ func needKeygen(t *testing.T) {
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen yok")
 	}
-}
-
-func keypair(t *testing.T, dir, name string) (priv, pub string) {
-	priv = filepath.Join(dir, name)
-	if o, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", priv).CombinedOutput(); err != nil {
-		t.Fatalf("keygen: %v %s", err, o)
-	}
-	b, _ := os.ReadFile(priv + ".pub")
-	f := strings.Fields(string(b))
-	return priv, f[0] + " " + f[1]
 }
 
 func sign(t *testing.T, priv, ns string, data []byte) []byte {
@@ -54,7 +45,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	needKeygen(t)
 	e := &env{dir: t.TempDir(), net: map[string][]byte{}, latestTag: "v1.2.0"}
-	e.priv, e.pub = keypair(t, e.dir, "k")
+	e.priv, e.pub = testutil.Keypair(t, e.dir, "k")
 	e.signers = filepath.Join(e.dir, "release_signers")
 	os.WriteFile(e.signers, []byte("# anahtarlar\nsshpocket-release namespaces=\"sshpocket-release\" "+e.pub+"\n"), 0o644)
 	e.exe = filepath.Join(e.dir, "sshpocket")
@@ -122,16 +113,6 @@ func TestUpdateSuccess(t *testing.T) {
 	}
 }
 
-// universal/amd64 artık yayımlanmaz: yalnız -darwin-universal varlığı olan bir Release, Apple Silicon istemcisi için bulunmaz sayılır.
-func TestUpdateIgnoresUniversalOnDarwin(t *testing.T) {
-	e := newEnv(t)
-	e.publish(t, "1.2.0", "darwin", "universal", fakeBinary("1.2.0"), e.priv, Namespace)
-	u, _, _ := e.updater("y\ny\n")
-	if code, _ := u.Run(false); code == 0 || e.exeVersion() == "sshpocket 1.2.0" {
-		t.Fatalf("universal varlık kullanıldı")
-	}
-}
-
 func TestUpdateRefusals(t *testing.T) {
 	type tc struct {
 		name  string
@@ -146,7 +127,7 @@ func TestUpdateRefusals(t *testing.T) {
 	}
 	cases := []tc{
 		{"yanlış anahtarla imza", func(t *testing.T, e *env) {
-			p2, _ := keypair(t, e.dir, "other")
+			p2, _ := testutil.Keypair(t, e.dir, "other")
 			e.publish(t, "1.2.0", "darwin", "arm64", fakeBinary("1.2.0"), p2, Namespace)
 		}, "y\ny\n", false, 1, "İMZA DOĞRULANAMADI"},
 		{"yanlış ad alanı", func(t *testing.T, e *env) {

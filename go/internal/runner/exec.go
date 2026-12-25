@@ -295,7 +295,7 @@ func ArchiveLog(sdir, id, ver, action, server string, rc int, t0, t1 int64, keep
 		cmdline = "?"
 	}
 	var sb strings.Builder
-	sb.WriteString("# sshpocket eylem günlüğü\n")
+	sb.WriteString("# KeyLab eylem günlüğü\n")
 	fmt.Fprintf(&sb, "# zaman: %s (yerel) / %s (UTC)\n", tm.Format("2006-01-02 15:04:05 -0700"), tm.UTC().Format("2006-01-02T15:04:05Z"))
 	fmt.Fprintf(&sb, "# paket: %s %s\n# eylem: %s\n# sunucu: %s\n", id, ver, action, server)
 	fmt.Fprintf(&sb, "# komut: %s\n# süre: %ds\n", cmdline, t1-t0)

@@ -147,96 +147,15 @@ func (a *App) backupImport(f backupFile, apply bool, pick []string) ([]backupRow
 		if port == "" {
 			port = "22"
 		}
-		d := a.draftIgnoringExisting(s.Name, s.Host, s.User, port, s.OS)
-		nv := 0
-		for _, vs := range s.Vars {
-			nv += len(vs)
-		}
-		if nv > backupMaxVarsEach {
-			row.Action, row.Status = "invalid", "error"
-			row.Notes = append(row.Notes, fmt.Sprintf("çok fazla değişken (%d > %d)", nv, backupMaxVarsEach))
+		row, osID, dir, ok := a.backupPreflight(s, port, row)
+		if !ok {
 			rows = append(rows, row)
 			continue
 		}
-		for _, k := range []string{"name", "host", "user", "port"} {
-			if m, bad := d[k]; bad {
-				row.Action, row.Status = "invalid", "error"
-				row.Notes = append(row.Notes, m)
-			}
-		}
-		// Paket ve değişken adları dosya yollarına (<sunucu>/<paket>.vars) ve paket kataloğuna akar: yedekten gelen anahtarlar burada, HİÇBİR
-		// dosya işleminden ÖNCE doğrulanır (yol kaçışı: "../x" gibi bir paket anahtarı başka bir .vars dosyasını okutabilirdi).
-		for pkg, vs := range s.Vars {
-			if !reBackupPkg.MatchString(pkg) {
-				row.Action, row.Status = "invalid", "error"
-				row.Notes = append(row.Notes, "geçersiz paket adı: "+clipName(pkg))
-				break
-			}
-			for vn := range vs {
-				if !reVarName.MatchString(vn) {
-					row.Action, row.Status = "invalid", "error"
-					row.Notes = append(row.Notes, "geçersiz değişken adı: "+clipName(vn))
-					break
-				}
-			}
-			if row.Action == "invalid" {
-				break
-			}
-		}
-		if row.Action == "invalid" {
+		row, changes, same := a.backupPlan(s, port, dir, row)
+		if same {
 			rows = append(rows, row)
 			continue
-		}
-		osID := s.OS
-		if _, bad := d["os"]; bad {
-			osID = ""
-			row.Notes = append(row.Notes, "işletim sistemi profili tanınmadı; boş bırakılacak")
-		}
-		dir := a.serverPath(s.Name)
-		if dir == "" { // ad doğrulaması zaten geçti; yapısal kapı da bir kaçış görürse reddet
-			row.Action, row.Status = "invalid", "error"
-			row.Notes = append(row.Notes, "geçersiz sunucu adı")
-			rows = append(rows, row)
-			continue
-		}
-		exists := false
-		if _, err := os.Lstat(dir); err == nil {
-			exists = true
-		}
-		type vchg struct{ pkg, name, val string }
-		var changes []vchg
-		if exists {
-			env := filepath.Join(dir, "server.env")
-			ip, _ := servers.EnvGet(env, "IP")
-			us, _ := servers.EnvGet(env, "USER")
-			pt, _ := servers.EnvGet(env, "PORT")
-			if pt == "" {
-				pt = "22"
-			}
-			row.AddrChg = ip != s.Host || us != s.User || pt != port
-			for pkg, vs := range s.Vars {
-				cur := readVarsFile(a.varsFile(s.Name, pkg))
-				for name, val := range vs {
-					if old, ok := cur[name]; !ok || old != val {
-						changes = append(changes, vchg{pkg, name, val})
-					}
-				}
-			}
-			row.VarsChg = len(changes)
-			if !row.AddrChg && row.VarsChg == 0 {
-				row.Action, row.Status = "same", "skipped"
-				rows = append(rows, row)
-				continue
-			}
-			row.Action = "update"
-		} else {
-			row.Action = "create"
-			for pkg, vs := range s.Vars {
-				for name, val := range vs {
-					changes = append(changes, vchg{pkg, name, val})
-				}
-			}
-			row.VarsChg = len(changes)
 		}
 		row.Status = "planned"
 		if !apply {
@@ -248,59 +167,164 @@ func (a *App) backupImport(f backupFile, apply bool, pick []string) ([]backupRow
 			rows = append(rows, row)
 			continue
 		}
-		// --- uygula: her yazma, uygulamanın kendi doğrulamasından geçer ---
-		failed := false
-		if row.Action == "create" {
-			if code, err := a.createServer(s.Name, s.Host, s.User, port, osID); err != nil {
-				row.Status = "error"
-				row.Notes = append(row.Notes, fmt.Sprintf("oluşturulamadı (%d): %v", code, err))
-				rows = append(rows, row)
-				continue
-			}
-		} else if row.AddrChg {
-			if code, err := a.updateServerAddr(s.Name, s.Host, s.User, port); err != nil {
-				row.Status = "error"
-				row.Notes = append(row.Notes, fmt.Sprintf("adres güncellenemedi (%d): %v", code, err))
-				rows = append(rows, row)
-				continue
-			}
-		}
-		applied := 0
-		sort.Slice(changes, func(i, j int) bool { return changes[i].pkg+"/"+changes[i].name < changes[j].pkg+"/"+changes[j].name })
-		for _, c := range changes {
-			if _, code, err := a.saveVar(s.Name, c.pkg, c.name, c.val, "set", false); err != nil {
-				failed = true
-				why := err.Error()
-				if code == http.StatusConflict && strings.HasPrefix(why, "uyarı") {
-					why = "riskli değer (onay gerekir); atlandı"
-				}
-				row.Notes = append(row.Notes, fmt.Sprintf("%s/%s yazılmadı: %s", c.pkg, c.name, why))
-				continue
-			}
-			applied++
-		}
-		row.VarsChg = applied
-		row.Status = "ok"
-		if failed {
-			row.Notes = append(row.Notes, "bazı değişkenler uygulanamadı (üstte listelendi)")
-		}
-		rows = append(rows, row)
+		rows = append(rows, a.backupApplyRow(s, port, osID, row, changes))
 	}
 	if apply {
-		var ok, errs int
-		var names []string
-		for _, r := range rows {
-			switch r.Status {
-			case "ok":
-				ok++
-				names = append(names, r.Name)
-			case "error":
-				errs++
-			}
-		}
-		a.backupAudit(fmt.Sprintf("import ok=%d error=%d sunucular=%s", ok, errs, strings.Join(names, ",")))
+		a.backupAuditImport(rows)
 	}
 	return rows, nil
+}
+
+// backupPreflight: bir yedek sunucusunun alanlarını HİÇBİR dosya işleminden önce doğrular.
+// ok=false → satır geçersiz (invalid/error) ve olduğu gibi eklenmeli.
+func (a *App) backupPreflight(s backupServer, port string, row backupRow) (_ backupRow, osID, dir string, ok bool) {
+	d := a.draftIgnoringExisting(s.Name, s.Host, s.User, port, s.OS)
+	nv := 0
+	for _, vs := range s.Vars {
+		nv += len(vs)
+	}
+	if nv > backupMaxVarsEach {
+		row.Action, row.Status = "invalid", "error"
+		row.Notes = append(row.Notes, fmt.Sprintf("çok fazla değişken (%d > %d)", nv, backupMaxVarsEach))
+		return row, "", "", false
+	}
+	for _, k := range []string{"name", "host", "user", "port"} {
+		if m, bad := d[k]; bad {
+			row.Action, row.Status = "invalid", "error"
+			row.Notes = append(row.Notes, m)
+		}
+	}
+	// Paket ve değişken adları dosya yollarına (<sunucu>/<paket>.vars) ve paket kataloğuna akar: yedekten gelen anahtarlar burada, HİÇBİR
+	// dosya işleminden ÖNCE doğrulanır (yol kaçışı: "../x" gibi bir paket anahtarı başka bir .vars dosyasını okutabilirdi).
+	for pkg, vs := range s.Vars {
+		if !reBackupPkg.MatchString(pkg) {
+			row.Action, row.Status = "invalid", "error"
+			row.Notes = append(row.Notes, "geçersiz paket adı: "+clipName(pkg))
+			break
+		}
+		for vn := range vs {
+			if !reVarName.MatchString(vn) {
+				row.Action, row.Status = "invalid", "error"
+				row.Notes = append(row.Notes, "geçersiz değişken adı: "+clipName(vn))
+				break
+			}
+		}
+		if row.Action == "invalid" {
+			break
+		}
+	}
+	if row.Action == "invalid" {
+		return row, "", "", false
+	}
+	osID = s.OS
+	if _, bad := d["os"]; bad {
+		osID = ""
+		row.Notes = append(row.Notes, "işletim sistemi profili tanınmadı; boş bırakılacak")
+	}
+	dir = a.serverPath(s.Name)
+	if dir == "" { // ad doğrulaması zaten geçti; yapısal kapı da bir kaçış görürse reddet
+		row.Action, row.Status = "invalid", "error"
+		row.Notes = append(row.Notes, "geçersiz sunucu adı")
+		return row, "", "", false
+	}
+	return row, osID, dir, true
+}
+
+type backupVarChange struct{ pkg, name, val string }
+
+// backupPlan: sunucunun diskteki durumuna göre eylemi (create/update/same) ve yazılacak değişkenleri hesaplar. same=true → satır bitti.
+func (a *App) backupPlan(s backupServer, port, dir string, row backupRow) (_ backupRow, changes []backupVarChange, same bool) {
+	exists := false
+	if _, err := os.Lstat(dir); err == nil {
+		exists = true
+	}
+	if !exists {
+		row.Action = "create"
+		for pkg, vs := range s.Vars {
+			for name, val := range vs {
+				changes = append(changes, backupVarChange{pkg, name, val})
+			}
+		}
+		row.VarsChg = len(changes)
+		return row, changes, false
+	}
+	env := filepath.Join(dir, "server.env")
+	ip, _ := servers.EnvGet(env, "IP")
+	us, _ := servers.EnvGet(env, "USER")
+	pt, _ := servers.EnvGet(env, "PORT")
+	if pt == "" {
+		pt = "22"
+	}
+	row.AddrChg = ip != s.Host || us != s.User || pt != port
+	for pkg, vs := range s.Vars {
+		cur := readVarsFile(a.varsFile(s.Name, pkg))
+		for name, val := range vs {
+			if old, ok := cur[name]; !ok || old != val {
+				changes = append(changes, backupVarChange{pkg, name, val})
+			}
+		}
+	}
+	row.VarsChg = len(changes)
+	if !row.AddrChg && row.VarsChg == 0 {
+		row.Action, row.Status = "same", "skipped"
+		return row, changes, true
+	}
+	row.Action = "update"
+	return row, changes, false
+}
+
+// backupApplyRow: planlanan satırı uygular; her yazma uygulamanın kendi doğrulamasından geçer.
+func (a *App) backupApplyRow(s backupServer, port, osID string, row backupRow, changes []backupVarChange) backupRow {
+	if row.Action == "create" {
+		if code, err := a.createServer(s.Name, s.Host, s.User, port, osID); err != nil {
+			row.Status = "error"
+			row.Notes = append(row.Notes, fmt.Sprintf("oluşturulamadı (%d): %v", code, err))
+			return row
+		}
+	} else if row.AddrChg {
+		if code, err := a.updateServerAddr(s.Name, s.Host, s.User, port); err != nil {
+			row.Status = "error"
+			row.Notes = append(row.Notes, fmt.Sprintf("adres güncellenemedi (%d): %v", code, err))
+			return row
+		}
+	}
+	failed := false
+	applied := 0
+	sort.Slice(changes, func(i, j int) bool { return changes[i].pkg+"/"+changes[i].name < changes[j].pkg+"/"+changes[j].name })
+	for _, c := range changes {
+		if _, code, err := a.saveVar(s.Name, c.pkg, c.name, c.val, "set", false); err != nil {
+			failed = true
+			why := err.Error()
+			if code == http.StatusConflict && strings.HasPrefix(why, "uyarı") {
+				why = "riskli değer (onay gerekir); atlandı"
+			}
+			row.Notes = append(row.Notes, fmt.Sprintf("%s/%s yazılmadı: %s", c.pkg, c.name, why))
+			continue
+		}
+		applied++
+	}
+	row.VarsChg = applied
+	row.Status = "ok"
+	if failed {
+		row.Notes = append(row.Notes, "bazı değişkenler uygulanamadı (üstte listelendi)")
+	}
+	return row
+}
+
+// backupAuditImport: uygulanan içe aktarmanın özetini denetim günlüğüne yazar.
+func (a *App) backupAuditImport(rows []backupRow) {
+	var ok, errs int
+	var names []string
+	for _, r := range rows {
+		switch r.Status {
+		case "ok":
+			ok++
+			names = append(names, r.Name)
+		case "error":
+			errs++
+		}
+	}
+	a.backupAudit(fmt.Sprintf("import ok=%d error=%d sunucular=%s", ok, errs, strings.Join(names, ",")))
 }
 
 // draftIgnoringExisting: draft'ın "bu ad zaten var" hatası dışındaki alan hataları (var olan sunucu burada hata değil, güncelleme adayı).
@@ -323,8 +347,7 @@ func (a *App) backupExportHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	f, omitted := a.backupExport()
 	a.backupAudit(fmt.Sprintf("export sunucu=%d gizli_degisken_disarida=%d", len(f.Servers), omitted))
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"file": f, "omittedSecrets": omitted})
+	writeJSON(w, map[string]any{"file": f, "omittedSecrets": omitted})
 }
 
 func (a *App) backupImportHandler(w http.ResponseWriter, r *http.Request) {
@@ -350,6 +373,5 @@ func (a *App) backupImportHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "applied": req.Apply, "results": rows})
+	writeJSON(w, map[string]any{"ok": true, "applied": req.Apply, "results": rows})
 }

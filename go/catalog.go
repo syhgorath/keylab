@@ -124,7 +124,7 @@ func cleanItems(in []ItemInfo) []ItemInfo {
 
 var reAction = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
-var reVer = regexp.MustCompile(`^[0-9A-Za-z._-]{1,32}$`)
+var reVer = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$`) // alfasayısalla başlar: "." / ".." (yol kaçışı), gizli klasör ve baştaki "-" (bayrak) sürüm OLAMAZ (reName ile aynı ilke)
 
 // eylemlerin gösterim sırası (component.json sözlüğü sırasız); bilinmeyenler sona, alfabetik
 var actionOrder = []string{"durum", "audit", "preview", "kur", "apply", "yukselt", "geri_yukle",
@@ -207,6 +207,51 @@ func (a *App) packageInfosFor(s Server, item string) []PackageInfo {
 	return out
 }
 
+// packageDecl: component.json'un sunucu sayfasının ihtiyaç duyduğu alt kümesi.
+type packageDecl struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	ItemVar     string `json:"item_var"`
+	ModeVar     string `json:"mode_var"`
+	Items       []struct {
+		ID          string   `json:"id"`
+		Label       string   `json:"label"`
+		Description string   `json:"description"`
+		Modes       []string `json:"modes"`
+		Actions     []string `json:"actions"`
+		Params      []string `json:"params"`
+	} `json:"items"`
+	Runner       string                `json:"runner"`
+	Actions      map[string]actionDecl `json:"actions"`
+	Vars         []varDecl             `json:"vars"`
+	Settings     []settingDecl         `json:"settings"`
+	SettingCards []settingCardDecl     `json:"setting_cards"`
+}
+
+type actionDecl struct {
+	Effects      []string `json:"effects"`
+	Terminal     bool     `json:"terminal"`
+	FreshLogin   bool     `json:"fresh_login"`
+	RequiresSudo bool     `json:"requires_sudo"`
+	Confirm      string   `json:"confirm"`
+	Requires     []string `json:"requires"`
+	Warnings     []string `json:"warnings"`
+	Platforms    []string `json:"platforms"`
+	RequiresVars []string `json:"requires_vars"`
+	Outputs      struct {
+		Keys []string `json:"keys"`
+	} `json:"outputs"`
+}
+
+type varDecl struct {
+	Name        string          `json:"name"`
+	Group       string          `json:"group"`
+	Type        string          `json:"type"`
+	Values      []string        `json:"values"`
+	Default     json.RawMessage `json:"default"`
+	Description string          `json:"description"`
+}
+
 func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (PackageInfo, bool) {
 	if !reName.MatchString(p.ID) || !reVer.MatchString(p.Version) {
 		return PackageInfo{}, false
@@ -215,80 +260,85 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 	if err != nil {
 		return PackageInfo{}, false
 	}
-	var c struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		ItemVar     string `json:"item_var"`
-		ModeVar     string `json:"mode_var"`
-		Items       []struct {
-			ID          string   `json:"id"`
-			Label       string   `json:"label"`
-			Description string   `json:"description"`
-			Modes       []string `json:"modes"`
-			Actions     []string `json:"actions"`
-			Params      []string `json:"params"`
-		} `json:"items"`
-		Runner  string `json:"runner"`
-		Actions map[string]struct {
-			Effects      []string `json:"effects"`
-			Terminal     bool     `json:"terminal"`
-			FreshLogin   bool     `json:"fresh_login"`
-			RequiresSudo bool     `json:"requires_sudo"`
-			Confirm      string   `json:"confirm"`
-			Requires     []string `json:"requires"`
-			Warnings     []string `json:"warnings"`
-			Platforms    []string `json:"platforms"`
-			RequiresVars []string `json:"requires_vars"`
-			Outputs      struct {
-				Keys []string `json:"keys"`
-			} `json:"outputs"`
-		} `json:"actions"`
-		Vars []struct {
-			Name        string          `json:"name"`
-			Group       string          `json:"group"`
-			Type        string          `json:"type"`
-			Values      []string        `json:"values"`
-			Default     json.RawMessage `json:"default"`
-			Description string          `json:"description"`
-		} `json:"vars"`
-		Settings     []settingDecl     `json:"settings"`
-		SettingCards []settingCardDecl `json:"setting_cards"`
-	}
+	var c packageDecl
 	if json.Unmarshal(b, &c) != nil {
 		return PackageInfo{}, false
 	}
 	info := PackageInfo{ID: p.ID, Version: p.Version, Name: c.Name, Description: c.Description, Vars: []VarInfo{}}
-	if reName.MatchString(c.ItemVar) && len(c.Items) > 0 {
-		info.ItemVar = c.ItemVar
-		if reName.MatchString(c.ModeVar) {
-			info.ModeVar = c.ModeVar
-		}
-		raw := make([]ItemInfo, 0, len(c.Items))
-		for _, it := range c.Items {
-			raw = append(raw, ItemInfo{ID: it.ID, Label: it.Label, Description: it.Description, Modes: it.Modes, Actions: it.Actions, Params: it.Params})
-		}
-		info.Items = cleanItems(raw)
-	}
+	c.fillItems(&info)
 	sdir := filepath.Join(a.stateDir, p.ID, s.Name)
-	// kapsam: `items` bildiren pakette şimdiki seçim (değer dosyası/varsayılan); okunamazsa hiçbir kayıtla eşleşmeyen kapsam
-	scope := ""
-	if info.ItemVar != "" {
-		scope = "\x00"
-		names := []string{info.ItemVar}
-		if info.ModeVar != "" {
-			names = append(names, info.ModeVar)
-		}
-		var forced map[string]string
-		if itemOverride != "" {
-			forced = map[string]string{info.ItemVar: itemOverride} // bu öğe için hesapla (seçim değişkeninin değerinden bağımsız)
-		}
-		if ev, err := manifest.EffectiveVars(filepath.Join(a.compDir, p.ID, p.Version, "component.json"), filepath.Join(a.serversDir, s.Name, p.ID+".vars"), forced, names...); err == nil {
-			scope = ev[info.ItemVar] + ":" + ev[info.ModeVar]
-		}
-	}
-	last := lastResults(filepath.Join(sdir, "results"), scope)
+	last := lastResults(filepath.Join(sdir, "results"), a.resultScope(s, p, info, itemOverride))
 	// sunucuya özel değişkenler: servers/<ad>/<paket>.vars (anahtar=değer); yalnızca ayarlı olanlar ve eylemlerin zorunlu kıldıkları gösterilir
 	set := parseEnv(filepath.Join(a.serversDir, s.Name, p.ID+".vars"))
+	info.Vars = c.varInfos(set)
+	cardAction := c.cardActions()
+	for id, x := range c.Actions {
+		if !reName.MatchString(id) {
+			continue
+		}
+		info.Actions = append(info.Actions, c.actionInfo(id, x, s, sdir, set, last, cardAction))
+	}
+	sort.Slice(info.Actions, func(i, j int) bool {
+		oi, oj := orderIndex(info.Actions[i].ID), orderIndex(info.Actions[j].ID)
+		if oi != oj {
+			return oi < oj
+		}
+		return info.Actions[i].ID < info.Actions[j].ID
+	})
+	if itemOverride == "" && len(c.Settings) > 0 {
+		groups := map[string]string{}
+		for _, v := range c.Vars {
+			groups[v.Name] = v.Group
+		}
+		info.Settings = a.settingInfos(s, p, c.Settings, groups, info.Actions)
+		info.SettingCards = a.settingCards(s, p, c.SettingCards, info.Actions)
+	}
+	if itemOverride == "" && len(info.Items) > 0 {
+		a.fillItemStates(s, p, &info)
+	}
+	return info, true
+}
+
+// fillItems: `items` bildiren pakette katalog öğelerini ve seçim/mod değişken adlarını doldurur.
+func (c *packageDecl) fillItems(info *PackageInfo) {
+	if !reName.MatchString(c.ItemVar) || len(c.Items) == 0 {
+		return
+	}
+	info.ItemVar = c.ItemVar
+	if reName.MatchString(c.ModeVar) {
+		info.ModeVar = c.ModeVar
+	}
+	raw := make([]ItemInfo, 0, len(c.Items))
+	for _, it := range c.Items {
+		raw = append(raw, ItemInfo{ID: it.ID, Label: it.Label, Description: it.Description, Modes: it.Modes, Actions: it.Actions, Params: it.Params})
+	}
+	info.Items = cleanItems(raw)
+}
+
+// resultScope: son sonuçların kapsamı. `items` bildiren pakette şimdiki seçim (değer dosyası/varsayılan); okunamazsa hiçbir kayıtla
+// eşleşmeyen kapsam. itemOverride doluysa seçim değişkeninin değerinden bağımsız o öğe için hesaplanır.
+func (a *App) resultScope(s Server, p Package, info PackageInfo, itemOverride string) string {
+	if info.ItemVar == "" {
+		return ""
+	}
+	scope := "\x00"
+	names := []string{info.ItemVar}
+	if info.ModeVar != "" {
+		names = append(names, info.ModeVar)
+	}
+	var forced map[string]string
+	if itemOverride != "" {
+		forced = map[string]string{info.ItemVar: itemOverride}
+	}
+	if ev, err := manifest.EffectiveVars(filepath.Join(a.compDir, p.ID, p.Version, "component.json"), filepath.Join(a.serversDir, s.Name, p.ID+".vars"), forced, names...); err == nil {
+		scope = ev[info.ItemVar] + ":" + ev[info.ModeVar]
+	}
+	return scope
+}
+
+// varInfos: ayarlı olan ya da bir eylemin zorunlu kıldığı değişkenler.
+func (c *packageDecl) varInfos(set map[string]string) []VarInfo {
+	out := []VarInfo{}
 	needed := map[string]bool{}
 	for _, x := range c.Actions {
 		for _, v := range x.RequiresVars {
@@ -311,101 +361,97 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 		if len(vi.Value) > 300 {
 			vi.Value = vi.Value[:300]
 		}
-		info.Vars = append(info.Vars, vi)
+		out = append(out, vi)
 	}
-	cardAction := map[string]bool{} // bir ayar kartının uygulama eylemi: onun düğmesi kartta (Kur)
+	return out
+}
+
+// cardActions: bir ayar kartının uygulama eylemleri (onların düğmesi kartta: Kur).
+func (c *packageDecl) cardActions() map[string]bool {
+	m := map[string]bool{}
 	for _, x := range c.Settings {
 		for _, a := range x.ApplyVia {
-			cardAction[a] = true
+			m[a] = true
 		}
 	}
-	for id, x := range c.Actions {
-		if !reName.MatchString(id) {
+	return m
+}
+
+// actionInfo: tek eylemin sunucu sayfası bilgisi (uygulanabilirlik, ön koşullar, eksik değişkenler, çalıştırılabilirlik, son sonuç).
+func (c *packageDecl) actionInfo(id string, x actionDecl, s Server, sdir string, set map[string]string, last map[string][2]string, cardAction map[string]bool) ActionInfo {
+	ai := ActionInfo{ID: id, OutKeys: x.Outputs.Keys, Effects: x.Effects, RequiresSud: x.RequiresSudo, Confirm: x.Confirm, Requires: x.Requires, Warnings: x.Warnings, Platforms: x.Platforms, Applicable: len(x.Platforms) == 0}
+	for _, pl := range x.Platforms {
+		if pl == s.Platform {
+			ai.Applicable = true
+		}
+	}
+	for _, e := range x.Effects {
+		if e == "destructive" {
+			ai.Destructive = true
+		}
+	}
+	ai.PrereqsOK = true
+	for _, rq := range x.Requires {
+		pr := Prereq{Action: rq}
+		if r, ok := last[rq]; ok {
+			pr.Result = r[1]
+			if t, err := time.Parse(time.RFC3339, r[0]); err == nil {
+				pr.AgeSec = int64(time.Since(t).Seconds())
+				pr.OK = r[1] == "ok" && pr.AgeSec <= prereqTTL
+			}
+		}
+		if !pr.OK {
+			ai.PrereqsOK = false
+		}
+		ai.Prereqs = append(ai.Prereqs, pr)
+	}
+	ai.RequiresVars = x.RequiresVars
+	for _, rv := range x.RequiresVars {
+		if val, ok := set[rv]; !ok || strings.TrimSpace(val) == "" {
+			ai.MissingVars = append(ai.MissingVars, rv)
+		}
+	}
+	ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
+	ai.Live, ai.Fresh = x.Terminal, x.FreshLogin
+	if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
+		ai.Runnable, ai.Terminal = false, true
+	}
+	ai.Review = c.reviewable(ai, id, s, cardAction)
+	ts, keys := readResultFile(filepath.Join(sdir, "result."+id))
+	ai.Keys = keys
+	ai.LastTime = ts
+	if r, ok := last[id]; ok {
+		ai.LastTime, ai.LastResult = r[0], r[1]
+	}
+	return ai
+}
+
+// reviewable: motorun inceleme zinciri kuralının aynısı (runner.ChainPlan); yürütücü yine her adımda bütün kapıları denetler.
+func (c *packageDecl) reviewable(ai ActionInfo, id string, s Server, cardAction map[string]bool) bool {
+	review := c.Runner == "ansible" && !ai.Live && !ai.Fresh && ai.Applicable && len(ai.MissingVars) == 0 && len(ai.Effects) > 0 && !ai.Destructive &&
+		ai.Confirm == "yes-no" && len(ai.Requires) > 0 && !cardAction[id]
+	for _, rq := range ai.Requires {
+		r, ok := c.Actions[rq]
+		review = review && ok && len(r.Effects) == 0 && (len(r.Platforms) == 0 || slices.Contains(r.Platforms, s.Platform))
+	}
+	return review
+}
+
+// fillItemStates: her katalog öğesinin eylemleri o öğe kapsamında yeniden hesaplanır (kurulu rozeti, ön koşullar).
+func (a *App) fillItemStates(s Server, p Package, info *PackageInfo) {
+	for i := range info.Items {
+		sub, ok := a.buildPackageInfo(s, p, info.Items[i].ID)
+		if !ok {
 			continue
 		}
-		ai := ActionInfo{ID: id, OutKeys: x.Outputs.Keys, Effects: x.Effects, RequiresSud: x.RequiresSudo, Confirm: x.Confirm, Requires: x.Requires, Warnings: x.Warnings, Platforms: x.Platforms, Applicable: len(x.Platforms) == 0}
-		for _, pl := range x.Platforms {
-			if pl == s.Platform {
-				ai.Applicable = true
-			}
-		}
-		for _, e := range x.Effects {
-			if e == "destructive" {
-				ai.Destructive = true
-			}
-		}
-		ai.PrereqsOK = true
-		for _, rq := range x.Requires {
-			pr := Prereq{Action: rq}
-			if r, ok := last[rq]; ok {
-				pr.Result = r[1]
-				if t, err := time.Parse(time.RFC3339, r[0]); err == nil {
-					pr.AgeSec = int64(time.Since(t).Seconds())
-					pr.OK = r[1] == "ok" && pr.AgeSec <= prereqTTL
+		st := map[string]ActionInfo{}
+		for _, ai := range sub.Actions {
+			for _, want := range info.Items[i].Actions {
+				if ai.ID == want {
+					st[ai.ID] = ai
 				}
 			}
-			if !pr.OK {
-				ai.PrereqsOK = false
-			}
-			ai.Prereqs = append(ai.Prereqs, pr)
 		}
-		ai.RequiresVars = x.RequiresVars
-		for _, rv := range x.RequiresVars {
-			if val, ok := set[rv]; !ok || strings.TrimSpace(val) == "" {
-				ai.MissingVars = append(ai.MissingVars, rv)
-			}
-		}
-		ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
-		ai.Live, ai.Fresh = x.Terminal, x.FreshLogin
-		if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
-			ai.Runnable, ai.Terminal = false, true
-		}
-		// motorun inceleme zinciri kuralının aynısı (runner.ChainPlan); yürütücü yine her adımda bütün kapıları denetler
-		ai.Review = c.Runner == "ansible" && !ai.Live && !ai.Fresh && ai.Applicable && len(ai.MissingVars) == 0 && len(ai.Effects) > 0 && !ai.Destructive &&
-			ai.Confirm == "yes-no" && len(ai.Requires) > 0 && !cardAction[id]
-		for _, rq := range ai.Requires {
-			r, ok := c.Actions[rq]
-			ai.Review = ai.Review && ok && len(r.Effects) == 0 && (len(r.Platforms) == 0 || slices.Contains(r.Platforms, s.Platform))
-		}
-		ts, keys := readResultFile(filepath.Join(sdir, "result."+id))
-		ai.Keys = keys
-		ai.LastTime = ts
-		if r, ok := last[id]; ok {
-			ai.LastTime, ai.LastResult = r[0], r[1]
-		}
-		info.Actions = append(info.Actions, ai)
+		info.Items[i].States = st
 	}
-	sort.Slice(info.Actions, func(i, j int) bool {
-		oi, oj := orderIndex(info.Actions[i].ID), orderIndex(info.Actions[j].ID)
-		if oi != oj {
-			return oi < oj
-		}
-		return info.Actions[i].ID < info.Actions[j].ID
-	})
-	if itemOverride == "" && len(c.Settings) > 0 {
-		groups := map[string]string{}
-		for _, v := range c.Vars {
-			groups[v.Name] = v.Group
-		}
-		info.Settings = a.settingInfos(s, p, c.Settings, groups, info.Actions)
-		info.SettingCards = a.settingCards(s, p, c.SettingCards, info.Actions)
-	}
-	if itemOverride == "" && len(info.Items) > 0 {
-		for i := range info.Items {
-			sub, ok := a.buildPackageInfo(s, p, info.Items[i].ID)
-			if !ok {
-				continue
-			}
-			st := map[string]ActionInfo{}
-			for _, ai := range sub.Actions {
-				for _, want := range info.Items[i].Actions {
-					if ai.ID == want {
-						st[ai.ID] = ai
-					}
-				}
-			}
-			info.Items[i].States = st
-		}
-	}
-	return info, true
 }

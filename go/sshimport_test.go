@@ -1,6 +1,10 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,5 +93,170 @@ func TestSSHConfigImport(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(a.serversDir, "db", "server.env")); !strings.Contains(string(b), "USER=el") {
 		t.Error("var olan sunucunun üzerine yazıldı")
+	}
+}
+
+// ---- HTTP katmanı: istemciden yalnız takma ad alınır; yöntem/boyut/biçim sınırları
+
+func sshHome(t *testing.T, content string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if content != "" {
+		if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".ssh", "config"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func sshPost(a *App, body string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	a.sshConfigImportHandler(rec, httptest.NewRequest(http.MethodPost, "/api/ssh-config/import", strings.NewReader(body)))
+	return rec
+}
+
+func TestSSHConfigHostsHandler(t *testing.T) {
+	a, _ := sshApp(t)
+	sshHome(t, "") // dosya yok: hata değil, exists=false
+	rec := httptest.NewRecorder()
+	a.sshConfigHostsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/ssh-config/hosts", nil))
+	var got struct {
+		Exists bool         `json:"exists"`
+		Hosts  []sshHostRow `json:"hosts"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Exists || got.Hosts == nil || len(got.Hosts) != 0 {
+		t.Fatalf("dosya yokken: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"hosts":[]`) {
+		t.Errorf("hosts null olmamalı (arayüz dizi bekler): %s", rec.Body.String())
+	}
+
+	sshHome(t, sshCfg)
+	if _, err := a.createServer("db", "192.0.2.50", "admin", "22", ""); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	a.sshConfigHostsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/ssh-config/hosts", nil))
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || !got.Exists {
+		t.Fatalf("dosya varken: %d %s", rec.Code, rec.Body.String())
+	}
+	by := map[string]sshHostRow{}
+	for _, h := range got.Hosts {
+		by[h.Alias] = h
+	}
+	if h := by["web1"]; h.Host != "192.0.2.10" || h.User != "deploy" || h.Port != "2222" || h.Added {
+		t.Errorf("web1 satırı yanlış: %+v", h)
+	}
+	if !by["db"].Added {
+		t.Errorf("zaten eklenmiş sunucu Added=true olmalı: %+v", by["db"])
+	}
+	if _, ok := by["*"]; ok {
+		t.Error("joker (Host *) listelenmemeli")
+	}
+
+	// okunamayan dosya (dizin): sızıntısız genel hata
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(filepath.Join(home, ".ssh", "config"), 0o700)
+	rec = httptest.NewRecorder()
+	a.sshConfigHostsHandler(rec, httptest.NewRequest(http.MethodGet, "/api/ssh-config/hosts", nil))
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), home) {
+		t.Errorf("okunamayan dosya: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSSHConfigImportHandler(t *testing.T) {
+	a, _ := sshApp(t)
+	sshHome(t, sshCfg)
+
+	rec := httptest.NewRecorder()
+	a.sshConfigImportHandler(rec, httptest.NewRequest(http.MethodGet, "/api/ssh-config/import", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET reddedilmeli: %d", rec.Code)
+	}
+	many := `{"aliases":[` + strings.TrimSuffix(strings.Repeat(`"a",`, 501), ",") + `]}`
+	for name, body := range map[string]string{
+		"bozuk JSON":   `{`,
+		"boş liste":    `{"aliases":[]}`,
+		"alan yok":     `{}`,
+		"501 takma ad": many,
+		"çok büyük":    `{"aliases":["` + strings.Repeat("x", 70000) + `"]}`,
+		"yanlış tür":   `{"aliases":"web1"}`,
+		"boş gövde":    ``,
+		"sayı listesi": `{"aliases":[1,2]}`,
+	} {
+		rec := sshPost(a, body)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: kod %d, beklenen 400 (%s)", name, rec.Code, rec.Body.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(a.serversDir, "kotu")); err == nil {
+		t.Error("reddedilen istekler sunucu oluşturdu")
+	}
+	// sınır: tam 500 takma ad kabul edilir (hepsi bilinmeyen: satır başına hata, ama istek geçerli)
+	at500 := `{"aliases":[` + strings.TrimSuffix(func() string {
+		var b strings.Builder
+		for i := 0; i < 500; i++ {
+			fmt.Fprintf(&b, `"x%d",`, i)
+		}
+		return b.String()
+	}(), ",") + `]}`
+	if rec := sshPost(a, at500); rec.Code != 200 {
+		t.Errorf("500 takma ad kabul edilmeli: %d %s", rec.Code, rec.Body.String()[:min(80, rec.Body.Len())])
+	}
+
+	// başarılı içe aktarma: istemciden gelen ek alanlar (host/user) YOK SAYILIR; değerler dosyadan gelir
+	os.RemoveAll(a.serversDir)
+	rec = sshPost(a, `{"aliases":["web1","web1","olmayan","kotu"],"host":"evil.example","user":"evil","key":"/etc/passwd"}`)
+	var res struct {
+		OK      bool           `json:"ok"`
+		Results []sshImportRow `json:"results"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &res) != nil || !res.OK || len(res.Results) != 3 {
+		t.Fatalf("içe aktarma: %d %s", rec.Code, rec.Body.String())
+	}
+	st := map[string]string{}
+	for _, r := range res.Results {
+		st[r.Alias] = r.Status
+	}
+	if st["web1"] != "imported" || st["olmayan"] != "error" || st["kotu"] != "error" {
+		t.Errorf("durumlar: %v", st)
+	}
+	for _, r := range res.Results {
+		if r.Alias == "olmayan" && !strings.Contains(r.Error, "takma ad yok") {
+			t.Errorf("bilinmeyen takma ad iletisi: %q", r.Error)
+		}
+		if r.Alias == "kotu" && r.Error == "" {
+			t.Error("geçersiz kayıt için hata iletisi boş")
+		}
+	}
+	env, _ := os.ReadFile(filepath.Join(a.serversDir, "web1", "server.env"))
+	for _, want := range []string{"IP=192.0.2.10", "USER=deploy", "PORT=2222"} {
+		if !strings.Contains(string(env), want) {
+			t.Errorf("server.env'de %q yok: %q", want, env)
+		}
+	}
+	if strings.Contains(string(env), "evil") || strings.Contains(string(env), "/etc/passwd") {
+		t.Errorf("istemci değerleri sızdı: %q", env)
+	}
+	if _, err := os.Stat(filepath.Join(a.serversDir, "kotu")); err == nil {
+		t.Error("geçersiz ana makineli kayıt oluşturuldu")
+	}
+	// ikinci kez: zaten var → atlanır, üzerine yazılmaz
+	rec = sshPost(a, `{"aliases":["web1"]}`)
+	json.Unmarshal(rec.Body.Bytes(), &res)
+	if len(res.Results) != 1 || res.Results[0].Status != "skipped" {
+		t.Errorf("var olan sunucu atlanmalı: %+v", res.Results)
+	}
+	// dosya okunamazsa genel hata (yol sızdırmaz)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(filepath.Join(home, ".ssh", "config"), 0o700)
+	rec = sshPost(a, `{"aliases":["web1"]}`)
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), home) {
+		t.Errorf("okunamayan dosya: %d %q", rec.Code, rec.Body.String())
 	}
 }

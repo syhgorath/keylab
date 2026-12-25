@@ -293,7 +293,7 @@ func (a *App) batchSnapshot() *Batch {
 func (a *App) batchHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodGet {
-		_ = json.NewEncoder(w).Encode(map[string]any{"batch": a.batchSnapshot()})
+		writeJSON(w, map[string]any{"batch": a.batchSnapshot()})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -339,8 +339,7 @@ func (a *App) batchOptionsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"options": a.batchOptions(servers), "total": len(servers)})
+	writeJSON(w, map[string]any{"options": a.batchOptions(servers), "total": len(servers)})
 }
 
 func (a *App) batchCancelHandler(w http.ResponseWriter, r *http.Request) {

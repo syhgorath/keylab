@@ -50,39 +50,42 @@ func secretRemote(root, file, key string) string {
 	return "sudo -S -p '' sh -c '" + secretScript + "' keylab '" + root + "' '" + file + "' '" + key + "'"
 }
 
-// CopySecret: paketin kartındaki sırrı sunucudan okuyup panoya kopyalar. Çıkış kodu: 0 başarı, 2 geçersiz girdi, 190 yapılamadı.
-func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
-	ec := &ExecCtx{Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx}
-	refuse := func(msg string) int {
-		ec.say("%s\n", msg)
-		return Refused
-	}
-	if !trust.IDValid(id) || !reActionName.MatchString(card) || !reServerName.MatchString(server) {
-		ec.say("Geçersiz paket, kart ya da sunucu adı.\n")
-		return 2
-	}
+// secretErr: kullanıcıya olduğu gibi gösterilen ret iletisi.
+type secretErr string
+
+func (e secretErr) Error() string { return string(e) }
+
+// secretSource: kartın bildirdiği sır (etiket, dosya, temel klasör kaydı, anahtar).
+type secretSource struct{ label, file, root, key string }
+
+// loadSecretSource: kilidi, paketi ve bildirimi doğrulayıp kartın sır bilgisini çıkarır; hata iletisi kullanıcıya gösterilir.
+func (c *CLI) loadSecretSource(id, card string) (secretSource, error) {
 	lock, err := trust.LoadLock(c.LockPath)
 	if err != nil {
-		return refuse(err.Error())
+		return secretSource{}, err
 	}
 	ver, mf, err := trust.Prepare(c.ComponentsDir, lock, id)
 	if err != nil {
-		return refuse(err.Error())
+		return secretSource{}, err
 	}
 	info, merrs, mcode := manifest.ValidateFile(mf, id, ver)
 	if mcode != 0 {
-		return refuse(strings.Join(merrs, "\n"))
+		return secretSource{}, secretErr(strings.Join(merrs, "\n"))
 	}
 	p := "setting_card." + card + ".secret"
-	label, file := manifest.InfoGet(info, p), manifest.InfoGet(info, p+"_file")
-	root, key := manifest.InfoGet(info, p+"_root"), manifest.InfoGet(info, p+"_key")
-	if label == "" || !manifest.SecretPathOK(root, file) || !manifest.SecretKeyOK(key) {
-		return refuse("Bu kart için kopyalanacak bir parola bildirilmemiş.")
+	src := secretSource{label: manifest.InfoGet(info, p), file: manifest.InfoGet(info, p+"_file"),
+		root: manifest.InfoGet(info, p+"_root"), key: manifest.InfoGet(info, p+"_key")}
+	if src.label == "" || !manifest.SecretPathOK(src.root, src.file) || !manifest.SecretKeyOK(src.key) {
+		return secretSource{}, secretErr("Bu kart için kopyalanacak bir parola bildirilmemiş.")
 	}
-	clip, err := newClipboard()
-	if err != nil {
-		return refuse("Pano kullanılamıyor: " + err.Error())
-	}
+	return src, nil
+}
+
+// secretTarget: sırrın okunacağı sunucu bağlantısı.
+type secretTarget struct{ ip, user, port, priv string }
+
+// resolveSecretTarget: sunucu kaydını okur; adres, SSH key, bilinen sunucu ve ssh-agent denetimlerini yapar.
+func (c *CLI) resolveSecretTarget(ec *ExecCtx, server string) (secretTarget, error) {
 	dir := filepath.Join(c.ServersDir, server)
 	prefix := strings.ToUpper(server)
 	ip, _ := serverGet(dir, prefix, "IP")
@@ -100,28 +103,32 @@ func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
 		priv = filepath.Join(dir, "id_ed25519_"+server)
 	}
 	if !validTarget(ip, user, port) {
-		return refuse("Sunucu bilgisi eksik/geçersiz (IP, kullanıcı, port).")
+		return secretTarget{}, secretErr("Sunucu bilgisi eksik/geçersiz (IP, kullanıcı, port).")
 	}
 	if st, err := os.Stat(priv); err != nil || !st.Mode().IsRegular() {
-		return refuse("SSH key bulunamadı: " + priv)
+		return secretTarget{}, secretErr("SSH key bulunamadı: " + priv)
 	}
 	if err := KnownHost(ip, port, c.KnownHosts); err != nil {
-		return refuse(err.Error())
+		return secretTarget{}, err
 	}
 	addRetry := c.AddRetry
 	if addRetry == nil {
 		addRetry = (&AgentAdder{Ask: ec.ask, Err: c.Stderr}).AddRetry
 	}
 	if err := Agent(prefix, priv, addRetry); err != nil {
-		return refuse(err.Error())
+		return secretTarget{}, err
 	}
+	return secretTarget{ip, user, port, priv}, nil
+}
 
-	ec.say("🔐 %s sunucudan okunacak; ekrana yazılmaz, yalnız panoya kopyalanır.\n", label)
+// fetchSecret: sudo parolasını sorar, sırrı sunucudan okur ve tek satırlık güvenli bir değer olduğunu doğrular.
+func (c *CLI) fetchSecret(ec *ExecCtx, src secretSource, t secretTarget) (string, error) {
+	ec.say("🔐 %s sunucudan okunacak; ekrana yazılmaz, yalnız panoya kopyalanır.\n", src.label)
 	pw, err := ec.becomePassword()
 	if err != nil {
-		return refuse(err.Error())
+		return "", err
 	}
-	args := append(append(SSHOptionsFor(user, ip, port), "-p", port, "-i", priv), user+"@"+ip, secretRemote(root, file, key))
+	args := append(append(SSHOptionsFor(t.user, t.ip, t.port), "-p", t.port, "-i", t.priv), t.user+"@"+t.ip, secretRemote(src.root, src.file, src.key))
 	cmd := exec.CommandContext(ec.ctx(), "ssh", args...)
 	var out bytes.Buffer
 	cmd.Stdin = strings.NewReader(pw + "\n")
@@ -134,21 +141,23 @@ func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
 		}
 		switch code {
 		case 21:
-			return refuse("Sunucuda paketin klasör kaydı yok (uygulama kurulu mu?).")
+			return "", secretErr("Sunucuda paketin klasör kaydı yok (uygulama kurulu mu?).")
 		case 22:
-			return refuse("Sunucudaki klasör kaydı beklenen biçimde değil; okunmadı.")
+			return "", secretErr("Sunucudaki klasör kaydı beklenen biçimde değil; okunmadı.")
 		case 23:
-			return refuse("Parola dosyası sunucuda yok (uygulama kurulu mu?).")
+			return "", secretErr("Parola dosyası sunucuda yok (uygulama kurulu mu?).")
 		}
-		return refuse("Parola okunamadı (sudo parolası ya da bağlantı; ayrıntı yukarıda).")
+		return "", secretErr("Parola okunamadı (sudo parolası ya da bağlantı; ayrıntı yukarıda).")
 	}
 	value := strings.TrimRight(out.String(), "\r\n")
 	if value == "" || len(value) > secretMax || strings.IndexFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return refuse("Dosyada kopyalanabilir tek satırlık bir değer yok.")
+		return "", secretErr("Dosyada kopyalanabilir tek satırlık bir değer yok.")
 	}
-	if err := clip.Write(value); err != nil {
-		return refuse("Panoya yazılamadı.")
-	}
+	return value, nil
+}
+
+// holdThenClear: değer panoda tutulur; süre dolunca (ya da Enter'da) pano, hâlâ aynı değeri taşıyorsa silinir.
+func (ec *ExecCtx) holdThenClear(clip clipboard, value string, hold time.Duration) int {
 	ec.dropTypeahead() // parola yazılırken fazladan basılan Enter panoyu hemen sildirmesin
 	ec.say("✅ Panoya kopyalandı. %d sn sonra panodan silinir; hemen silmek için Enter.\n", int(hold.Seconds()))
 	ec.waitEnterOr(hold)
@@ -162,6 +171,39 @@ func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
 	}
 	ec.say("🧹 Pano silindi.\n")
 	return 0
+}
+
+// CopySecret: paketin kartındaki sırrı sunucudan okuyup panoya kopyalar. Çıkış kodu: 0 başarı, 2 geçersiz girdi, 190 yapılamadı.
+func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
+	ec := &ExecCtx{Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx}
+	refuse := func(msg string) int {
+		ec.say("%s\n", msg)
+		return Refused
+	}
+	if !trust.IDValid(id) || !reActionName.MatchString(card) || !reServerName.MatchString(server) {
+		ec.say("Geçersiz paket, kart ya da sunucu adı.\n")
+		return 2
+	}
+	src, err := c.loadSecretSource(id, card)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	clip, err := newClipboard()
+	if err != nil {
+		return refuse("Pano kullanılamıyor: " + err.Error())
+	}
+	t, err := c.resolveSecretTarget(ec, server)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	value, err := c.fetchSecret(ec, src, t)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	if err := clip.Write(value); err != nil {
+		return refuse("Panoya yazılamadı.")
+	}
+	return ec.holdThenClear(clip, value, hold)
 }
 
 // waitEnterOr: Enter'a basılana, süre dolana ya da koşu iptal edilene dek bekler.
