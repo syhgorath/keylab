@@ -61,3 +61,11 @@ GEMINI.*.md
 .codex/
 .cursor/
 .cursorrules
+
+# İç notlar (taslaklar, tamamlanmış tasarımlar, deneme günlükleri); yalnız yerelde tutulur
+docs/arsiv/
+docs/olu-kod/
+docs/kurulum-items-onerisi.md
+docs/kilit-kanali.md
+docs/sunucu-ekleme-platform-secimi.md
+docs/ui-design.md
