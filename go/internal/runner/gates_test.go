@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,13 +35,6 @@ func runShell(t *testing.T) shOut {
 	return shOut{g.Code, g.Stdout, g.Stderr}
 }
 
-// repoRoot: depo kökü (gerçek paket yoksa testler kendileri atlar).
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	root, _ := filepath.Abs("../../..")
-	return root
-}
-
 type shOut struct {
 	code           int
 	stdout, stderr string
@@ -50,7 +42,7 @@ type shOut struct {
 
 func infoOf(t *testing.T, p string) []string {
 	if _, err := os.Stat(p); err != nil {
-		t.Skipf("gerçek paket yok (components/ eşitlenmemiş; bu test USB paketleriyle yerelde koşar): %s", p)
+		t.Skipf("paket bildirimi yok: %s", p)
 	}
 	lines, errs, code := manifest.ValidateFile(p, "", "")
 	if code != 0 {
