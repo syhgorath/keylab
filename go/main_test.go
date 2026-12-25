@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -176,10 +177,32 @@ func TestJSONScalarText(t *testing.T) {
 	}
 }
 
-func TestVarsEndToEnd(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
+// Fikstür paketleri: gerçek utility/kurulum/linux-hardening paketlerinin (USB) bu testlerin sınadığı kuralları taşıyan küçük karşılıkları.
+const fxUtility = `{"id":"utility","version":"0.1.0","name":"Utility","description":"d","actions":{"durum":{"effects":[],"requires_sudo":false,"confirm":"none"}},
+ "vars":[{"name":"utility_locale","type":"string","default":"C.UTF-8","description":"x"},{"name":"utility_timezone","type":"string","default":"UTC","description":"x"}]}`
+
+const fxKurulum = `{"id":"kurulum","version":"0.1.0","name":"Kurulum","description":"d",
+ "actions":{
+  "preview":{"effects":[],"requires_sudo":false,"confirm":"none"},
+  "yukselt":{"cmd":"ansible-playbook playbooks/y.yml","effects":["changes-config","destructive"],"requires_sudo":true,"requires":["preview"],"confirm":"type-server-name","warnings":["w"]}
+ },
+ "vars":[{"name":"kurulum_yazilim","type":"enum","values":["redis","nginx"],"default":"redis","description":"x"},{"name":"kurulum_mod","type":"enum","values":["native","docker"],"default":"native","description":"x"}]}`
+
+const fxHardening = `{"id":"linux-hardening","version":"0.8.0","name":"Hardening","description":"d","actions":{"audit":{"effects":[],"requires_sudo":false,"confirm":"none"}},
+ "vars":[{"name":"hardening_ssh_disable_password","type":"bool","default":true,"warn_if":false,"description":"x"}]}`
+
+func fxComp(t *testing.T, pkgs map[string]string) string {
+	t.Helper()
+	comp := filepath.Join(t.TempDir(), "components")
+	for id, m := range pkgs {
+		var ver struct{ Version string }
+		_ = json.Unmarshal([]byte(m), &ver)
+		writePkg(t, comp, id, ver.Version, m)
 	}
+	return comp
+}
+
+func TestVarsEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	srvDir := dir + "/servers"
 	if err := os.MkdirAll(srvDir+"/vm1", 0o755); err != nil {
@@ -189,7 +212,7 @@ func TestVarsEndToEnd(t *testing.T) {
 	if err := os.WriteFile(vf, []byte("# elle yazılmış yorum\nutility_timezone=Europe/Istanbul\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{serversDir: srvDir, compDir: "/Volumes/test/components", jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: srvDir, compDir: fxComp(t, map[string]string{"utility": fxUtility, "kurulum": fxKurulum}), jobs: map[string]*Job{}, up: map[string]bool{}}
 
 	// geçerli yazma: yorum korunur, izin 0600
 	if _, code, err := a.saveVar("vm1", "utility", "utility_locale", "en_US.UTF-8", "set", false); err != nil {
@@ -251,15 +274,12 @@ func TestVarsEndToEnd(t *testing.T) {
 }
 
 func TestVarsWarnNeedsAck(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
-	}
 	dir := t.TempDir()
 	_ = os.MkdirAll(dir+"/servers/vm1", 0o755)
-	a := &App{serversDir: dir + "/servers", compDir: "/Volumes/test/components", jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: dir + "/servers", compDir: fxComp(t, map[string]string{"linux-hardening": fxHardening}), jobs: map[string]*Job{}, up: map[string]bool{}}
 	// uyarı eşiğindeki değer: onay olmadan yazılmaz, onayla yazılır
 	if w, code, err := a.saveVar("vm1", "linux-hardening", "hardening_ssh_disable_password", "false", "set", false); err == nil || code != 409 || w == "" {
-		t.Skipf("bu değişken uyarı üretmiyor olabilir (kod %d, uyarı %q, hata %v)", code, w, err)
+		t.Fatalf("uyarı eşiğindeki değer onay istemeli (kod %d, uyarı %q, hata %v)", code, w, err)
 	}
 	if _, err := os.Stat(dir + "/servers/vm1/linux-hardening.vars"); err == nil {
 		t.Error("onaysız uyarılı değer yazıldı")
@@ -269,72 +289,89 @@ func TestVarsWarnNeedsAck(t *testing.T) {
 	}
 }
 
-// Gerçek imzalı indeks (USB önbelleği) geçici bir motor ağacında Go güven katmanıyla doğrulanır; USB'ye yazılmaz.
-func TestCheckUpdatesWithRealIndex(t *testing.T) {
-	src := "/Volumes/test"
-	if _, err := os.Stat(src + "/components/.index/index.json"); err != nil {
-		t.Skip("USB indeksi yok")
+// İmzalı indeks (üretilmiş anahtarla) geçici bir motor ağacında Go güven katmanıyla doğrulanır; rapor satırları, yenileme ve bozuk imza.
+func TestCheckUpdatesWithSignedIndex(t *testing.T) {
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("ssh-keygen yok")
 	}
-	tmp := t.TempDir()
+	tmp, net := t.TempDir(), t.TempDir() // net: "uzak" indeks dosyaları
 	must := func(err error) {
+		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	signersSrc := src + "/index_signers" // USB eski düzende olabilir: sistem/index_signers
-	if _, err := os.Stat(signersSrc); err != nil {
-		signersSrc = src + "/sistem/index_signers"
+	priv := filepath.Join(tmp, "idx_key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", priv).CombinedOutput(); err != nil {
+		t.Fatalf("keygen: %v %s", err, out)
 	}
-	for _, f := range [][2]string{{signersSrc, tmp + "/index_signers"}, {src + "/components.lock", tmp + "/components.lock"}, {src + "/VERSION", tmp + "/VERSION"}} {
-		b, err := os.ReadFile(f[0])
-		must(err)
-		must(os.WriteFile(f[1], b, 0o600))
-	}
-	for id, ver := range map[string]string{"utility": "0.1.0", "kurulum": "0.1.0"} {
+	pubB, _ := os.ReadFile(priv + ".pub")
+	pf := strings.Fields(string(pubB))
+	pub := pf[0] + " " + pf[1]
+	sha := strings.Repeat("ab", 32)
+	must(os.WriteFile(tmp+"/index_signers", []byte(`sshpocket-index namespaces="sshpocket-index" `+pub+"\n"), 0o600))
+	must(os.WriteFile(tmp+"/VERSION", []byte("4.0.0\n"), 0o600))
+	signer := `sshpocket-component namespaces="sshpocket-component" ` + pub
+	lock := "[kurulum]\nrepo = o/kurulum\nversion = 0.1.0\nsha256 = " + sha + "\nsigners = " + signer + "\n\n" +
+		"[linux-hardening]\nrepo = o/linux-hardening\nversion = 0.2.0\nsha256 = " + sha + "\nsigners = " + signer + "\n"
+	must(os.WriteFile(tmp+"/components.lock", []byte(lock), 0o600))
+	for id, ver := range map[string]string{"kurulum": "0.1.0"} {
 		must(os.MkdirAll(tmp+"/components/"+id, 0o755))
 		must(os.WriteFile(tmp+"/components/"+id+"/current", []byte(ver+"\n"), 0o644))
 	}
-	a := &App{compDir: tmp + "/components", jobs: map[string]*Job{}}
-	a.idxDL = func(url, dest string, max int64) error {
-		b, err := os.ReadFile(src + "/components/.index/" + filepath.Base(url))
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(dest, b, 0o600)
+	now := time.Now().UTC()
+	idx, _ := json.Marshal(map[string]any{"schema": 1, "serial": 7, "issued_at": now.Add(-time.Hour).Format("2006-01-02T15:04:05Z"), "valid_until": now.Add(30 * 24 * time.Hour).Format("2006-01-02T15:04:05Z"),
+		"packages": map[string]any{
+			"kurulum":         map[string]any{"repo": "o/kurulum", "version": "0.1.0", "asset": "kurulum-0.1.0.tar.gz", "sha256": sha},
+			"linux-hardening": map[string]any{"repo": "o/linux-hardening", "version": "0.2.0", "asset": "linux-hardening-0.2.0.tar.gz", "sha256": sha},
+		}})
+	must(os.WriteFile(net+"/index.json", idx, 0o600))
+	if out, err := exec.Command("ssh-keygen", "-Y", "sign", "-f", priv, "-n", "sshpocket-index", net+"/index.json").CombinedOutput(); err != nil {
+		t.Fatalf("sign: %v %s", err, out)
 	}
+	a := &App{compDir: tmp + "/components", jobs: map[string]*Job{}}
+	serve := func(mutate func(url string, b []byte) []byte) func(url, dest string, max int64) error {
+		return func(url, dest string, max int64) error {
+			b, err := os.ReadFile(net + "/" + filepath.Base(url))
+			if err != nil {
+				return err
+			}
+			if mutate != nil {
+				b = mutate(url, b)
+			}
+			return os.WriteFile(dest, b, 0o600)
+		}
+	}
+	a.idxDL = serve(nil)
 	rep, err := a.checkUpdates()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.OK || rep.Serial == "" || len(rep.Rows) == 0 {
-		t.Fatalf("rapor boş: %+v", rep)
+	if !rep.OK || rep.Serial != "7" || len(rep.Rows) != 2 {
+		t.Fatalf("rapor beklenmedik: %+v", rep)
 	}
 	byID := map[string]UpdateRow{}
 	for _, r := range rep.Rows {
 		byID[r.ID] = r
 	}
-	if r, ok := byID["kurulum"]; !ok || r.Verdict != "current" {
+	if r, ok := byID["kurulum"]; !ok || r.Verdict != "current" || r.Installed != "0.1.0" {
 		t.Errorf("kurulum: %+v", r)
 	}
-	if r, ok := byID["linux-hardening"]; !ok || r.Installed != "-" {
-		t.Errorf("kurulu olmayan paket '-' olmalı: %+v", r)
+	if r, ok := byID["linux-hardening"]; !ok || r.Installed != "-" || r.Verdict == "current" {
+		t.Errorf("kurulu olmayan paket '-' olmalı ve güncel sayılmamalı: %+v", r)
 	}
-	// aynı indeks yeniden: kabul; USB'deki durum dosyası değişmedi
+	// aynı indeks yeniden: kabul
 	if _, err := a.checkUpdates(); err != nil {
 		t.Fatal(err)
 	}
-	// imza bozulursa reddedilir ve durum ilerlemez
+	// içerik imzadan sonra bozulursa reddedilir ve durum ilerlemez
 	before, _ := os.ReadFile(tmp + "/components/.index/state")
-	a.idxDL = func(url, dest string, max int64) error {
-		b, err := os.ReadFile(src + "/components/.index/" + filepath.Base(url))
-		if err != nil {
-			return err
-		}
+	a.idxDL = serve(func(url string, b []byte) []byte {
 		if strings.HasSuffix(url, "index.json") {
-			b = bytes.Replace(b, []byte("0.1.2"), []byte("9.9.9"), 1)
+			b = bytes.Replace(b, []byte(`"version":"0.2.0"`), []byte(`"version":"9.9.9"`), 1)
 		}
-		return os.WriteFile(dest, b, 0o600)
-	}
+		return b
+	})
 	bad, _ := a.checkUpdates()
 	after, _ := os.ReadFile(tmp + "/components/.index/state")
 	if bad.OK || bad.Exit == 0 || !strings.Contains(bad.Raw, "imza") || string(before) != string(after) {
@@ -445,9 +482,6 @@ func TestRenameAndRemoveServer(t *testing.T) {
 
 // yıkıcı eylem: sunucu adı birebir + geri alınamama onayı + snapshot; üçü de sunucu tarafında zorunlu
 func TestAuthorizeDestructive(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
-	}
 	// kurulum yukselt: yıkıcı + type-server-name; önkoşul (preview) taze olmalı → test dizinine taze sonuç yaz
 	dir := t.TempDir()
 	srvDir := dir + "/servers"
@@ -457,7 +491,7 @@ func TestAuthorizeDestructive(t *testing.T) {
 	_ = os.WriteFile(srvDir+"/vm1/kurulum.vars", []byte("kurulum_yazilim=redis\nkurulum_mod=docker\n"), 0o600)
 	_ = os.MkdirAll(st+"/kurulum/vm1", 0o700)
 	_ = os.WriteFile(st+"/kurulum/vm1/results", []byte(fmt.Sprintf("%d|0.1.0|preview|ok\n", time.Now().Unix())), 0o600)
-	a := &App{serversDir: srvDir, compDir: "/Volumes/test/components", stateDir: st, jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: srvDir, compDir: fxComp(t, map[string]string{"kurulum": fxKurulum}), stateDir: st, jobs: map[string]*Job{}, up: map[string]bool{}}
 
 	ai, err := a.findAction("vm1", "kurulum", "yukselt")
 	if err != nil || !ai.Destructive || !ai.Write {

@@ -1,9 +1,7 @@
 package trust
 
 import (
-	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -13,25 +11,9 @@ import (
 	"keylab/internal/shellgold"
 )
 
-// repoRoot: depo kökü (eski motor GEREKMEZ). Kayıt modu (KEYLAB_KAYIT_KABUK=1) için ayrıca motor şartı goldRoot'ta.
+// repoRoot: depo kökü.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, _ := filepath.Abs("../../..")
-	return root
-}
-
-// engineRoot: eski motor gereken kayıt çalışmaları için.
-func engineRoot(t *testing.T) string {
-	t.Helper()
-	return shellgold.RequireEngine(t, "sistem/Helpers/Components.sh")
-}
-
-// goldRoot: oynatmada kabuk motoru gerekmez (altın dosya); yalnız kayıt modunda gerekir.
-func goldRoot(t *testing.T) string {
-	t.Helper()
-	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" {
-		return engineRoot(t)
-	}
 	root, _ := filepath.Abs("../../..")
 	return root
 }
@@ -45,44 +27,23 @@ type gOut struct {
 	Stdout, Stderr string
 }
 
-// runShellG: runShell'in altın dosyalı hali (yan etkisiz, yalnız çıktı/çıkış kodu karşılaştıran testler için). Anahtar: test adı + sıra.
+// runShellG: kabuk işlevinin kayıtlı sonucu (altın dosya). Anahtar: test adı + sıra.
 var gold = shellgold.NewGold("shell")
 
-func goldDo[T any](t *testing.T, f func() T) T {
+func goldGet[T any](t *testing.T) T {
 	t.Helper()
-	return shellgold.GoldDo(gold, t, f)
+	return shellgold.GoldGet[T](gold, t)
 }
 
-func runShellG(t *testing.T, root string, env []string, libs []string, prelude string, fn string, args ...string) shOut {
+func runShellG(t *testing.T) shOut {
 	t.Helper()
-	g := goldDo(t, func() gOut {
-		r := runShell(t, root, env, libs, prelude, fn, args...)
-		return gOut{r.code, reTmp.ReplaceAllString(r.stdout, "<T>"), reTmp.ReplaceAllString(r.stderr, "<T>")}
-	})
+	g := goldGet[gOut](t)
 	return shOut{g.Code, g.Stdout, g.Stderr}
 }
 
 type shOut struct {
 	code           int
 	stdout, stderr string
-}
-
-// runShell: kütüphaneleri yükleyip işlevi çağırır. env: ek ortam değişkenleri (KEY=VAL).
-func runShell(t *testing.T, root string, env []string, libs []string, prelude string, fn string, args ...string) shOut {
-	t.Helper()
-	script := `export SISTEM_PATH="$1"; shift; for l in $LIBS; do . "$SISTEM_PATH/Helpers/$l" || exit 99; done; eval "$PRELUDE"; "$@"`
-	cmd := exec.Command("bash", append([]string{"-c", script, "_", filepath.Join(root, "referans/kabuk/sistem"), fn}, args...)...)
-	cmd.Env = append(os.Environ(), append(env, "LIBS="+strings.Join(libs, " "), "PRELUDE="+prelude)...)
-	var so, se bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &so, &se
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	return shOut{code, so.String(), se.String()}
 }
 
 const goodSigner = `sshpocket-component namespaces="sshpocket-component" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKVJS3mGlCaOT/l8XfR0TxuKxqLUs6PpVDa9TYqm0fLn`
@@ -100,8 +61,7 @@ func full(id string) string {
 	return block(id, "repo", "o/"+id, "version", "1.2.3", "sha256", sha1, "signers", goodSigner)
 }
 
-func TestLockMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestLockMatchesRecording(t *testing.T) {
 	cases := map[string]string{
 		"geçerli":            full("utility") + "\n" + full("kurulum"),
 		"yorumlu":            "# başlık\n\n" + full("a") + "# son\n",
@@ -143,37 +103,37 @@ func TestLockMatchesShell(t *testing.T) {
 		dir := t.TempDir()
 		lf := filepath.Join(dir, "components.lock")
 		os.WriteFile(lf, []byte(text), 0o600)
-		sh := runShellG(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + lf}, []string{"Components.sh"}, "", "comp_lock_validate")
+		sh := runShellG(t)
 		lock, err := LoadLock(lf)
 		gcode := 0
 		if err != nil {
 			gcode = 1
 		}
 		if sh.code != gcode {
-			t.Errorf("%s: kabuk=%d (%q) go=%d (%v)", name, sh.code, sh.stderr, gcode, err)
+			t.Errorf("%s: kayıt=%d (%q) go=%d (%v)", name, sh.code, sh.stderr, gcode, err)
 			continue
 		}
 		if err != nil {
 			if strings.TrimSpace(sh.stderr) != err.Error() {
-				t.Errorf("%s: ileti kabuk=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
+				t.Errorf("%s: ileti kayıt=%q go=%q", name, strings.TrimSpace(sh.stderr), err)
 			}
 			continue
 		}
-		ids := runShellG(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + lf}, []string{"Components.sh"}, "", "comp_ids")
+		ids := runShellG(t)
 		want := strings.Fields(ids.stdout)
 		got := append([]string(nil), lock.IDs()...)
 		sort.Strings(got)
 		if strings.Join(want, ",") != strings.Join(got, ",") {
-			t.Errorf("%s: kimlikler kabuk=%v go=%v", name, want, got)
+			t.Errorf("%s: kimlikler kayıt=%v go=%v", name, want, got)
 		}
 		for _, id := range want {
 			e, _ := lock.Get(id)
 			fields := map[string]string{"repo": e.Repo, "version": e.Version, "sha256": e.SHA256, "signers": e.Signers}
 			for _, k := range []string{"repo", "sha256", "signers", "version"} { // sabit sıra: altın dosya anahtarı sıraya bağlı
 				v := fields[k]
-				g := runShellG(t, root, []string{"SSHPOCKET_COMPONENTS_LOCK=" + lf}, []string{"Components.sh"}, "", "comp_get", id, k)
+				g := runShellG(t)
 				if strings.TrimSuffix(g.stdout, "\n") != v {
-					t.Errorf("%s: %s.%s kabuk=%q go=%q", name, id, k, g.stdout, v)
+					t.Errorf("%s: %s.%s kayıt=%q go=%q", name, id, k, g.stdout, v)
 				}
 			}
 		}
@@ -196,16 +156,15 @@ func TestRealLockParses(t *testing.T) {
 	}
 }
 
-func TestVersionCmpMatchesShell(t *testing.T) {
-	root := goldRoot(t)
+func TestVersionCmpMatchesRecording(t *testing.T) {
 	vs := []string{"0.0.0", "0.1.0", "0.1.2", "0.10.0", "0.9.9", "1.0.0", "1.0.01", "01.0.0", "10.0.0", "2.2.0", "3.7.0", "0.13.0", "0.12.1", "99999999.0.0"}
 	for _, a := range vs {
 		for _, b := range vs {
-			sh := runShellG(t, root, nil, []string{"Components.sh", "ComponentsInstall.sh"}, "", "comp_version_cmp", a, b)
+			sh := runShellG(t)
 			want := strings.TrimSpace(sh.stdout)
 			got := map[int]string{1: "1", 0: "0", -1: "-1"}[VersionCmp(a, b)]
 			if want != got {
-				t.Errorf("%s %s: kabuk=%s go=%s", a, b, want, got)
+				t.Errorf("%s %s: kayıt=%s go=%s", a, b, want, got)
 			}
 		}
 	}

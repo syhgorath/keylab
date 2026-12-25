@@ -1,11 +1,9 @@
 package findings
 
 import (
-	"bytes"
 	"fmt"
 	"math/rand"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -15,25 +13,15 @@ import (
 	"keylab/internal/shellgold"
 )
 
-// pyScript: altın dosyalı testler için betik yolu; oynatmada python ve betik gerekmez, yalnız kayıt modunda gerekir.
-func pyScript(t *testing.T, name string) string {
-	t.Helper()
-	if os.Getenv("KEYLAB_KAYIT_KABUK") != "1" {
-		p, _ := filepath.Abs("../../../referans/kabuk/sistem/Helpers/" + name)
-		return p
-	}
-	return pyScriptLive(t, name)
-}
-
 var (
 	reTmp = regexp.MustCompile(`(?:/private)?(?:/var/folders/[^/\s]+/[^/\s]+/T|/tmp)/[^\s"']+`) // geçici yollar altın dosyaya girmesin
 )
 
 var gold = shellgold.NewGold("python")
 
-func goldDo[T any](t *testing.T, f func() T) T {
+func goldGet[T any](t *testing.T) T {
 	t.Helper()
-	return shellgold.GoldDo(gold, t, f)
+	return shellgold.GoldGet[T](gold, t)
 }
 
 type pyGold struct {
@@ -41,39 +29,11 @@ type pyGold struct {
 	Out  string
 }
 
-// runPy: python referansının altın dosyalı hali (anahtar: test adı + sıra). state yolu çıktıda geçerse yer tutucuya çevrilir.
-func runPy(t *testing.T, script string, args ...string) (int, string) {
+// runPy: python referansının kayıtlı sonucu (anahtar: test adı + sıra).
+func runPy(t *testing.T) (int, string) {
 	t.Helper()
-	g := goldDo(t, func() pyGold {
-		c, o := runPyLive(t, script, args...)
-		return pyGold{c, reTmp.ReplaceAllString(o, "<T>")}
-	})
+	g := goldGet[pyGold](t)
 	return g.Code, g.Out
-}
-
-func pyScriptLive(t *testing.T, name string) string {
-	t.Helper()
-	p, _ := filepath.Abs("../../../referans/kabuk/sistem/Helpers/" + name)
-	if _, err := os.Stat(p); err != nil {
-		t.Skip("Python betiği yok")
-	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 yok")
-	}
-	return p
-}
-
-func runPyLive(t *testing.T, script string, args ...string) (int, string) {
-	t.Helper()
-	cmd := exec.Command("python3", append([]string{"-I", script}, args...)...)
-	var so bytes.Buffer
-	cmd.Stdout = &so
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	}
-	return code, so.String()
 }
 
 const hdr = "kimlik\trisk\ttur\taciklama\tayrinti\toneri\talan\tdeger\tkapanir_varsayilan\tplatform\n"
@@ -90,9 +50,9 @@ func put(t *testing.T, state, rel, content string, mtime int64) string {
 	return p
 }
 
-func compareFindings(t *testing.T, label, state, py string) {
+func compareFindings(t *testing.T, label, state string) {
 	t.Helper()
-	code, out := runPy(t, py, state, "linux-hardening", "web1", "bulgular.tsv")
+	code, out := runPy(t)
 	res, err := Load(state, "linux-hardening", "web1", "bulgular.tsv")
 	gcode := 0
 	if err == ErrBadHeader {
@@ -102,7 +62,7 @@ func compareFindings(t *testing.T, label, state, py string) {
 	}
 	got := reTmp.ReplaceAllString(res.Format(), "<T>")
 	if code != gcode || out != got {
-		t.Errorf("%s: python=%d go=%d\npython: %q\ngo:     %q", label, code, gcode, trunc(out), trunc(got))
+		t.Errorf("%s: kayıt=%d go=%d\nkayıt: %q\ngo:     %q", label, code, gcode, trunc(out), trunc(got))
 	}
 }
 
@@ -113,8 +73,7 @@ func trunc(s string) string {
 	return s
 }
 
-func TestFindingsFixturesMatchPython(t *testing.T) {
-	py := pyScript(t, "component_findings.py")
+func TestFindingsFixturesMatchRecording(t *testing.T) {
 	good := row("SSH-7408", "orta", "uyari", "Zayıf", "ssh", "PermitRootLogin=no", "evet", "ubuntu")
 	cases := map[string]string{
 		"basit":             hdr + good,
@@ -142,7 +101,7 @@ func TestFindingsFixturesMatchPython(t *testing.T) {
 		name, c := p.K, p.V
 		state := t.TempDir()
 		put(t, state, "linux-hardening/web1/out/web1/2026/bulgular.tsv", c, 1_700_000_000)
-		compareFindings(t, name, state, py)
+		compareFindings(t, name, state)
 	}
 	// çok satır → kesilme
 	{
@@ -153,25 +112,24 @@ func TestFindingsFixturesMatchPython(t *testing.T) {
 			b.WriteString(row(fmt.Sprintf("id%d", i), Risks[i%4], "uyari", "x", "", "", "", "ubuntu"))
 		}
 		put(t, state, "linux-hardening/web1/out/web1/2026/bulgular.tsv", b.String(), 1_700_000_000)
-		compareFindings(t, "2105 satır", state, py)
+		compareFindings(t, "2105 satır", state)
 	}
 	// büyük dosya (> 4 MiB)
 	{
 		state := t.TempDir()
 		pad := row("big", "orta", "uyari", strings.Repeat("a", 250), "", "", "", "ubuntu")
 		put(t, state, "linux-hardening/web1/out/web1/2026/bulgular.tsv", hdr+strings.Repeat(pad, 4*1024*1024/len(pad)+30), 1_700_000_000)
-		compareFindings(t, "4MiB+", state, py)
+		compareFindings(t, "4MiB+", state)
 	}
 }
 
-func TestFindingsNewestSymlinkDepthMatchPython(t *testing.T) {
-	py := pyScript(t, "component_findings.py")
+func TestFindingsNewestSymlinkDepthMatchRecording(t *testing.T) {
 	good := hdr + row("n1", "orta", "uyari", "x", "", "", "", "ubuntu")
 	state := t.TempDir()
 	put(t, state, "linux-hardening/web1/out/web1/a/bulgular.tsv", hdr+row("eski", "orta", "uyari", "x", "", "", "", "ubuntu"), 1_600_000_000)
 	put(t, state, "linux-hardening/web1/out/web1/b/bulgular.tsv", good, 1_700_000_000)
 	put(t, state, "linux-hardening/web1/out/web1/c/bulgular.tsv", hdr+row("eski2", "orta", "uyari", "x", "", "", "", "ubuntu"), 1_650_000_000)
-	compareFindings(t, "en yeni", state, py)
+	compareFindings(t, "en yeni", state)
 
 	// bağlantılı dosya ve klasör YOK sayılır
 	state = t.TempDir()
@@ -180,21 +138,20 @@ func TestFindingsNewestSymlinkDepthMatchPython(t *testing.T) {
 	os.Symlink(real, filepath.Join(state, "linux-hardening/web1/out/bulgular.tsv"))
 	os.Symlink(filepath.Join(state, "dis"), filepath.Join(state, "linux-hardening/web1/out/dirlink"))
 	put(t, state, "linux-hardening/web1/out/ok/bulgular.tsv", hdr+row("gercek", "orta", "uyari", "x", "", "", "", "ubuntu"), 1_500_000_000)
-	compareFindings(t, "symlink", state, py)
+	compareFindings(t, "symlink", state)
 
 	// derinlik sınırı: 5 klasör aşağı inilir, 6'ncıda bulunmaz
 	for depth := 3; depth <= 8; depth++ {
 		state = t.TempDir()
 		rel := "linux-hardening/web1" + strings.Repeat("/d", depth) + "/bulgular.tsv"
 		put(t, state, rel, good, 1_700_000_000)
-		compareFindings(t, fmt.Sprintf("derinlik %d", depth), state, py)
+		compareFindings(t, fmt.Sprintf("derinlik %d", depth), state)
 	}
 	// dosya yok / klasör yok
-	compareFindings(t, "yok", t.TempDir(), py)
+	compareFindings(t, "yok", t.TempDir())
 }
 
-func TestFindingsFuzzMatchPython(t *testing.T) {
-	py := pyScript(t, "component_findings.py")
+func TestFindingsFuzzMatchRecording(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	pick := func(l []string) string { return l[rng.Intn(len(l))] }
 	ids := []string{"A1", "ssh-1", "-x", "", "a b", strings.Repeat("a", 41), "ok_1.2"}
@@ -218,7 +175,7 @@ func TestFindingsFuzzMatchPython(t *testing.T) {
 		}
 		state := t.TempDir()
 		put(t, state, "linux-hardening/web1/out/web1/x/bulgular.tsv", b.String(), 1_700_000_000+int64(it))
-		compareFindings(t, fmt.Sprintf("fuzz %d", it), state, py)
+		compareFindings(t, fmt.Sprintf("fuzz %d", it), state)
 		n++
 	}
 	t.Logf("%d rastgele dosya", n)
