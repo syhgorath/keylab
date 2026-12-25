@@ -177,10 +177,32 @@ func TestJSONScalarText(t *testing.T) {
 	}
 }
 
-func TestVarsEndToEnd(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
+// Fikstür paketleri: gerçek utility/kurulum/linux-hardening paketlerinin (USB) bu testlerin sınadığı kuralları taşıyan küçük karşılıkları.
+const fxUtility = `{"id":"utility","version":"0.1.0","name":"Utility","description":"d","actions":{"durum":{"effects":[],"requires_sudo":false,"confirm":"none"}},
+ "vars":[{"name":"utility_locale","type":"string","default":"C.UTF-8","description":"x"},{"name":"utility_timezone","type":"string","default":"UTC","description":"x"}]}`
+
+const fxKurulum = `{"id":"kurulum","version":"0.1.0","name":"Kurulum","description":"d",
+ "actions":{
+  "preview":{"effects":[],"requires_sudo":false,"confirm":"none"},
+  "yukselt":{"cmd":"ansible-playbook playbooks/y.yml","effects":["changes-config","destructive"],"requires_sudo":true,"requires":["preview"],"confirm":"type-server-name","warnings":["w"]}
+ },
+ "vars":[{"name":"kurulum_yazilim","type":"enum","values":["redis","nginx"],"default":"redis","description":"x"},{"name":"kurulum_mod","type":"enum","values":["native","docker"],"default":"native","description":"x"}]}`
+
+const fxHardening = `{"id":"linux-hardening","version":"0.8.0","name":"Hardening","description":"d","actions":{"audit":{"effects":[],"requires_sudo":false,"confirm":"none"}},
+ "vars":[{"name":"hardening_ssh_disable_password","type":"bool","default":true,"warn_if":false,"description":"x"}]}`
+
+func fxComp(t *testing.T, pkgs map[string]string) string {
+	t.Helper()
+	comp := filepath.Join(t.TempDir(), "components")
+	for id, m := range pkgs {
+		var ver struct{ Version string }
+		_ = json.Unmarshal([]byte(m), &ver)
+		writePkg(t, comp, id, ver.Version, m)
 	}
+	return comp
+}
+
+func TestVarsEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	srvDir := dir + "/servers"
 	if err := os.MkdirAll(srvDir+"/vm1", 0o755); err != nil {
@@ -190,7 +212,7 @@ func TestVarsEndToEnd(t *testing.T) {
 	if err := os.WriteFile(vf, []byte("# elle yazılmış yorum\nutility_timezone=Europe/Istanbul\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{serversDir: srvDir, compDir: "/Volumes/test/components", jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: srvDir, compDir: fxComp(t, map[string]string{"utility": fxUtility, "kurulum": fxKurulum}), jobs: map[string]*Job{}, up: map[string]bool{}}
 
 	// geçerli yazma: yorum korunur, izin 0600
 	if _, code, err := a.saveVar("vm1", "utility", "utility_locale", "en_US.UTF-8", "set", false); err != nil {
@@ -252,15 +274,12 @@ func TestVarsEndToEnd(t *testing.T) {
 }
 
 func TestVarsWarnNeedsAck(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
-	}
 	dir := t.TempDir()
 	_ = os.MkdirAll(dir+"/servers/vm1", 0o755)
-	a := &App{serversDir: dir + "/servers", compDir: "/Volumes/test/components", jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: dir + "/servers", compDir: fxComp(t, map[string]string{"linux-hardening": fxHardening}), jobs: map[string]*Job{}, up: map[string]bool{}}
 	// uyarı eşiğindeki değer: onay olmadan yazılmaz, onayla yazılır
 	if w, code, err := a.saveVar("vm1", "linux-hardening", "hardening_ssh_disable_password", "false", "set", false); err == nil || code != 409 || w == "" {
-		t.Skipf("bu değişken uyarı üretmiyor olabilir (kod %d, uyarı %q, hata %v)", code, w, err)
+		t.Fatalf("uyarı eşiğindeki değer onay istemeli (kod %d, uyarı %q, hata %v)", code, w, err)
 	}
 	if _, err := os.Stat(dir + "/servers/vm1/linux-hardening.vars"); err == nil {
 		t.Error("onaysız uyarılı değer yazıldı")
@@ -463,9 +482,6 @@ func TestRenameAndRemoveServer(t *testing.T) {
 
 // yıkıcı eylem: sunucu adı birebir + geri alınamama onayı + snapshot; üçü de sunucu tarafında zorunlu
 func TestAuthorizeDestructive(t *testing.T) {
-	if _, err := os.Stat("/Volumes/test/sistem/Helpers/component_run.py"); err != nil {
-		t.Skip("USB motoru yok")
-	}
 	// kurulum yukselt: yıkıcı + type-server-name; önkoşul (preview) taze olmalı → test dizinine taze sonuç yaz
 	dir := t.TempDir()
 	srvDir := dir + "/servers"
@@ -475,7 +491,7 @@ func TestAuthorizeDestructive(t *testing.T) {
 	_ = os.WriteFile(srvDir+"/vm1/kurulum.vars", []byte("kurulum_yazilim=redis\nkurulum_mod=docker\n"), 0o600)
 	_ = os.MkdirAll(st+"/kurulum/vm1", 0o700)
 	_ = os.WriteFile(st+"/kurulum/vm1/results", []byte(fmt.Sprintf("%d|0.1.0|preview|ok\n", time.Now().Unix())), 0o600)
-	a := &App{serversDir: srvDir, compDir: "/Volumes/test/components", stateDir: st, jobs: map[string]*Job{}, up: map[string]bool{}}
+	a := &App{serversDir: srvDir, compDir: fxComp(t, map[string]string{"kurulum": fxKurulum}), stateDir: st, jobs: map[string]*Job{}, up: map[string]bool{}}
 
 	ai, err := a.findAction("vm1", "kurulum", "yukselt")
 	if err != nil || !ai.Destructive || !ai.Write {
