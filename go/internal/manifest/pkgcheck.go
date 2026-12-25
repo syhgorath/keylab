@@ -828,7 +828,7 @@ func ValidatePackage(arg string, strict, unsigned bool) (lines []string, code in
 			c.ok("Düzen", fmt.Sprintf("geliştirme klasörleri atlandı (%s): dizin modu; yayın arşivinde bulunmamalı, arşiv modu atlamaz", strings.Join(found, ", ")))
 		}
 	}
-	lines = append(lines, "sshpocket --components validate "+arg, "")
+	lines = append(lines, "keylab components validate "+arg, "")
 	if root != "" {
 		info := c.checkManifest(root, idHint, verHint)
 		mutating := false

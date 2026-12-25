@@ -13,7 +13,15 @@ import (
 	"keylab/internal/shellgold"
 )
 
+// repoRoot: depo kökü (eski motor GEREKMEZ). Kayıt modu (KEYLAB_KAYIT_KABUK=1) için ayrıca motor şartı goldRoot'ta.
 func repoRoot(t *testing.T) string {
+	t.Helper()
+	root, _ := filepath.Abs("../../..")
+	return root
+}
+
+// engineRoot: eski motor gereken kayıt çalışmaları için.
+func engineRoot(t *testing.T) string {
 	t.Helper()
 	return shellgold.RequireEngine(t, "sistem/Helpers/Components.sh")
 }
@@ -22,7 +30,7 @@ func repoRoot(t *testing.T) string {
 func goldRoot(t *testing.T) string {
 	t.Helper()
 	if os.Getenv("KEYLAB_KAYIT_KABUK") == "1" {
-		return repoRoot(t)
+		return engineRoot(t)
 	}
 	root, _ := filepath.Abs("../../..")
 	return root

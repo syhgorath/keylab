@@ -2,6 +2,8 @@ package manifest
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -76,7 +78,85 @@ type pyOut struct {
 	stderr []string
 }
 
+// kvSt: eski motorun (Python/kabuk) tek çalışmalık sonuçları; anahtar çağıranın verdiği belirlenimli metnin özetidir
+// (eşzamanlı testlerde sıra numarası kullanılamaz). Dosya: testdata/kv.json.
+var (
+	kvOnce sync.Once
+	kvSt   *shellgold.Store
+)
+
+func kvKey(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:10])
+}
+
+// sampled: anahtara göre belirlenimli 1/n örnekleme (kayıt ve oynatma aynı alt kümeyi seçer).
+func sampled(key string, n int) bool {
+	b, _ := hex.DecodeString(key[:2])
+	return int(b[0])%n == 0
+}
+
+// squash: uzun çıktıyı (kabul edilen bildirimin tam dökümü) tek satırlık özete indirir; kayıt dosyası şişmesin.
+// Hem kaydedilen hem Go tarafı aynı işlemden geçer; kısa çıktılar olduğu gibi kalır.
+func squash(ss []string) []string {
+	n := 0
+	for _, l := range ss {
+		n += len(l) + 1
+	}
+	if n <= 600 {
+		return ss
+	}
+	sum := sha256.Sum256([]byte(strings.Join(ss, "\n")))
+	return []string{fmt.Sprintf("özet sha256=%x satır=%d", sum[:8], len(ss))}
+}
+
+// pyRec: run'ın sonucunu kayıttan oynatır; KEYLAB_KAYIT_KABUK=1 iken çalıştırıp yazar. Çıktıdaki geçici yollar <T> olur.
+func pyRec(t *testing.T, key string, run func() pyOut) pyOut {
+	t.Helper()
+	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
+	g := shellgold.Do(t, kvSt, key, func() pyGold {
+		o := run()
+		return pyGold{o.code, squash(normSS(o.stdout, "")), squash(normSS(o.stderr, ""))}
+	})
+	return pyOut{g.Code, g.Stdout, g.Stderr}
+}
+
+// shRec: kabuk çalışmasının ham sonucu (geçici yol normalleştirmesi YOK: çıktıda /tmp/... yolları anlamlıdır); anahtar çağırandan.
+func shRec(t *testing.T, key string, run func() shOut) shOut {
+	t.Helper()
+	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
+	type shGold struct {
+		Code           int
+		Stdout, Stderr string
+	}
+	g := shellgold.Do(t, kvSt, key, func() shGold {
+		o := run()
+		return shGold{o.code, o.stdout, o.stderr}
+	})
+	return shOut{g.Code, g.Stdout, g.Stderr}
+}
+
+// pyRecF: pyRec + Python'un yazdığı dosyanın içeriği (ör. vars.json); oynatmada dosya yazılmaz, içerik kayıttan gelir.
+func pyRecF(t *testing.T, key string, run func() (pyOut, string)) (pyOut, string) {
+	t.Helper()
+	kvOnce.Do(func() { kvSt = shellgold.Open(t, "kv") })
+	type fileGold struct {
+		pyGold
+		File string
+	}
+	g := shellgold.Do(t, kvSt, key, func() fileGold {
+		o, f := run()
+		return fileGold{pyGold{o.code, squash(normSS(o.stdout, "")), squash(normSS(o.stderr, ""))}, f}
+	})
+	return pyOut{g.Code, g.Stdout, g.Stderr}, g.File
+}
+
 func runPy(t *testing.T, root string, data []byte, args ...string) pyOut {
+	t.Helper()
+	return pyRec(t, kvKey(append([]string{"py", string(data)}, args...)...), func() pyOut { return runPyLive(t, root, data, args...) })
+}
+
+func runPyLive(t *testing.T, root string, data []byte, args ...string) pyOut {
 	t.Helper()
 	f, err := os.CreateTemp("", "cm-*.json")
 	if err != nil {
@@ -112,13 +192,15 @@ func compare(t *testing.T, label string, root string, data []byte) {
 	t.Helper()
 	py := runPy(t, root, data)
 	lines, errs, code := Validate(data, "", "")
-	if code != py.code || !reflect.DeepEqual(lines, py.stdout) || !reflect.DeepEqual(errs, py.stderr) {
-		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, lines, errs)
+	if code != py.code || !reflect.DeepEqual(squash(lines), py.stdout) || !reflect.DeepEqual(squash(errs), py.stderr) {
+		t.Errorf("%s: fark\n  python: kod=%d out=%q err=%q\n  go:     kod=%d out=%q err=%q", label, py.code, py.stdout, py.stderr, code, squash(lines), squash(errs))
 	}
 }
 
+// realManifests: testdata/manifests altındaki gerçek paket bildirimleri (linux-hardening 0.2.0, 0.3.0, 0.8.0).
+// Yollar paket klasörüne göredir: kayıt anahtarları ve çıktılar her makinede aynıdır. root yalnız kayıt modunda anlamlıdır.
 func realManifests(t *testing.T, root string) []string {
-	m, _ := filepath.Glob(filepath.Join(root, "components/*/*/component.json"))
+	m, _ := filepath.Glob("testdata/manifests/*/*/component.json")
 	sort.Strings(m)
 	if len(m) == 0 {
 		t.Skip("örnek bildirim yok")
@@ -126,16 +208,22 @@ func realManifests(t *testing.T, root string) []string {
 	return m
 }
 
+// manifestRel: "testdata/manifests/<kimlik>/<sürüm>/component.json" → "<kimlik>/<sürüm>".
+func manifestRel(p string) string {
+	r, _ := filepath.Rel("testdata/manifests", filepath.Dir(p))
+	return r
+}
+
 func TestRealManifestsMatchPython(t *testing.T) {
-	root := repoRoot(t)
+	root := goldRoot(t)
 	for _, p := range realManifests(t, root) {
 		data, _ := os.ReadFile(p)
-		rel, _ := filepath.Rel(root, p)
+		rel := manifestRel(p)
 		compare(t, rel, root, data)
 		// beklenen kimlik/sürüm eşleşmesi
 		lines, _, code := Validate(data, "yok", "")
 		py := runPy(t, root, data, "yok")
-		if code != py.code || !reflect.DeepEqual(lines, py.stdout) {
+		if code != py.code || !reflect.DeepEqual(squash(lines), py.stdout) {
 			t.Errorf("%s: id uyuşmazlığı farkı", rel)
 		}
 	}
@@ -212,20 +300,20 @@ func deepCopy(v any) any {
 var junk = []any{nil, true, false, 0, 1, -1, 1000, 1.5, "", "x", "UPPER", "a b", "yes-no", "destructive", "path", "bool", "enum", "list[string]", "ansible", "script",
 	[]any{}, []any{"x"}, []any{"x", "x"}, []any{1}, map[string]any{}, map[string]any{"a": "b"}, strings.Repeat("a", 300)}
 
+// mutSample: mutasyonların belirlenimli 1/n'i kaydedilir ve oynatılır (tamamı onbinlerce çalışma; testdata'yı şişirirdi).
+const mutSample = 6
+
 func TestMutationsMatchPython(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	root := repoRoot(t)
+	root := goldRoot(t)
 	all := realManifests(t, root)
-	pick := map[string]bool{"utility/0.1.0": true, "kurulum/0.1.0": true, "linux-hardening/0.13.0": true, "linux-hardening/0.3.0": true, "linux-hardening/0.8.0": true}
+	pick := map[string]bool{"linux-hardening/0.2.0": true, "linux-hardening/0.3.0": true}
 	type job struct {
 		label string
 		data  []byte
 	}
 	var jobs []job
 	for _, p := range all {
-		rel, _ := filepath.Rel(filepath.Join(root, "components"), filepath.Dir(p))
+		rel := manifestRel(p)
 		if !pick[rel] {
 			continue
 		}
@@ -246,6 +334,9 @@ func TestMutationsMatchPython(t *testing.T) {
 			}
 			for mi, m := range ms {
 				b, _ := json.Marshal(apply(deepCopy(base), m))
+				if !sampled(kvKey("py", string(b)), mutSample) {
+					continue
+				}
 				jobs = append(jobs, job{fmt.Sprintf("%s %v #%d", rel, path, mi), b})
 			}
 		}
@@ -270,9 +361,8 @@ func TestMutationsMatchPython(t *testing.T) {
 }
 
 func TestTrailingNewlineStricter(t *testing.T) {
-	root := repoRoot(t)
-	data, _ := os.ReadFile(filepath.Join(root, "components/utility/0.1.0/component.json"))
-	mod := bytes.Replace(data, []byte(`"id": "utility"`), []byte(`"id": "utility\n"`), 1)
+	data, _ := os.ReadFile("testdata/manifests/linux-hardening/0.8.0/component.json")
+	mod := bytes.Replace(data, []byte(`"id": "linux-hardening"`), []byte(`"id": "linux-hardening\n"`), 1)
 	if bytes.Equal(mod, data) {
 		t.Skip("id satırı biçimi farklı")
 	}

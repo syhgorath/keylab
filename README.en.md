@@ -151,8 +151,8 @@ go build -o keylab .
 bash go/scripts/keylabtest.sh           # updates the local test folder (~/Developer/keylabtest) and starts KeyLab from there
 ```
 
-The differential tests compare Go's result against golden files in `testdata/*.json` (recorded outputs of the old shell/Python engine); no shell engine is needed.
-To refresh the recordings, restore the old engine with `git checkout kabuk-referansi -- referans/kabuk` and run `KEYLAB_KAYIT_KABUK=1 go test ./internal/<package>` (see `go/internal/shellgold`).
+The old shell/Python engine is retired: CI no longer runs live comparisons against it. The differential tests compare Go's result against frozen recordings in `testdata/*.json` (outputs of the old engine recorded once, messages rewritten to say KeyLab); no shell engine is needed. These recordings are regression protection, no longer a reference behaviour: if behaviour changes on purpose, update the affected recording by hand.
+Recording mode (`KEYLAB_KAYIT_KABUK=1`) is kept for historical use only: restore the old engine with `git archive kabuk-referansi referans | tar -x` (see `go/internal/shellgold`).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute and [ROADMAP.md](ROADMAP.md) for what is planned.
 

@@ -131,7 +131,7 @@ func (s Store) Set(k, v string) error {
 			out.WriteString(line + "\n")
 		}
 	} else {
-		out.WriteString("# sshpocket ayarları (gizli bilgi YAZMAYIN)\n")
+		out.WriteString("# KeyLab ayarları (gizli bilgi YAZMAYIN)\n")
 	}
 	if !done {
 		out.WriteString(k + "=" + val + "\n")

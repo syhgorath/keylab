@@ -62,7 +62,7 @@ func Run(w io.Writer, o Options) int {
 		o.Offline = true
 	}
 	s := &state{w: w}
-	fmt.Fprintln(w, "sshpocket --doctor")
+	fmt.Fprintln(w, "keylab doctor")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Temel araçlar")
 	for _, c := range []string{"ssh", "ssh-keygen", "ssh-add"} {
@@ -123,7 +123,7 @@ func Run(w io.Writer, o Options) int {
 		if stubSeen {
 			s.hint(last + " yalnızca Command Line Tools kurulunca gerçek Python olur; atlandı (açılır pencereyi tetiklemesin diye çalıştırılmadı)")
 		}
-		s.hint("Homebrew varsa:  brew install python@3.13   (sshpocket bunu kendisi ÇALIŞTIRMAZ)")
+		s.hint("Homebrew varsa:  brew install python@3.13   (KeyLab bunu kendisi ÇALIŞTIRMAZ)")
 		s.hint("Homebrew yoksa: https://www.python.org/downloads/ (macOS yükleyicisi)")
 	}
 

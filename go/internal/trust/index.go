@@ -220,7 +220,7 @@ func parseIndexHeader(d map[string]any, now int64) (*Index, *ParseError) {
 		return nil, bad("schema yok")
 	}
 	if schema != 1 {
-		return nil, bad("bu sshpocket indeks schema %d sürümünü anlamıyor; sshpocket'i güncelleyin", schema)
+		return nil, bad("bu KeyLab indeks schema %d sürümünü anlamıyor; KeyLab'ı güncelleyin", schema)
 	}
 	serial, ok := asInt64(d["serial"])
 	if !ok || serial < 1 {
@@ -589,7 +589,7 @@ func (v Verdict) Text() string {
 	case "yanked":
 		return fmt.Sprintf("🚫 indeks %s sürümünü önermiyor (yanked)", v.Detail)
 	case "needs-sshpocket":
-		return fmt.Sprintf("⏸️  sshpocket %s gerekli", v.Detail)
+		return fmt.Sprintf("⏸️  KeyLab %s gerekli", v.Detail)
 	case "other-repo":
 		return fmt.Sprintf("❌ indeks başka depo gösteriyor (%s); yok sayıldı", v.Detail)
 	case "below-floor":
