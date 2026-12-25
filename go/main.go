@@ -8,8 +8,10 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"keylab/internal/envx"
 	"keylab/internal/platform"
 	"keylab/internal/sshsession"
@@ -175,23 +177,40 @@ type startOpts struct {
 
 // parseStartFlags: bayrakları okur ve doğrular; geçersizse mesaj yazıp çıkar.
 func parseStartFlags() startOpts {
-	servers := flag.String("servers", "", "sunucular klasörü (varsayılan: $KEYLAB_SERVERS, ikilinin yanındaki servers/ [taşınabilir], ~/.keylab/servers)")
-	comps := flag.String("components", "", "components klasörü (varsayılan: sunucular klasörünün yanında)")
-	state := flag.String("state", "", "durum/günlük klasörü (varsayılan: ~/.local/share/keylab; eski sshpocket klasörü varsa o)")
-	noOpen := flag.Bool("no-open", false, "tarayıcıyı açma")
-	browserMode := flag.String("browser", "auto", "tarayıcı: auto = gömülü pencere derlemesinde uygulamanın kendi penceresi, değilse Chrome/Edge/Brave/Chromium varsa KeyLab'a ait ayrı, eklentisiz profille uygulama penceresinde (yoksa sistem tarayıcısı); default = her zaman sistem tarayıcısı")
-	flag.Parse()
+	o, code := parseStartArgs(os.Args[1:], os.Stderr)
+	if code != -1 {
+		os.Exit(code)
+	}
+	return o
+}
+
+// parseStartArgs: parseStartFlags'in sınanabilir çekirdeği. Dönüş kodu -1: devam; aksi hâlde süreç bu kodla çıkmalı
+// (geçersiz bayrak ve kip 2, -h/-help 0). Hata ve yardım metni errOut'a yazılır.
+func parseStartArgs(args []string, errOut io.Writer) (startOpts, int) {
+	fs := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	servers := fs.String("servers", "", "sunucular klasörü (varsayılan: $KEYLAB_SERVERS, ikilinin yanındaki servers/ [taşınabilir], ~/.keylab/servers)")
+	comps := fs.String("components", "", "components klasörü (varsayılan: sunucular klasörünün yanında)")
+	state := fs.String("state", "", "durum/günlük klasörü (varsayılan: ~/.local/share/keylab; eski sshpocket klasörü varsa o)")
+	noOpen := fs.Bool("no-open", false, "tarayıcıyı açma")
+	browserMode := fs.String("browser", "auto", "tarayıcı: auto = gömülü pencere derlemesinde uygulamanın kendi penceresi, değilse Chrome/Edge/Brave/Chromium varsa KeyLab'a ait ayrı, eklentisiz profille uygulama penceresinde (yoksa sistem tarayıcısı); default = her zaman sistem tarayıcısı")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return startOpts{}, 0
+		}
+		return startOpts{}, 2
+	}
 	bm, okMode := normalizeBrowserMode(*browserMode)
 	if !okMode {
-		fmt.Fprintln(os.Stderr, "-browser auto, default ya da window olmalı")
-		os.Exit(2)
+		fmt.Fprintln(errOut, "-browser auto, default ya da window olmalı")
+		return startOpts{}, 2
 	}
 	if bm == "window" && !windowSupported() {
-		fmt.Fprintln(os.Stderr, "bu derlemede pencere kabuğu yok (CGO ve -tags webview ile derlenmeli); -browser auto ya da default kullanın")
-		os.Exit(2)
+		fmt.Fprintln(errOut, "bu derlemede pencere kabuğu yok (CGO ve -tags webview ile derlenmeli); -browser auto ya da default kullanın")
+		return startOpts{}, 2
 	}
 	bm = effectiveBrowserMode(bm, windowSupported())
-	return startOpts{servers: *servers, comps: *comps, state: *state, noOpen: *noOpen, browserMode: bm}
+	return startOpts{servers: *servers, comps: *comps, state: *state, noOpen: *noOpen, browserMode: bm}, -1
 }
 
 // resolveDataDirs: sunucular, components ve durum klasörlerini belirler; ilk açılışta oluşturur ve paket kilidini hazırlar.
