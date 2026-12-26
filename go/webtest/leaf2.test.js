@@ -152,6 +152,19 @@ test("knock formu: Enter kaydeder; sunucu hatası gösterilir ve düğme yeniden
   assert.deepEqual(h.errors, []); h.close();
 });
 
+test("knock formu: dizi onay bekliyorken eskisinin saklandığı yazar; ikinci tıklama siler", async () => {
+  const on = { enabled: true, hasSeq: true, proto: "tcp", delay: "300", hint: "7••1" };
+  const g = await boot({ hash: "#s=web1", overrides: knockOv(on) });
+  await openKnockForm(g); assert.equal(g.$("#kn-prev"), null); g.close();
+  const h = await boot({ hash: "#s=web1", overrides: knockOv({ ...on, prevKept: true }) });
+  await openKnockForm(h);
+  assert.match(h.$("#kn-prev").textContent, /onaylanana dek eskisi de saklanır/);
+  await h.click("#kn-forget"); assert.equal(knockPosts(h).length, 0, "ilk tıklama istek göndermez");
+  await h.click("#kn-forget");
+  assert.deepEqual(knockPosts(h), [{ name: "web1", action: "forget-prev" }]); assert.equal(h.$("#kn-prev"), null); assert.ok(isOpen(h, "#dlg"));
+  assert.deepEqual(h.errors, []); h.close();
+});
+
 test("knock formu: dizi kayıtlıyken boş dizi mevcut diziyi korur (seq boş gider); dizi gösterilmez", async () => {
   const h = await boot({ hash: "#s=web1", overrides: knockOv({ enabled: true, hasSeq: true, proto: "udp", delay: "250", hint: "70**" }) });
   await openKnockForm(h);

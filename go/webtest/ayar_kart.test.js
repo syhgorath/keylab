@@ -502,6 +502,15 @@ test("seçenek açıklaması: açılır listede ve Sunucuda satırında değerin
   assert.deepEqual(h.w.posts.map(p => p.value), ["agdan"]); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("kart akışı: koşullu adımın hangi değişkene bağlı olduğu yazar", async () => {
+  const cards = JSON.parse(JSON.stringify(CARDS));
+  cards[1].flow = ["preview", "apply"];
+  const h = await open({ cards, f: p => { p.actions.find(a => a.id === "preview").whenVar = "v_<b>x"; } });
+  await openCard(h, "sistem");
+  assert.equal(txt(h.$("#set-acts [data-flow]")), "Kur sırasıyla: preview (v_<b>x açıksa) → apply");
+  assert.equal(h.$("#set-acts [data-flow] b"), null); assert.deepEqual(h.errors, []); h.close();
+});
+
 test("kart akışı: uygulama düğmesi 'Kur' olur, adımlar sırasıyla yazar ve tek tık zinciri açar; akışsız kart değişmez", async () => {
   const cards = JSON.parse(JSON.stringify(CARDS));
   cards[1].flow = ["preview", "apply"];

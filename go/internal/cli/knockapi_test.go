@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"keylab/internal/platform"
 	"keylab/internal/servers"
 )
 
@@ -134,12 +136,11 @@ func TestKnockSaveEmptyKeepsSequence(t *testing.T) {
 	if err := s.KnockSave("kn", "tcp", "300", "7001,7002,7003"); err != nil {
 		t.Fatal(err)
 	}
-	before := kcLines(kc)
 	if err := s.KnockSave("kn", "udp", "120", ""); err != nil {
 		t.Fatalf("boş dizi + kayıtlı dizi kabul edilmeliydi: %v", err)
 	}
-	if kcLines(kc) != before || !strings.Contains(kcLines(kc), "7001,7002,7003") {
-		t.Errorf("kayıtlı dizi değişmemeliydi:\nönce %q\nsonra %q", before, kcLines(kc))
+	if !strings.Contains(kcLines(kc), "USBMonitor_KN_Knock=7001,7002,7003\n") {
+		t.Errorf("kayıtlı dizi değişmemeliydi: %q", kcLines(kc))
 	}
 	st, _ := s.KnockStatus("kn")
 	if !st.Enabled || !st.HasSeq || st.Proto != "udp" || st.Delay != "120" {
@@ -167,6 +168,109 @@ func TestKnockSaveEmptyWithoutStoredSequence(t *testing.T) {
 	if st, _ := s.KnockStatus("kn"); st.Proto != "tcp" || st.Delay != "300" {
 		t.Errorf("env değişmemeliydi: %+v", st)
 	}
+}
+
+// Dizi değişince eskisi, sunucuda onaylanana dek ayrı kayıtta durur (sunucu yenisini tanımıyorsa bağlantı kopmasın).
+func TestKnockSaveKeepsPreviousUntilAccepted(t *testing.T) {
+	s, kc, argv := knockFx(t, "IP=192.0.2.9\nUSER=u\nPORT=22\n")
+	dir := filepath.Join(s.Dir, "kn")
+	save := func(proto, delay, seq string) {
+		t.Helper()
+		if err := s.KnockSave("kn", proto, delay, seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(wantPrev string) {
+		t.Helper()
+		st, err := s.KnockStatus("kn")
+		if err != nil || st.PrevKept != (wantPrev != "") {
+			t.Fatalf("durum: %+v %v (beklenen %q)", st, err, wantPrev)
+		}
+		got, _ := s.secrets().Find("USBMonitor_KN_KnockPrev")
+		if got != wantPrev {
+			t.Fatalf("saklanan: %q, beklenen %q", got, wantPrev)
+		}
+	}
+	save("tcp", "300", "7001,7002,7003")
+	state("") // ilk kayıt: önceki yok
+	save("tcp", "300", "7001,7002,7003")
+	state("")
+	save("tcp", "300", "")
+	state("") // aynı ayar değişiklik değildir
+	save("udp", "300", "8001,8002,8003")
+	state("tcp:300:7001,7002,7003")
+	save("udp", "300", "9001,9002,9003")
+	state("tcp:300:7001,7002,7003") // sunucudaki hâlâ ilki: ara değer onun yerine geçmez
+	env, _ := os.ReadFile(filepath.Join(dir, "server.env"))
+	a, _ := os.ReadFile(argv)
+	if strings.Contains(string(env)+string(a), "7001") {
+		t.Errorf("eski dizi server.env'e ya da komut satırına sızdı")
+	}
+	save("tcp", "300", "7001,7002,7003")
+	state("") // eski ayara dönüldü
+	save("tcp", "300", "8001,8002,8003")
+	state("tcp:300:7001,7002,7003")
+	if err := s.KnockForgetPrev("kn"); err != nil {
+		t.Fatal(err)
+	}
+	state("")
+	if v, _ := s.secrets().Find("USBMonitor_KN_Knock"); v != "8001,8002,8003" {
+		t.Errorf("geçerli dizi durmalı: %q", v)
+	}
+	// görev süreci yalnız işareti kaldırabildiyse kalan kayıt sonraki okumada silinir
+	save("tcp", "300", "8101,8102,8103")
+	servers.Set(dir, "KNOCK_PREV", "")
+	state("")
+	save("tcp", "300", "8201,8202,8203")
+	if err := s.KnockDisable("kn"); err != nil {
+		t.Fatal(err)
+	}
+	if kcLines(kc) != "" {
+		t.Errorf("kapatınca iki kayıt da silinmeli: %q", kcLines(kc))
+	}
+}
+
+// Yeni dizi yazılamazsa eski ayar geçerli kalır ve "onay bekliyor" durumu oluşmaz.
+func TestKnockSaveFailureRestoresOld(t *testing.T) {
+	s, _, _ := knockFx(t, "IP=192.0.2.9\nUSER=u\nPORT=22\n")
+	mem := &bozukDepo{data: map[string]string{}}
+	s.Keychain = mem
+	if err := s.KnockSave("kn", "tcp", "300", "7001,7002"); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"hata", "yanlis"} {
+		mem.bad = mode
+		err := s.KnockSave("kn", "udp", "50", "8001,8002")
+		if want := map[string]error{"hata": ErrKnockStore, "yanlis": ErrKnockVerify}[mode]; err != want {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		st, _ := s.KnockStatus("kn")
+		if len(mem.data) != 1 || mem.data["USBMonitor_KN_Knock"] != "7001,7002" || st.Proto != "tcp" || st.PrevKept {
+			t.Errorf("%s: eski ayar durmalı: %v %+v", mode, mem.data, st)
+		}
+	}
+}
+
+// bozukDepo: bellekte depo; "8001,8002" değerini yazamaz (hata) ya da bozuk yazar (yanlis).
+type bozukDepo struct {
+	platform.NoSecrets
+	data map[string]string
+	bad  string
+}
+
+func (d *bozukDepo) Find(a string) (string, bool) { v, ok := d.data[a]; return v, ok }
+func (d *bozukDepo) Has(a string) bool            { _, ok := d.data[a]; return ok }
+func (d *bozukDepo) Delete(a string) bool         { ok := d.Has(a); delete(d.data, a); return ok }
+func (d *bozukDepo) Available() bool              { return true }
+func (d *bozukDepo) Set(a, v string) error {
+	if v == "8001,8002" && d.bad == "hata" {
+		return errors.New("x")
+	}
+	if v == "8001,8002" && d.bad == "yanlis" {
+		v = "bozuk"
+	}
+	d.data[a] = v
+	return nil
 }
 
 func TestMaskSequence(t *testing.T) {

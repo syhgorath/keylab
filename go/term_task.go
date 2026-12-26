@@ -95,7 +95,11 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	}
 	root := filepath.Dir(filepath.Clean(a.compDir))
 	var extra []*os.File
-	if ferr == nil && ai.SecretInput != "" || a.chainHasStep(chain, server, pkg, action, func(x ActionInfo) bool { return x.SecretInput != "" }) {
+	// diziyi yazan adım ile (knock açıksa) yeni giriş açan adım diziyi ister; koşulu kapalı akış adımı istemez
+	needs := func(x ActionInfo) bool {
+		return x.SecretInput != "" || x.Fresh && servers.KnockEnabled(filepath.Join(a.serversDir, server))
+	}
+	if ferr == nil && !chain && needs(*ai) || a.chainHasStep(chain, server, pkg, action, needs) {
 		pipe, err := a.knockPipe(server)
 		if err != nil {
 			return nil, http.StatusConflict, err
@@ -123,14 +127,19 @@ func (a *App) knockPipe(server string) (*os.File, error) {
 	if !servers.NameValid(server) {
 		return nil, fmt.Errorf("port knocking için sunucu adı küçük harfle başlamalı; yalnız küçük harf, rakam ve _ içermeli (%s)", server)
 	}
-	k, err := runner.KnockForAction(a.knockSecrets(), filepath.Join(a.serversDir, server), servers.Prefix(server))
+	kc, dir, prefix := a.knockSecrets(), filepath.Join(a.serversDir, server), servers.Prefix(server)
+	k, err := runner.KnockForAction(kc, dir, prefix)
 	if err != nil {
 		return nil, a.knockErr(err)
 	}
-	return runner.SecretPipe(k.Seq)
+	prev := ""
+	if p, ok := servers.KnockPrev(kc, dir, prefix); ok {
+		prev = servers.KnockPrevPack(p)
+	}
+	return runner.SecretPipe(k.Seq, prev)
 }
 
-// chainHasStep: tek tık zincirinin kart akışında koşula uyan bir adım var mı (zincir değilse yok).
+// chainHasStep: tek tık zincirinin kart akışında, bu koşuda koşacak ve koşula uyan bir adım var mı (zincir değilse yok).
 func (a *App) chainHasStep(chain bool, server, pkg, action string, match func(ActionInfo) bool) bool {
 	s, ok := a.findServerQuiet(server)
 	if !chain || !ok {
@@ -145,13 +154,26 @@ func (a *App) chainHasStep(chain bool, server, pkg, action string, match func(Ac
 				continue
 			}
 			for _, x := range p.Actions {
-				if match(x) && slices.Contains(c.Flow, x.ID) {
+				if match(x) && slices.Contains(c.Flow, x.ID) && a.flowStepOn(server, p, x) {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// flowStepOn: akış adımının koşulu (when_var) sağlanıyor mu. Değerler okunamıyorsa hayır: yürütücü aynı denetimi yapar ve nedenini söyler.
+func (a *App) flowStepOn(server string, p PackageInfo, x ActionInfo) bool {
+	if x.WhenVar == "" {
+		return true
+	}
+	vars := filepath.Join(a.serversDir, server, p.ID+".vars")
+	if !fileExists(vars) {
+		vars = ""
+	}
+	on, err := runner.VarOn(filepath.Join(a.compDir, p.ID, p.Version, "component.json"), vars, nil, x.WhenVar)
+	return err == nil && on
 }
 
 // startTask: görev terminali başlatır. Aynı sunucuda aynı anda tek görev; toplam oturum sınırı ssh oturumlarıyla ortaktır.

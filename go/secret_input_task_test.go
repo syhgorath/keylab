@@ -99,6 +99,45 @@ func TestSecretInputTaskGetsSequenceThroughPipe(t *testing.T) {
 	}
 }
 
+// Zincir diziyi yalnız gerçekten koşacak adım isterse verir: koşullu adım kapalıyken istemez; yeni giriş adımı (knock açıkken) hep ister.
+// Saklanan eski dizi varsa ikinci satırda gider.
+func TestChainSequenceFollowsConditionAndFreshLogin(t *testing.T) {
+	a, _, dir := secretTaskFx(t)
+	writePkg(t, a.compDir, "demo", "0.1.0", `{"id":"demo","version":"0.1.0","name":"Demo","description":"d","runner":"ansible",
+	 "actions":{"dizi":{"cmd":"scripts/dizi.sh","effects":["changes-config"],"requires_sudo":true,"confirm":"yes-no","secret_input":"knock_sequence","when_var":"v"},
+	            "kur":{"effects":["changes-config"],"requires_sudo":true,"confirm":"yes-no"},
+	            "onayla":{"effects":["changes-config"],"confirm":"yes-no","fresh_login":true},
+	            "sade":{"effects":["changes-config"],"requires_sudo":true,"confirm":"yes-no"}},
+	 "settings":[{"id":"k","card":"kart","label":"K","var":"v","apply_via":["kur"]},{"id":"s","card":"obur","label":"S","var":"v","apply_via":["sade"]}],
+	 "setting_cards":[{"id":"kart","label":"Kart","flow":["dizi","kur"]},{"id":"obur","label":"Öbür","flow":["sade","onayla"]}],
+	 "vars":[{"name":"v","type":"bool","default":false}]}`)
+	vars := filepath.Join(a.serversDir, "web1", "demo.vars")
+	if _, _, fd3 := runTask(t, a, dir, true, "kur"); fd3 != "" {
+		t.Errorf("koşulu kapalı adım için dizi verilmemeli: %q", fd3)
+	}
+	os.WriteFile(vars, []byte("v=true\n"), 0o600)
+	if _, _, fd3 := runTask(t, a, dir, true, "kur"); fd3 != kanaryaDizi+"\n" {
+		t.Errorf("koşul açık: %q", fd3)
+	}
+	sdir := filepath.Join(a.serversDir, "web1")
+	if err := servers.KnockPrevSave(a.knockSecrets(), sdir, "WEB1", servers.Knock{Seq: "1,2,3", Proto: "udp", DelayMS: 40}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		chain  bool
+		action string
+	}{{true, "sade"}, {false, "onayla"}} {
+		if _, _, fd3 := runTask(t, a, dir, c.chain, c.action); fd3 != kanaryaDizi+"\nudp:40:1,2,3\n" {
+			t.Errorf("%+v: yeni giriş için dizi gerekli: %q", c, fd3)
+		}
+	}
+	env := filepath.Join(sdir, "server.env")
+	os.WriteFile(env, []byte("IP=127.0.0.1\nUSER=root\nPORT=22\n"), 0o600)
+	if _, _, fd3 := runTask(t, a, dir, false, "onayla"); fd3 != "" {
+		t.Errorf("knock kapalıyken yeni giriş dizi istemez: %q", fd3)
+	}
+}
+
 // Dizi alınamıyorsa görev hiç açılmaz ve gerçek neden söylenir.
 func TestSecretInputTaskRefusedWithoutSequence(t *testing.T) {
 	a, f, _ := secretTaskFx(t)

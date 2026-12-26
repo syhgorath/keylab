@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"keylab/internal/manifest"
@@ -184,11 +185,20 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 	done := false // değiştiren eylem başarıyla bitti
 	pending := "" // son adımın bildirdiği "onay bekliyor" bilgisi (pending=yes|no)
 	var ran []string
+	sent := false // bu koşuda vuruş dizisi sunucuya yazıldı
 	for i, a := range steps {
 		inFlow := i < len(c.Flow)
 		fresh := manifest.ActionGet(info, a, "fresh_login") == "yes"
 		label := chainLabel(info, c, i, a, inFlow, fresh)
 		ec.say("\n── Adım %d/%d · %s: %s ──\n", i+1, len(steps), label, a)
+		if inFlow {
+			if on, err := ec.stepOn(info, a); err != nil {
+				return ec.refuse("Değişkenler geçersiz; adım koşulmadı: " + err.Error())
+			} else if !on {
+				ec.say("✔ %s kapalı; adım atlandı.\n", manifest.ActionGet(info, a, "when_var"))
+				continue
+			}
+		}
 		if inFlow && fresh && pending == "no" {
 			ec.say("✔ Onay bekleyen değişiklik yok; yeni giriş gerekmiyor, adım atlandı.\n")
 			continue
@@ -207,6 +217,8 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 		res := ec.runChainStep(info, id, ver, c, a, inFlow, finish, record)
 		if res.RC == 0 && inFlow {
 			ran = append(ran, a)
+			sent = sent || manifest.ActionGet(info, a, "secret_input") == SecretKnock
+			ec.knockAccepted(res, fresh, sent)
 			if p := resultValue(res.Result, "pending"); p != "" {
 				pending = p
 				ec.notePending(res, p)
@@ -223,6 +235,38 @@ func (ec *ExecCtx) runChain(info []string, id, ver string, c Chain, record func(
 	}
 	ec.say("\n✅ Tamamlandı: %s\n", strings.Join(steps, " → "))
 	return 0
+}
+
+// stepOn: akış adımının koşulu (`when_var`): değişkenin bu koşudaki değeri true ise ya da koşul bildirilmemişse adım koşar.
+func (ec *ExecCtx) stepOn(info []string, a string) (bool, error) {
+	name := manifest.ActionGet(info, a, "when_var")
+	if name == "" {
+		return true, nil
+	}
+	forced := map[string]string{}
+	sets, err := RunSets(info, a, ec.RunSet)
+	if err != nil {
+		return false, err
+	}
+	for _, kv := range sets {
+		k, v, _ := strings.Cut(kv, "=")
+		forced[k] = v
+	}
+	return VarOn(filepath.Join(ec.PkgDir, "component.json"), ec.values(), forced, name)
+}
+
+// VarOn: bool değişkenin birleştirilmiş değeri (koşuya özel > değer dosyası > varsayılan) true mu. Uygulama da aynı kuralı kullanır.
+func VarOn(manifestPath, valuesPath string, forced map[string]string, name string) (bool, error) {
+	v, err := manifest.EffectiveVars(manifestPath, valuesPath, forced, name)
+	return v[name] == "true", err
+}
+
+// knockAccepted: adım, sunucunun YENİ vuruş dizisiyle çalıştığını gösterdiyse saklanan eskisi unutulur: sonuçta knock=yes olmalı, onay bekleyen
+// değişiklik kalmamalı ve dizi ya bu koşuda yazılmış ya da kapalı portu açmış olmalı.
+func (ec *ExecCtx) knockAccepted(res ExecResult, fresh, sent bool) {
+	if ec.KnockAccepted != nil && res.RC == 0 && resultValue(res.Result, "knock") == "yes" && (fresh || resultValue(res.Result, "pending") == "no") {
+		ec.KnockAccepted(sent)
+	}
 }
 
 // chainLabel: adımın başlıkta görünen türü.

@@ -172,6 +172,7 @@ func RemoveInteractive(c Console, kc platform.Secrets, serversDir, name string) 
 	c.say("✅ Silindi: %s", name)
 	if kc.Available() {
 		up := Prefix(name)
+		kc.Delete(KnockPrevAccount(up))
 		if kc.Delete(KnockAccount(up)) {
 			c.say("✅ Knock dizisi Keychain'den silindi")
 		}

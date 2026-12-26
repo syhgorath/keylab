@@ -1,0 +1,82 @@
+package servers
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// sahteKapi: SSH portu (22) kapalı bir sunucu; beklenen sıra vurulunca açılır.
+type sahteKapi struct {
+	want  string // "tcp:7,8,9"
+	open  bool
+	knock []string
+	log   []string
+}
+
+func (k *sahteKapi) dial(network, addr string, _ time.Duration) (net.Conn, error) {
+	_, port, _ := net.SplitHostPort(addr)
+	if port == "22" {
+		k.log = append(k.log, "yokla")
+		if k.open {
+			a, b := net.Pipe()
+			b.Close()
+			return a, nil
+		}
+		return nil, errors.New("zaman aşımı")
+	}
+	k.knock = append(k.knock, port)
+	k.log = append(k.log, port)
+	if strings.HasSuffix(network+":"+strings.Join(k.knock, ","), strings.TrimPrefix(k.want, network+":")) && strings.HasPrefix(k.want, network+":") {
+		k.open = true
+	}
+	return nil, errors.New("zaman aşımı")
+}
+
+func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
+	old := dialTimeout
+	t.Cleanup(func() { dialTimeout = old })
+	for name, c := range map[string]struct {
+		env, prev, want, log string
+		open, proven, opened bool
+	}{
+		"değişiklik yok: yoklama yapılmaz": {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5", opened: true},
+		"işaretsiz eski kayıt kullanılmaz": {env: "KNOCK=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "4 5"},
+		"yeni dizi geçerli":                {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:4,5", log: "yokla 4 5 yokla", proven: true, opened: true},
+		"sunucuda hâlâ eskisi":             {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "udp:0:7,8", want: "udp:7,8", log: "yokla 4 5 yokla 7 8", opened: true},
+		"port zaten açık: kanıt sayılmaz":  {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "yokla 4 5 yokla", open: true, opened: true},
+		"bozuk eski kayıt yok sayılır":     {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:x", want: "tcp:7,8", log: "4 5"},
+		"knock kapalı":                     {env: "KNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8"},
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "server.env"), []byte("PORT=22\nKNOCK_DELAY_MS=0\n"+c.env), 0o600)
+		kc := &fakeSecrets{data: map[string]string{"USBMonitor_WEB1_Knock": "4,5"}}
+		if c.prev != "" {
+			kc.data["USBMonitor_WEB1_KnockPrev"] = c.prev
+		}
+		k := &sahteKapi{want: c.want, open: c.open}
+		dialTimeout = k.dial
+		proven, err := KnockOpen(context.Background(), kc, dir, "WEB1", "192.0.2.1", "22")
+		if err != nil || proven != c.proven || k.open != c.opened || strings.Join(k.log, " ") != c.log {
+			t.Errorf("%s: proven=%v açık=%v sıra=%q hata=%v", name, proven, k.open, strings.Join(k.log, " "), err)
+		}
+	}
+	// PreConnect aynı yolu server.env'deki portla kullanır
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "server.env"), []byte("KNOCK=keychain\nKNOCK_PREV=keychain\nKNOCK_DELAY_MS=0\n"), 0o600)
+	k := &sahteKapi{want: "tcp:7,8"}
+	dialTimeout = k.dial
+	kc := &fakeSecrets{data: map[string]string{"USBMonitor_WEB1_Knock": "4,5", "USBMonitor_WEB1_KnockPrev": "tcp:0:7,8"}}
+	if err := PreConnect(context.Background(), kc, dir, "WEB1", "192.0.2.1"); err != nil || !k.open || strings.Join(k.log, " ") != "yokla 4 5 yokla 7 8" {
+		t.Errorf("PreConnect eski diziyle açmalı: %v %v", err, k.log)
+	}
+	delete(kc.data, "USBMonitor_WEB1_Knock")
+	if err := PreConnect(context.Background(), kc, dir, "WEB1", "192.0.2.1"); !errors.Is(err, ErrKnockSeqMissing) {
+		t.Errorf("geçerli dizi yoksa bağlanılmaz: %v", err)
+	}
+}

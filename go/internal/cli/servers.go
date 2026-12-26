@@ -241,22 +241,17 @@ func (s *Servers) KnockManage(name string) int {
 		if !ok {
 			return 1
 		}
-		if err := s.storeSecret(account, seq); err != nil {
+		switch err := s.knockStore(dir, prefix, proto, delay, seq); {
+		case errors.Is(err, ErrKnockVerify):
+			s.say("⚠️  Kayıt doğrulanamadı ve silindi.")
+			return 1
+		case err != nil:
 			s.say("⚠️  Kaydedilemedi")
 			return 1
 		}
-		if got, _ := s.secrets().Find(account); got != seq {
-			s.secrets().Delete(account)
-			s.say("⚠️  Kayıt doğrulanamadı ve silindi.")
-			return 1
-		}
-		servers.Set(dir, "KNOCK", "keychain")
-		servers.Set(dir, "KNOCK_PROTO", proto)
-		servers.Set(dir, "KNOCK_DELAY_MS", delay)
 		s.say("✅ Knock etkin (%s, %s ms): bağlanmadan önce otomatik gönderilir", proto, delay)
 	case "2":
-		s.secrets().Delete(account)
-		servers.Set(dir, "KNOCK", "")
+		s.knockForget(dir, prefix)
 		s.say("✅ Knock kapatıldı")
 	}
 	return 0
@@ -271,11 +266,12 @@ var (
 
 // KnockInfo, bir sunucunun knock durumu (dizinin değeri yok).
 type KnockInfo struct {
-	Enabled bool   `json:"enabled"` // server.env KNOCK=keychain
-	HasSeq  bool   `json:"hasSeq"`  // dizi BU bilgisayarın Keychain'inde var mı
-	Proto   string `json:"proto"`
-	Delay   string `json:"delay"`
-	Hint    string `json:"hint,omitempty"` // kayıtlı dizinin maskeli ipucu: her portun yalnızca ilk ve son rakamı ("7••1, 7••2")
+	Enabled  bool   `json:"enabled"` // server.env KNOCK=keychain
+	HasSeq   bool   `json:"hasSeq"`  // dizi BU bilgisayarın Keychain'inde var mı
+	Proto    string `json:"proto"`
+	Delay    string `json:"delay"`
+	PrevKept bool   `json:"prevKept,omitempty"` // dizi değişti, sunucuda onaylanana dek eskisi de saklanıyor
+	Hint     string `json:"hint,omitempty"`     // kayıtlı dizinin maskeli ipucu: her portun yalnızca ilk ve son rakamı ("7••1, 7••2")
 }
 
 // MaskSequence: "7001,7002,12345" → "7••1, 7••2, 1•••5". 3+ haneli portta ilk ve son rakam görünür; 1-2 haneli portun
@@ -321,7 +317,8 @@ func (s *Servers) KnockStatus(name string) (KnockInfo, error) {
 		d = "300"
 	}
 	seq, has := s.secrets().Find(servers.KnockAccount(servers.Prefix(name)))
-	info := KnockInfo{Enabled: servers.KnockEnabled(dir), HasSeq: has, Proto: p, Delay: d}
+	servers.KnockPrevSweep(s.secrets(), dir, servers.Prefix(name)) // görev sürecinin (misafir mod) silemediği kayıt
+	info := KnockInfo{Enabled: servers.KnockEnabled(dir), HasSeq: has, Proto: p, Delay: d, PrevKept: servers.KnockPrevKept(dir)}
 	if has {
 		info.Hint = MaskSequence(seq)
 	}
@@ -345,24 +342,73 @@ func (s *Servers) KnockSave(name, proto, delay, seq string) error {
 		if !s.secrets().Has(account) {
 			return errors.New("dizi gerekli: bu bilgisayarın Keychain'inde kayıtlı dizi yok")
 		}
-		servers.Set(dir, "KNOCK", "keychain")
-		servers.Set(dir, "KNOCK_PROTO", proto)
-		servers.Set(dir, "KNOCK_DELAY_MS", delay)
-		return nil
-	}
-	if !servers.KnockPortsValid(seq) {
+	} else if !servers.KnockPortsValid(seq) {
 		return errors.New("dizi virgülle ayrılmış 1-10 port olmalı (her biri 1-65535, boşluksuz)")
 	}
-	if err := s.storeSecret(account, seq); err != nil {
-		return ErrKnockStore
+	return s.knockStore(dir, servers.Prefix(name), proto, delay, seq)
+}
+
+// knockStore: doğrulanmış ayarı yazar (seq boşsa kayıtlı dizi kalır). Ayar değişiyorsa ÖNCE eskisi saklanır: sunucu yeni diziyi onaylanana dek
+// tanımaz. Zaten saklanan bir eski ayar varsa o kalır (sunucudaki odur); eski ayara dönülürse saklanan kayıt silinir.
+func (s *Servers) knockStore(dir, prefix, proto, delay, seq string) error {
+	kc, account := s.secrets(), servers.KnockAccount(prefix)
+	old, had := servers.Knock{}, false
+	if servers.KnockEnabled(dir) {
+		k, err := servers.KnockLoad(kc, dir, prefix)
+		old, had = k, err == nil
 	}
-	if got, _ := s.secrets().Find(account); got != seq {
-		s.secrets().Delete(account)
-		return ErrKnockVerify
+	next := servers.Knock{Seq: seq, Proto: proto}
+	next.DelayMS, _ = strconv.Atoi(delay)
+	if seq == "" {
+		next.Seq, _ = kc.Find(account)
+	}
+	kept, prev := false, servers.Knock{}
+	if prev, kept = servers.KnockPrev(kc, dir, prefix); !kept && had && next != old {
+		if servers.KnockPrevSave(kc, dir, prefix, old) != nil {
+			return ErrKnockStore
+		}
+	}
+	if seq != "" {
+		undo := func(cause error) error {
+			if had {
+				_ = s.storeSecret(account, old.Seq)
+			}
+			if !kept {
+				servers.KnockPrevClear(kc, dir, prefix)
+			}
+			return cause
+		}
+		if err := s.storeSecret(account, seq); err != nil {
+			return undo(ErrKnockStore)
+		}
+		if got, _ := kc.Find(account); got != seq {
+			kc.Delete(account)
+			return undo(ErrKnockVerify)
+		}
 	}
 	servers.Set(dir, "KNOCK", "keychain")
 	servers.Set(dir, "KNOCK_PROTO", proto)
 	servers.Set(dir, "KNOCK_DELAY_MS", delay)
+	if kept && next == prev {
+		servers.KnockPrevClear(kc, dir, prefix)
+	}
+	return nil
+}
+
+// knockForget: knock'u kapatır; dizinin ve saklanan eskisinin kaydını siler.
+func (s *Servers) knockForget(dir, prefix string) {
+	s.secrets().Delete(servers.KnockAccount(prefix))
+	servers.KnockPrevClear(s.secrets(), dir, prefix)
+	servers.Set(dir, "KNOCK", "")
+}
+
+// KnockForgetPrev: saklanan eski diziyi siler (sunucu KeyLab dışından yönetiliyorsa onay hiç gelmez).
+func (s *Servers) KnockForgetPrev(name string) error {
+	dir, err := s.serverDir(name)
+	if err != nil {
+		return err
+	}
+	servers.KnockPrevClear(s.secrets(), dir, servers.Prefix(name))
 	return nil
 }
 
@@ -372,8 +418,7 @@ func (s *Servers) KnockDisable(name string) error {
 	if err != nil {
 		return err
 	}
-	s.secrets().Delete(servers.KnockAccount(servers.Prefix(name)))
-	servers.Set(dir, "KNOCK", "")
+	s.knockForget(dir, servers.Prefix(name))
 	return nil
 }
 

@@ -10,10 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"keylab/internal/manifest"
+	"keylab/internal/servers"
 )
 
 const flowPkg = `{
@@ -38,6 +40,7 @@ echo "$pb" >> "$CHAIN_LOG"
 case "$pb" in
 uygula) echo "SSHPOCKET_RESULT demo.uygula pending=$FLOW_PENDING totp=yes remaining_seconds=600" ;;
 durum) echo "SSHPOCKET_RESULT demo.durum totp=yes" ;;
+onayla) echo "SSHPOCKET_RESULT demo.onayla knock=yes" ;;
 esac
 [ "$pb" = "$CHAIN_FAIL" ] && exit 4
 exit 0
@@ -46,6 +49,11 @@ exit 0
 type flowOpts struct {
 	pending, fail, termRC, answer string
 	loginErr                      bool
+	when                          bool   // terminal adımı demo_totp'ye bağlı
+	knock                         bool   // terminal adımı yerine demo_totp'ye bağlı gizli girdili adım; onay adımı knock=yes bildirir
+	risky                         bool   // demo_totp=true riskli değer
+	vars                          string // değer dosyası
+	accepted                      func(bool)
 	noLogin                       bool
 }
 
@@ -56,8 +64,9 @@ type flowRun struct {
 	recorded []string
 }
 
-func flowInfo(t *testing.T) (string, []string) {
+func flowInfo(t *testing.T, edit ...string) (string, []string) {
 	t.Helper()
+	flowPkg := strings.NewReplacer(edit...).Replace(flowPkg)
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "scripts"), 0o755)
 	os.WriteFile(filepath.Join(dir, "scripts", "kayit.sh"), []byte("echo kayit\n"), 0o755)
@@ -96,7 +105,19 @@ func runFlow(t *testing.T, o flowOpts) flowRun {
 	}
 	fmt.Fprintln(pw, o.answer)
 	pw.Close()
-	pkg, info := flowInfo(t)
+	var edit []string
+	if o.when {
+		edit = []string{`"terminal":true`, `"terminal":true,"when_var":"demo_totp"`}
+	}
+	if o.risky {
+		edit = []string{`"default":false`, `"default":false,"warn_if":true`}
+	}
+	if o.knock {
+		edit = []string{`"terminal":true`, `"requires_sudo":true,"secret_input":"knock_sequence","when_var":"demo_totp"`,
+			`"fresh_login":true`, `"fresh_login":true,"outputs":{"format":"keyvalue-line","prefix":"SSHPOCKET_RESULT demo.onayla","keys":["knock"]}`}
+		os.WriteFile(filepath.Join(tools, "ssh"), []byte("#!/bin/bash\ncase \"$*\" in *mktemp*) cat >/dev/null; printf /tmp/sshpocket-AbCdEfGh ;; esac\nexit 0\n"), 0o755)
+	}
+	pkg, info := flowInfo(t, edit...)
 	plan, err := ChainPlan(info, "uygula", "")
 	if err != nil {
 		t.Fatal(err)
@@ -121,6 +142,12 @@ func runFlow(t *testing.T, o flowOpts) flowRun {
 			return func(ok bool) { note(fmt.Sprintf("bitir:%v", ok)) }, nil
 		}
 	}
+	if o.vars != "" {
+		ec.ValuesFile = filepath.Join(tools, "demo.vars")
+		os.WriteFile(ec.ValuesFile, []byte(o.vars+"\n"), 0o600)
+	}
+	ec.KnockAccepted = o.accepted
+	ec.Knock = okKnock
 	r.rc = ec.runChain(info, "demo", "0.1.0", plan, func(a string, _ ExecResult) { r.recorded = append(r.recorded, a) })
 	r.out = out.String()
 	if b, err := os.ReadFile(log); err == nil {
@@ -207,5 +234,123 @@ func TestMarkTwoFA(t *testing.T) {
 	markTwoFA(legacy, &out)
 	if _, err := os.Stat(filepath.Join(legacy, "server.env")); !os.IsNotExist(err) || !strings.Contains(out.String(), "işaretlenemedi") {
 		t.Fatalf("eski biçime dokunulmamalı: %v %q", err, out.String())
+	}
+}
+
+// Koşullu adım (when_var) yalnız değişkenin birleştirilmiş değeri true iken koşar: varsayılan < değer dosyası < koşuya özel.
+func TestStepOn(t *testing.T) {
+	pkg := t.TempDir()
+	os.WriteFile(filepath.Join(pkg, "component.json"), []byte(strings.Replace(flowPkg, `"terminal":true`, `"terminal":true,"when_var":"demo_totp"`, 1)), 0o600)
+	info, errs, code := manifest.ValidateFile(filepath.Join(pkg, "component.json"), "demo", "0.1.0")
+	if code != 0 {
+		t.Fatal(errs)
+	}
+	vars := filepath.Join(t.TempDir(), "demo.vars")
+	for _, c := range []struct {
+		file string
+		on   bool
+	}{{"", false}, {"demo_totp=true\n", true}, {"demo_totp=false\n", false}} {
+		os.WriteFile(vars, []byte(c.file), 0o600)
+		ec := &ExecCtx{PkgDir: pkg, ValuesFile: vars}
+		if on, err := ec.stepOn(info, "kayit"); err != nil || on != c.on {
+			t.Errorf("%+v: %v %v", c, on, err)
+		}
+		if on, err := ec.stepOn(info, "onizle"); err != nil || !on {
+			t.Errorf("koşulsuz adım hep koşar: %v %v", on, err)
+		}
+	}
+	mf := filepath.Join(pkg, "component.json")
+	for _, v := range []string{"true", "false"} { // koşuya özel değer dosyadakini ezer
+		os.WriteFile(vars, []byte("demo_totp="+map[string]string{"true": "false", "false": "true"}[v]+"\n"), 0o600)
+		if on, err := VarOn(mf, vars, map[string]string{"demo_totp": v}, "demo_totp"); err != nil || on != (v == "true") {
+			t.Errorf("koşuya özel %s: %v %v", v, on, err)
+		}
+	}
+	os.WriteFile(vars, []byte("demo_totp=belki\n"), 0o600)
+	if on, err := (&ExecCtx{PkgDir: pkg, ValuesFile: vars}).stepOn(info, "kayit"); err == nil || on {
+		t.Errorf("bozuk değer hata olmalı: %v %v", on, err)
+	}
+}
+
+func TestFlowSkipsConditionalStep(t *testing.T) {
+	for _, c := range []struct {
+		vars, want string
+		rc         int
+	}{
+		{"", "hazirla onizle uygula giris onayla bitir:true durum", 0},
+		{"demo_totp=true", "hazirla terminal onizle uygula giris onayla bitir:true durum", 0},
+		{"demo_totp=belki", "", Refused},
+	} {
+		r := runFlow(t, flowOpts{pending: "yes", when: true, vars: c.vars})
+		got := strings.Join(slices.DeleteFunc(r.events, func(s string) bool { return s == "isaret" }), " ")
+		if r.rc != c.rc || got != c.want {
+			t.Errorf("%q: %d %s\n%s", c.vars, r.rc, got, r.out)
+		}
+		if skipped := strings.Contains(r.out, "demo_totp kapalı; adım atlandı"); skipped != (c.vars == "") {
+			t.Errorf("%q: atlama iletisi %v", c.vars, skipped)
+		}
+	}
+}
+
+// Eski dizi yalnız sunucunun yenisiyle çalıştığı görülünce unutulur.
+func TestKnockAccepted(t *testing.T) {
+	for name, c := range map[string]struct {
+		rc     int
+		result []string
+		fresh  bool
+		want   bool
+	}{
+		"onay adımı":              {0, []string{"knock=yes"}, true, true},
+		"uygulama, bekleyen yok":  {0, []string{"knock=yes", "pending=no"}, false, true},
+		"uygulama, onay bekliyor": {0, []string{"knock=yes", "pending=yes"}, false, false},
+		"durum okuması":           {0, []string{"knock=yes"}, false, false},
+		"knock kapalı":            {0, []string{"knock=no", "pending=no"}, true, false},
+		"başarısız onay":          {1, []string{"knock=yes"}, true, false},
+	} {
+		called := false
+		(&ExecCtx{KnockAccepted: func(bool) { called = true }}).knockAccepted(ExecResult{RC: c.rc, Result: c.result}, c.fresh, true)
+		if called != c.want {
+			t.Errorf("%s: %v", name, called)
+		}
+	}
+	for _, c := range []struct{ sent, proven, kept, want bool }{{true, false, true, true}, {false, true, true, true}, {false, false, true, false}, {true, true, false, false}} {
+		dir := t.TempDir()
+		env := "KNOCK=keychain\n"
+		if c.kept {
+			env += "KNOCK_PREV=keychain\n"
+		}
+		os.WriteFile(filepath.Join(dir, "server.env"), []byte(env), 0o600)
+		said := ""
+		(&knockGate{kc: pipedKnock{seq: "1,2"}, dir: dir, prefix: "SRV", proven: c.proven, say: func(f string, _ ...any) { said = f }}).accepted(c.sent)
+		if forgotten := said != ""; forgotten != c.want || c.kept && servers.KnockPrevKept(dir) == c.want {
+			t.Errorf("%+v: %q", c, said)
+		}
+	}
+}
+
+// Dizi bu koşuda yazıldıysa (sent) zincir bunu onay adımına kadar taşır.
+func TestFlowTellsSequenceWasSent(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		var sent []bool
+		r := runFlow(t, flowOpts{pending: "yes", knock: true, answer: "parola\nsrv", vars: fmt.Sprintf("demo_totp=%v", on), accepted: func(s bool) { sent = append(sent, s) }})
+		if r.rc != 0 || !reflect.DeepEqual(sent, []bool{on}) {
+			t.Errorf("%v: rc=%d %v\n%s", on, r.rc, sent, r.out)
+		}
+	}
+}
+
+// Riskli değer (warn_if) akışta bir kez sorulur; reddedilirse akış durur.
+func TestFlowAsksRiskyValueOnce(t *testing.T) {
+	r := runFlow(t, flowOpts{pending: "yes", risky: true, vars: "demo_totp=true", answer: "e\nsrv"})
+	if n := strings.Count(r.out, "riskli bir değerde"); r.rc != 0 || n != 1 {
+		t.Errorf("rc=%d, soru %d kez\n%s", r.rc, n, r.out)
+	}
+	r = runFlow(t, flowOpts{pending: "yes", risky: true, vars: "demo_totp=true", answer: "h\nsrv"})
+	if r.rc != Refused || strings.Contains(strings.Join(r.events, " "), "uygula") {
+		t.Errorf("ret akışı durdurmalı: %d %v", r.rc, r.events)
+	}
+	ec := &ExecCtx{warned: []string{"a"}}
+	if got := ec.unasked([]string{"a"}); len(got) != 1 {
+		t.Error("zincir dışında her koşu sorar")
 	}
 }

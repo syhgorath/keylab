@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"keylab/internal/manifest"
 	"keylab/internal/platform"
 	"keylab/internal/servers"
 )
@@ -30,14 +32,53 @@ func KnockForAction(kc platform.Secrets, dir, prefix string) (servers.Knock, err
 	return servers.KnockLoad(kc, dir, prefix)
 }
 
+// knockGate: bir koşunun vuruş durumu.
+type knockGate struct {
+	kc                    platform.Secrets // boş: Keychain
+	dir, prefix, ip, port string
+	say                   func(string, ...any)
+	proven                bool // yeni girişte kapalı portu kayıtlı (yeni) dizi açtı
+}
+
+func (g *knockGate) secrets() platform.Secrets {
+	if g.kc != nil {
+		return g.kc
+	}
+	return platform.Default()
+}
+
+// open: yeni girişten hemen önce vuruş (knock kapalıysa hiçbir şey yapmaz).
+func (g *knockGate) open(ctx context.Context) (err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	g.proven, err = servers.KnockOpen(ctx, g.secrets(), g.dir, g.prefix, g.ip, g.port)
+	return err
+}
+
+// accepted: sunucu yeni diziyle çalışıyor (sent: dizi bu koşuda sunucuya yazıldı); saklanan eski dizi silinir. İkisi de değilse sunucudaki
+// dizinin kayıtlı dizi olduğu bilinmez ve eskisi durur.
+func (g *knockGate) accepted(sent bool) {
+	if (sent || g.proven) && servers.KnockPrevKept(g.dir) {
+		servers.KnockPrevClear(g.secrets(), g.dir, g.prefix)
+		g.say("🚪 Sunucu yeni vuruş dizisini kabul etti; eski dizi silindi.\n")
+	}
+}
+
 // pipedKnock: uygulamanın boruyla verdiği dizi (misafir modda kasa yalnız uygulama sürecinde açıktır; alt süreç Keychain'e de gitmez).
 type pipedKnock struct {
 	platform.NoSecrets
-	seq string
+	seq  string
+	prev string // sunucuda onaylanana dek saklanan önceki ayar (servers.KnockPrevPack); yoksa boş
 }
 
-func (p pipedKnock) Find(string) (string, bool) { return p.seq, p.seq != "" }
-func (p pipedKnock) Has(string) bool            { return p.seq != "" }
+func (p pipedKnock) Find(account string) (string, bool) {
+	if strings.HasSuffix(account, servers.KnockPrevAccount("")[len("USBMonitor_"):]) {
+		return p.prev, p.prev != ""
+	}
+	return p.seq, p.seq != ""
+}
+func (p pipedKnock) Has(account string) bool { _, ok := p.Find(account); return ok }
 
 // KnockFromPipe: diziyi devralınan tanıtıcıdan okuyup kapatır. Başka bir alt süreç başlatılmadan ÖNCE çağrılmalıdır (tanıtıcı miras kalmasın).
 func KnockFromPipe(fd uintptr) (platform.Secrets, error) {
@@ -53,11 +94,20 @@ func KnockFromPipe(fd uintptr) (platform.Secrets, error) {
 	if err != nil {
 		return nil, errors.New("Knock dizisi uygulamadan alınamadı.")
 	}
-	return pipedKnock{seq: strings.TrimSuffix(string(b), "\n")}, nil
+	seq, prev, _ := strings.Cut(strings.TrimSuffix(string(b), "\n"), "\n")
+	return pipedKnock{seq: seq, prev: prev}, nil
 }
 
-// SecretPipe: değeri yalnız çocuk sürecin okuyacağı bir boruya koyar (uygulama → `keylab run -knock-fd`).
-func SecretPipe(value string) (*os.File, error) { return passwordPipe(value) }
+// SecretPipe: diziyi (ve saklanıyorsa önceki ayarı, ikinci satırda) yalnız çocuk sürecin okuyacağı bir boruya koyar (uygulama → `keylab run -knock-fd`).
+func SecretPipe(seq, prev string) (*os.File, error) {
+	if prev != "" {
+		seq += "\n" + prev
+	}
+	return passwordPipe(seq)
+}
+
+// SecretKnock: `secret_input` alanının tanınan tek değeri.
+const SecretKnock = manifest.SecretKnockSequence
 
 const secretOutMax = 64 << 10
 

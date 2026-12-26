@@ -14,6 +14,7 @@ import (
 //	GET  ?name=<ad>                     → {enabled, hasSeq, proto, delay}   (dizinin DEĞERİ asla dönmez)
 //	POST {name, action:"save",    proto, delay, seq}   diziyi Keychain'e yazar, server.env'i günceller
 //	POST {name, action:"disable"}                       Keychain kaydını siler, knock'u kapatır
+//	POST {name, action:"forget-prev"}                   sunucuda onaylanana dek saklanan eski diziyi siler
 //	POST {name, action:"send"}                          kayıtlı diziyi şimdi gönderir
 //
 // Dizi yalnızca istek gövdesinde gelir; günlüğe yazılmaz, komut satırına girmez (security -i standart girdisi).
@@ -45,6 +46,8 @@ func (a *App) knockHandler(w http.ResponseWriter, r *http.Request) {
 			err = srv.KnockSave(req.Name, req.Proto, req.Delay, req.Seq)
 		case "disable":
 			err = srv.KnockDisable(req.Name)
+		case "forget-prev":
+			err = srv.KnockForgetPrev(req.Name)
 		case "send":
 			if _, serr := srv.KnockStatus(req.Name); serr != nil {
 				err = serr

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"keylab/internal/manifest"
+	"keylab/internal/servers"
 	"keylab/internal/sshsession"
 )
 
@@ -103,7 +104,7 @@ func devNull(t *testing.T) *os.File {
 func TestFreshLoginSuccessReplacesOld(t *testing.T) {
 	w := newFresh(t, 0, devNull(t))
 	std := oldSocket(t)
-	finish, err := w.cli.freshLogin("u", "h", "22", "/k")
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", nil)
 	if err != nil {
 		t.Fatalf("%v %s", err, w.out)
 	}
@@ -133,7 +134,7 @@ func TestFreshLoginPathsAreUniqueAndCloseRemovesSocket(t *testing.T) {
 	std := sshsession.Path("u", "h", "22")
 	seen := map[string]bool{}
 	for range 3 {
-		finish, err := w.cli.freshLogin("u", "h", "22", "/k")
+		finish, err := w.cli.freshLogin("u", "h", "22", "/k", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +155,7 @@ func TestFreshLoginPathsAreUniqueAndCloseRemovesSocket(t *testing.T) {
 func TestFreshLoginFailureKeepsOld(t *testing.T) {
 	w := newFresh(t, 0, devNull(t))
 	std := oldSocket(t)
-	finish, err := w.cli.freshLogin("u", "h", "22", "/k")
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestFreshLoginFailureKeepsOld(t *testing.T) {
 
 func TestFreshLoginRetries(t *testing.T) {
 	w := newFresh(t, 2, devNull(t))
-	finish, err := w.cli.freshLogin("u", "h", "22", "/k")
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", nil)
 	if err != nil || w.tries() != "3" || !strings.Contains(w.out.String(), "deneme 3/3") {
 		t.Fatalf("üçüncü denemede geçmeli: %v %s %s", err, w.tries(), w.out)
 	}
@@ -178,7 +179,7 @@ func TestFreshLoginRetries(t *testing.T) {
 
 	w = newFresh(t, 9, devNull(t))
 	std := oldSocket(t)
-	if _, err := w.cli.freshLogin("u", "h", "22", "/k"); err == nil || w.tries() != "3" {
+	if _, err := w.cli.freshLogin("u", "h", "22", "/k", nil); err == nil || w.tries() != "3" {
 		t.Fatalf("üç denemede bırakmalı: %v %s", err, w.tries())
 	}
 	if sshsession.Path("u", "h", "22") != std || !isSocket(std) {
@@ -188,12 +189,12 @@ func TestFreshLoginRetries(t *testing.T) {
 
 func TestFreshLoginNeedsTerminalAndWorksWithoutApp(t *testing.T) {
 	w := newFresh(t, 0, nil)
-	if _, err := w.cli.freshLogin("u", "h", "22", "/k"); err == nil || w.calls() != "" {
+	if _, err := w.cli.freshLogin("u", "h", "22", "/k", nil); err == nil || w.calls() != "" {
 		t.Fatalf("terminalsiz hiç bağlanmamalı: %v %s", err, w.calls())
 	}
 	w = newFresh(t, 0, devNull(t))
 	t.Setenv(sshsession.EnvDir, "") // uygulama dışından
-	finish, err := w.cli.freshLogin("u", "h", "22", "/k")
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", nil)
 	if err != nil {
 		t.Fatalf("%v %s", err, w.out)
 	}
@@ -219,5 +220,20 @@ func TestChainRefusesFreshLoginStep(t *testing.T) {
 	}
 	if _, err := ChainPlan(info, "onayla", ""); err == nil || !strings.Contains(err.Error(), "yeni giriş ister") {
 		t.Fatalf("zincirlenmemeli: %v", err)
+	}
+}
+
+// Kapı kısa süre açık kalır: her giriş denemesinden hemen önce yeniden vurulur; vuruş gönderilemiyorsa giriş hiç denenmez.
+func TestFreshLoginKnocksBeforeEveryAttempt(t *testing.T) {
+	w := newFresh(t, 2, devNull(t))
+	seen := []string{}
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", func() error { seen = append(seen, w.tries()); return nil })
+	if err != nil || strings.Join(seen, ",") != ",1,2" {
+		t.Fatalf("vuruş sırası: %q %v", seen, err)
+	}
+	finish(true)
+	w = newFresh(t, 0, devNull(t))
+	if _, err := w.cli.freshLogin("u", "h", "22", "/k", func() error { return servers.ErrKnockSeqMissing }); err == nil || w.tries() != "" || !strings.Contains(err.Error(), "Keychain'de yok") {
+		t.Fatalf("vuruşsuz giriş denenmemeli: %v %q", err, w.tries())
 	}
 }
