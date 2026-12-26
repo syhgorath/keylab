@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"errors"
 	"keylab/internal/shellgold"
+	"time"
 )
 
 // Kabuk motoru = çalışan şartname: aynı girdiyle yan yana koşturulur, çıkış kodu + stdout + stderr + dosya ağacı karşılaştırılır.
@@ -352,6 +354,26 @@ func TestPortOpenAndStatus(t *testing.T) {
 	for n, want := range map[string]string{"acik": "green", "kapali": "red", "kilitli": "lock", "ayarsiz": "unset", "envsiz": "unset"} {
 		if got := Status(dir, n, 1); got != want {
 			t.Errorf("%s: %s != %s", n, got, want)
+		}
+	}
+}
+
+// Vuruş portu sessizce düşürülürse (yanıt hiç gelmez) bekleme, çekirdeğin SYN'i yeniden göndereceği 1 sn'den önce bitmeli: ikinci SYN sırayı bozar.
+func TestKnockSendGivesUpBeforeSYNRetransmit(t *testing.T) {
+	old := dialTimeout
+	defer func() { dialTimeout = old }()
+	var waits []time.Duration
+	dialTimeout = func(_, _ string, d time.Duration) (net.Conn, error) {
+		waits = append(waits, d)
+		return nil, errors.New("zaman aşımı")
+	}
+	KnockSend(context.Background(), "192.0.2.1", "7000,8000,9000", "tcp", 0)
+	if len(waits) != 3 {
+		t.Fatalf("yanıtsız portta dizi yarıda kaldı: %d vuruş", len(waits))
+	}
+	for i, d := range waits {
+		if d < 200*time.Millisecond || d > 800*time.Millisecond {
+			t.Errorf("vuruş %d: bekleme %v (1 sn'lik yeniden gönderimden pay bırakacak kadar kısa olmalı)", i+1, d)
 		}
 	}
 }

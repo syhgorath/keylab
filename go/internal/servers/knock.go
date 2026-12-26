@@ -74,12 +74,16 @@ var dialTimeout = func(network, addr string, d time.Duration) (net.Conn, error) 
 	return net.DialTimeout(network, addr, d)
 }
 
-// KnockSend, knock_send: her port için tek vuruş (en çok 1 sn), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
+// knockWait: bir vuruşun yanıtı için en çok beklenen süre. TCP'nin ilk yeniden gönderim süresinden (1 sn, RFC 6298) KISA olmalıdır: vuruş
+// portunu sessizce düşüren bir güvenlik duvarında bağlantı açık kalırsa çekirdek aynı SYN'i ikinci kez gönderir ve sunucudaki sıra bozulur.
+const knockWait = 500 * time.Millisecond
+
+// KnockSend, knock_send: her port için tek vuruş (en çok knockWait), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
 func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
 	for _, p := range strings.Split(seq, ",") {
 		n, _ := strconv.Atoi(p)
 		addr := net.JoinHostPort(ip, strconv.Itoa(n))
-		c, err := dialTimeout(proto, addr, time.Second)
+		c, err := dialTimeout(proto, addr, knockWait)
 		if err == nil {
 			if proto == "udp" {
 				c.SetWriteDeadline(time.Now().Add(time.Second))
