@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"keylab/internal/platform"
+	"keylab/internal/servers"
 	"keylab/internal/vault"
 )
 
@@ -66,8 +67,9 @@ func (a *App) knockSecrets() platform.Secrets {
 }
 
 // knockErr: misafir modda "Keychain'de yok" yerine gerçek nedeni söyler (kasa yok / dizi kasada yok).
+// YALNIZ dizi eksikliğini çevirir; başka hatalar (geçersiz ad, bozuk ayar...) olduğu gibi geçer, yoksa asıl neden gizlenir.
 func (a *App) knockErr(err error) error {
-	if err == nil || !platform.GuestMode() {
+	if err == nil || !platform.GuestMode() || !errors.Is(err, servers.ErrKnockSeqMissing) {
 		return err
 	}
 	if !vault.Exists(a.vaultM().path) {
