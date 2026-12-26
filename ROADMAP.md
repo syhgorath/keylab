@@ -14,7 +14,7 @@ Sıra bağlayıcı değildir; fikir ve PR'lara açıktır.
 - Gizli bilgi deposu soyutlaması: macOS Keychain / `secret-tool` (libsecret) / `pass`.
 - Terminal açma soyutlaması: `osascript` / `gnome-terminal` / `x-terminal-emulator` / aynı pencere. (Tarayıcı içinde gömülü terminal macOS ve Linux'ta var, Windows'ta yok.)
 - Eject soyutlaması: `diskutil` / `udisksctl`.
-- Linux/Windows çalışma zamanı: Go testleri CI'da Ubuntu ve macOS'ta koşuyor, Windows/Linux için derleme doğrulanıyor; kalan: Keychain, knock (`sh` bağımlılığı) ve Windows'ta gömülü terminal (ConPTY).
+- Linux/Windows çalışma zamanı: Go testleri CI'da her PR'da Ubuntu'da, haftada bir macOS'ta koşuyor, Windows/Linux için derleme doğrulanıyor; kalan: Keychain, knock (`sh` bağımlılığı) ve Windows'ta gömülü terminal (ConPTY).
 
 ### Güvenlik
 - Hardware key desteği (YubiKey, `ed25519-sk`).

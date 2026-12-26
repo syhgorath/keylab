@@ -21,9 +21,9 @@ go test ./... -short       # hızlı; uzun karşılaştırmalı testler -short i
 cd webtest && npm ci --ignore-scripts && npm test    # arayüz (jsdom) testleri
 ```
 
-PR açmadan önce bunlar temiz olmalı (CI aynısını çalıştırır: `go vet`, `gofmt`, `go test ./... -short`, tek ikili derlemesi, `-tags webview` ile macOS pencere derlemesi, arayüz testleri, Linux/Windows çapraz derleme ve betikler için ShellCheck).
+PR açmadan önce bunlar temiz olmalı (CI aynısını çalıştırır: `go vet`, `gofmt`, `go test ./... -short`, tek ikili derlemesi, arayüz testleri, macOS/Linux/Windows çapraz derleme ve betikler için ShellCheck). macOS testleri ve `-tags webview` pencere derlemesi PR'da koşmaz; haftalık zamanlamada ve elle koşar.
 
-- Pencereli uygulama (gömülü webview) için CGO ve `-tags webview` gerekir; yerelde denemek için `bash go/scripts/keylabtest.sh --pencere`.
+- Pencereli uygulama (gömülü webview) için CGO ve `-tags webview` gerekir; `bash go/scripts/keylabtest.sh` macOS'ta bunu kendisi yapar (Xcode Command Line Tools gerekir). Tarayıcıda, CGO'suz ve daha hızlı denemek için `--chrome` ekleyin.
 - Gerçek `KeyLab.app` + `codesign` ile güncelleme testi isteğe bağlıdır: `KEYLAB_REAL_APP_TEST=1 go test ./internal/selfupdate`.
 - **Gömülü güven dosyaları:** köktekileri (`release_signers`, `index_signers`, `components.lock`) değiştirirseniz `bash go/scripts/sync-embedded.sh` çalıştırıp `go/embedded/` kopyalarını da commit'leyin; `go test` farklıysa durur.
 
