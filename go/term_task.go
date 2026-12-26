@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"keylab/internal/platform"
+	"keylab/internal/runner"
+	"keylab/internal/servers"
 )
 
 // taskEnv: eylem sürecinin ortamı: terminal ortamı (PATH, HOME, SSH_AUTH_SOCK…) + KeyLab'ın kendi ayarları (KEYLAB_*/SSHPOCKET_*: önbellek,
@@ -92,23 +94,46 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 		argv = append([]string{argv[0], argv[1], "-chain"}, argv[2:]...)
 	}
 	root := filepath.Dir(filepath.Clean(a.compDir))
+	var extra []*os.File
+	if ferr == nil && ai.SecretInput != "" || a.chainHasStep(chain, server, pkg, action, func(x ActionInfo) bool { return x.SecretInput != "" }) {
+		pipe, err := a.knockPipe(server)
+		if err != nil {
+			return nil, http.StatusConflict, err
+		}
+		defer pipe.Close()
+		extra = []*os.File{pipe} // çocukta fd 3
+		argv = append([]string{argv[0], argv[1], "-knock-fd", "3"}, argv[2:]...)
+	}
 
 	kind := "task:"
 	if chain {
 		kind = "chain:"
 	}
 	// komut adı kullanıcı girdisinden gelmez: kendi ikilimiz
-	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols)
-	if err == nil && (ferr == nil && ai.Live || chain && a.flowHasLiveStep(server, pkg, action)) {
+	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols, extra...)
+	if err == nil && (ferr == nil && ai.Live || a.chainHasStep(chain, server, pkg, action, func(x ActionInfo) bool { return x.Live })) {
 		ts.markSecret()
 	}
 	return ts, code, err
 }
 
-// flowHasLiveStep: bu eylemin kart akışında çıktısı kaydedilmemesi gereken (terminal) bir adım var mı.
-func (a *App) flowHasLiveStep(server, pkg, action string) bool {
+// knockPipe: sunucunun kayıtlı knock dizisini görev sürecine verilecek boruya koyar. Dizi komut satırına ve ortama yazılmaz; misafir modda
+// kasayı yalnız bu süreç okuyabilir. Eksikse görev hiç açılmaz.
+func (a *App) knockPipe(server string) (*os.File, error) {
+	if !servers.NameValid(server) {
+		return nil, fmt.Errorf("port knocking için sunucu adı küçük harfle başlamalı; yalnız küçük harf, rakam ve _ içermeli (%s)", server)
+	}
+	k, err := runner.KnockForAction(a.knockSecrets(), filepath.Join(a.serversDir, server), servers.Prefix(server))
+	if err != nil {
+		return nil, a.knockErr(err)
+	}
+	return runner.SecretPipe(k.Seq)
+}
+
+// chainHasStep: tek tık zincirinin kart akışında koşula uyan bir adım var mı (zincir değilse yok).
+func (a *App) chainHasStep(chain bool, server, pkg, action string, match func(ActionInfo) bool) bool {
 	s, ok := a.findServerQuiet(server)
-	if !ok {
+	if !chain || !ok {
 		return false
 	}
 	for _, p := range a.packageInfosFor(s, "") {
@@ -120,7 +145,7 @@ func (a *App) flowHasLiveStep(server, pkg, action string) bool {
 				continue
 			}
 			for _, x := range p.Actions {
-				if x.Live && slices.Contains(c.Flow, x.ID) {
+				if match(x) && slices.Contains(c.Flow, x.ID) {
 					return true
 				}
 			}
@@ -131,7 +156,7 @@ func (a *App) flowHasLiveStep(server, pkg, action string) bool {
 
 // startTask: görev terminali başlatır. Aynı sunucuda aynı anda tek görev; toplam oturum sınırı ssh oturumlarıyla ortaktır.
 // program sabit bir ad ya da kendi ikilimizdir; istekten türeyen değerler yalnız args içindedir (kabuk yok).
-func (a *App) startTask(server, pkg, action, title, audit, program string, args []string, dir string, rows, cols uint16) (*TermSession, int, error) {
+func (a *App) startTask(server, pkg, action, title, audit, program string, args []string, dir string, rows, cols uint16, extra ...*os.File) (*TermSession, int, error) {
 	a.topen.Lock()
 	defer a.topen.Unlock()
 	if err := a.termSlotCheck(); err != nil {
@@ -149,7 +174,7 @@ func (a *App) startTask(server, pkg, action, title, audit, program string, args 
 	}
 	a.tmu.Unlock()
 
-	ts, err := startTermProcess(program, args, dir, taskEnv(), rows, cols)
+	ts, err := startTermProcess(program, args, dir, taskEnv(), rows, cols, extra...)
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}

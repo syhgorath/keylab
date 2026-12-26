@@ -74,12 +74,16 @@ var dialTimeout = func(network, addr string, d time.Duration) (net.Conn, error) 
 	return net.DialTimeout(network, addr, d)
 }
 
-// KnockSend, knock_send: her port için tek vuruş (en çok 1 sn), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
+// knockWait: bir vuruşun yanıtı için en çok beklenen süre. TCP'nin ilk yeniden gönderim süresinden (1 sn, RFC 6298) KISA olmalıdır: vuruş
+// portunu sessizce düşüren bir güvenlik duvarında bağlantı açık kalırsa çekirdek aynı SYN'i ikinci kez gönderir ve sunucudaki sıra bozulur.
+const knockWait = 500 * time.Millisecond
+
+// KnockSend, knock_send: her port için tek vuruş (en çok knockWait), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
 func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
 	for _, p := range strings.Split(seq, ",") {
 		n, _ := strconv.Atoi(p)
 		addr := net.JoinHostPort(ip, strconv.Itoa(n))
-		c, err := dialTimeout(proto, addr, time.Second)
+		c, err := dialTimeout(proto, addr, knockWait)
 		if err == nil {
 			if proto == "udp" {
 				c.SetWriteDeadline(time.Now().Add(time.Second))
@@ -101,23 +105,38 @@ func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
 // başka hatalar (ad, ayar, dizi biçimi) bu iletiye çevrilmemelidir.
 var ErrKnockSeqMissing = errors.New("Knock dizisi Keychain'de yok; 'Knock ayarları'nı yapın")
 
+// Knock: sunucunun kayıtlı vuruş ayarı. Seq gizlidir: iletiye, günlüğe ya da komut satırına yazılmaz.
+type Knock struct {
+	Seq, Proto string
+	DelayMS    int
+}
+
+// KnockLoad: server.env'deki ayarı ve depodaki diziyi okuyup doğrular (knock'un etkin olup olmadığına bakmaz).
+func KnockLoad(kc platform.Secrets, dir, prefix string) (Knock, error) {
+	proto, delay, err := KnockSettings(dir)
+	if err != nil {
+		return Knock{}, err
+	}
+	seq, ok := kc.Find(KnockAccount(prefix))
+	if !ok {
+		return Knock{}, ErrKnockSeqMissing
+	}
+	if !KnockPortsValid(seq) {
+		return Knock{}, errors.New("Keychain'deki knock dizisi geçersiz")
+	}
+	return Knock{Seq: seq, Proto: proto, DelayMS: delay}, nil
+}
+
 // PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).
 func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string) error {
 	if !KnockEnabled(dir) {
 		return nil
 	}
-	proto, delay, err := KnockSettings(dir)
+	k, err := KnockLoad(kc, dir, prefix)
 	if err != nil {
 		return err
 	}
-	seq, ok := kc.Find(KnockAccount(prefix))
-	if !ok {
-		return ErrKnockSeqMissing
-	}
-	if !KnockPortsValid(seq) {
-		return errors.New("Keychain'deki knock dizisi geçersiz")
-	}
-	KnockSend(ctx, ip, seq, proto, delay)
+	KnockSend(ctx, ip, k.Seq, k.Proto, k.DelayMS)
 	return nil
 }
 

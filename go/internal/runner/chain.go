@@ -116,7 +116,7 @@ func ChainPlan(info []string, action, platform string) (Chain, error) {
 func postRead(info []string, r, platform string) bool {
 	confirm := manifest.ActionGet(info, r, "confirm")
 	return !Mutating(info, r) && (confirm == "" || confirm == "none") && manifest.ActionOnPlatform(info, r, platform) &&
-		manifest.ActionGet(info, r, "terminal") != "yes" && manifest.ActionGet(info, r, "fresh_login") != "yes"
+		manifest.ActionGet(info, r, "terminal") != "yes" && manifest.ActionGet(info, r, "fresh_login") != "yes" && manifest.ActionGet(info, r, "secret_input") == ""
 }
 
 // affectedReads: eylemin dokunduğu okumalar: onu apply_via'da sayan ayarların okuması ile o ayarların kartlarındaki (diğer ayarların ve sağlık

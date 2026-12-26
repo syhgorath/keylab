@@ -151,7 +151,7 @@ func (a *App) authorizeRunItem(server, pkg, action, item string, snapshot bool, 
 		return nil, "", http.StatusConflict, err
 	}
 	switch {
-	case ai.Live || ai.Fresh: // çıktısı kaydedilmemesi gereken ya da giriş soran adım arka plan işi olamaz
+	case ai.Live || ai.Fresh || ai.SecretInput != "": // çıktısı kaydedilmemesi gereken, giriş soran ya da gizli değer isteyen adım arka plan işi olamaz
 		return nil, "", http.StatusConflict, fmt.Errorf("bu adım yalnız terminalde çalışır")
 	case ai.Runnable || ai.Terminal:
 	case ai.Write:

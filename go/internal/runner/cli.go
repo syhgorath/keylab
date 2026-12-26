@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"keylab/internal/manifest"
+	"keylab/internal/platform"
+	"keylab/internal/servers"
 	"keylab/internal/trust"
 )
 
@@ -30,8 +32,9 @@ type CLI struct {
 	Stderr        io.Writer // bilgi/hata iletileri
 	Now           func() time.Time
 	LogKeep       int
-	RunSet        string // katalog seçimi (koşuya özel): satır satır "ad=değer"; değer dosyasına YAZILMAZ (bkz. RunSets)
-	Chain         bool   // tek tık zinciri: önizleme → eylem → kontrol (bkz. chain.go)
+	RunSet        string           // katalog seçimi (koşuya özel): satır satır "ad=değer"; değer dosyasına YAZILMAZ (bkz. RunSets)
+	Chain         bool             // tek tık zinciri: önizleme → eylem → kontrol (bkz. chain.go)
+	Secrets       platform.Secrets // knock dizisinin okunduğu depo; boşsa Keychain (uygulama, diziyi boruyla verir: bkz. KnockFromPipe)
 }
 
 var (
@@ -291,6 +294,13 @@ func (c *CLI) Run(id, action, server string) int {
 	}
 	ec.FreshLogin = func() (func(bool), error) { return c.freshLogin(user, ip, port, key) }
 	ec.MarkTwoFA = func() { markTwoFA(dir, errw) }
+	ec.Knock = func() (servers.Knock, error) {
+		kc := c.Secrets
+		if kc == nil {
+			kc = platform.Default()
+		}
+		return KnockForAction(kc, dir, prefix)
+	}
 	// report: koşulan bir adımın kaydı (gizli bilgi yok: tarih|paket|sürüm|eylem|sonuç) ve özeti
 	report := func(action string, res ExecResult) {
 		outcome := "fail"

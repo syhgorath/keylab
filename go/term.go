@@ -153,7 +153,8 @@ func (s *TermSession) waitLoop(a *App) {
 }
 
 // startTermProcess: argv'yi yeni bir PTY'nin ucunda başlatır. Ssh'tan bağımsızdır (testlenebilir).
-func startTermProcess(name string, args []string, dir string, env []string, rows, cols uint16) (*TermSession, error) {
+// extra: çocuğa fd 3'ten başlayarak devredilen dosyalar (kapatmak çağırana aittir).
+func startTermProcess(name string, args []string, dir string, env []string, rows, cols uint16, extra ...*os.File) (*TermSession, error) {
 	ptmx, ttyName, err := openPTY()
 	if err != nil {
 		return nil, fmt.Errorf("PTY açılamadı: %w", err)
@@ -175,6 +176,7 @@ func startTermProcess(name string, args []string, dir string, env []string, rows
 	cmd.Dir = dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.Env = env
+	cmd.ExtraFiles = extra
 	setTermSysProcAttr(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = slave.Close()
