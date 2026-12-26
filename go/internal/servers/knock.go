@@ -74,12 +74,37 @@ var dialTimeout = func(network, addr string, d time.Duration) (net.Conn, error) 
 	return net.DialTimeout(network, addr, d)
 }
 
-// knockWait: bir vuruşun yanıtı için en çok beklenen süre. TCP'nin ilk yeniden gönderim süresinden (1 sn, RFC 6298) KISA olmalıdır: vuruş
-// portunu sessizce düşüren bir güvenlik duvarında bağlantı açık kalırsa çekirdek aynı SYN'i ikinci kez gönderir ve sunucudaki sıra bozulur.
-const knockWait = 500 * time.Millisecond
+// knockWait: vuruş gönderildikten sonra bağlantının bırakıldığı süre; yanıt beklenmez (SYN, bağlantı istenirken gider). Bağlantı açık kalırsa
+// çekirdek aynı SYN'i yineler ve sunucudaki sıra bozulur. İlk yineleme için 1 sn'ye GÜVENİLMEZ: macOS, gidiş dönüş süresini bildiği sunucuda
+// 50-115 ms sonra yineler (ölçüldü: 500 ms beklemeyle 28 dizinin hiçbiri tutmadı).
+const knockWait = 20 * time.Millisecond
+
+// knockLookup: ad çözücü (testte değiştirilir).
+var knockLookup = net.DefaultResolver.LookupHost
+
+// knockAddr: vuruşun gideceği adres. Ad önceden çözülür, yoksa çözme süresi knockWait'i tüketir ve vuruş hiç gitmez. IPv4 yeğlenir;
+// çözülemezse ad olduğu gibi kalır.
+func knockAddr(ctx context.Context, host string) string {
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	addrs, err := knockLookup(ctx, host)
+	if err != nil || len(addrs) == 0 {
+		return host
+	}
+	for _, a := range addrs {
+		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+			return a
+		}
+	}
+	return addrs[0]
+}
 
 // KnockSend, knock_send: her port için tek vuruş (en çok knockWait), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
 func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
+	ip = knockAddr(ctx, ip)
 	for _, p := range strings.Split(seq, ",") {
 		n, _ := strconv.Atoi(p)
 		addr := net.JoinHostPort(ip, strconv.Itoa(n))

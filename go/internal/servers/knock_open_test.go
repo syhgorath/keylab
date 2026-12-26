@@ -80,3 +80,33 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 		t.Errorf("geçerli dizi yoksa bağlanılmaz: %v", err)
 	}
 }
+
+// Ad, vuruştan önce bir kez çözülür (çözme süresi vuruşun kısa beklemesini tüketmesin); IPv4 yeğlenir.
+func TestKnockSendResolvesNameFirst(t *testing.T) {
+	oldDial, oldLookup := dialTimeout, knockLookup
+	t.Cleanup(func() { dialTimeout, knockLookup = oldDial, oldLookup })
+	for name, c := range map[string]struct {
+		host, want string
+		addrs      []string
+		err        error
+		lookups    int
+	}{
+		"ad: IPv4 yeğlenir": {host: "web1.example.com", addrs: []string{"2001:db8::1", "192.0.2.7"}, want: "192.0.2.7", lookups: 1},
+		"ad: yalnız IPv6":   {host: "web1.example.com", addrs: []string{"2001:db8::1"}, want: "2001:db8::1", lookups: 1},
+		"ad çözülemedi":     {host: "web1.example.com", err: errors.New("yok"), want: "web1.example.com", lookups: 1},
+		"adres: çözülmez":   {host: "192.0.2.1", want: "192.0.2.1"},
+	} {
+		lookups := 0
+		knockLookup = func(context.Context, string) ([]string, error) { lookups++; return c.addrs, c.err }
+		var got []string
+		dialTimeout = func(_, addr string, _ time.Duration) (net.Conn, error) {
+			got = append(got, addr)
+			return nil, errors.New("zaman aşımı")
+		}
+		KnockSend(context.Background(), c.host, "7000,8000", "tcp", 0)
+		want := net.JoinHostPort(c.want, "7000") + " " + net.JoinHostPort(c.want, "8000")
+		if strings.Join(got, " ") != want || lookups != c.lookups {
+			t.Errorf("%s: %v (çözme %d), beklenen %s", name, got, lookups, want)
+		}
+	}
+}

@@ -358,7 +358,7 @@ func TestPortOpenAndStatus(t *testing.T) {
 	}
 }
 
-// Vuruş portu sessizce düşürülürse (yanıt hiç gelmez) bekleme, çekirdeğin SYN'i yeniden göndereceği 1 sn'den önce bitmeli: ikinci SYN sırayı bozar.
+// Vuruş portu yanıt vermezse bekleme, çekirdeğin SYN'i yineleyeceği andan (macOS'ta 50 ms'den başlar) önce bitmeli: ikinci SYN sırayı bozar.
 func TestKnockSendGivesUpBeforeSYNRetransmit(t *testing.T) {
 	old := dialTimeout
 	defer func() { dialTimeout = old }()
@@ -372,8 +372,8 @@ func TestKnockSendGivesUpBeforeSYNRetransmit(t *testing.T) {
 		t.Fatalf("yanıtsız portta dizi yarıda kaldı: %d vuruş", len(waits))
 	}
 	for i, d := range waits {
-		if d < 200*time.Millisecond || d > 800*time.Millisecond {
-			t.Errorf("vuruş %d: bekleme %v (1 sn'lik yeniden gönderimden pay bırakacak kadar kısa olmalı)", i+1, d)
+		if d < 5*time.Millisecond || d > 40*time.Millisecond {
+			t.Errorf("vuruş %d: bekleme %v (50 ms'lik yinelemeden pay bırakacak kadar kısa olmalı)", i+1, d)
 		}
 	}
 }
