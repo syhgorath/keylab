@@ -75,5 +75,8 @@ func (a *App) knockErr(err error) error {
 	if !vault.Exists(a.vaultM().path) {
 		return errors.New("misafir (USB) modda knock dizisi şifreli kasada tutulur: önce Ayarlar > Şifreli passphrase kasası'ndan kasayı oluşturun")
 	}
+	if !(vaultSecrets{a.vaultM()}).Available() {
+		return errors.New("şifreli kasa kilitli: knock dizisi okunamadı; önce kasayı açın")
+	}
 	return errors.New("knock dizisi şifreli kasada yok; sunucu sayfasındaki Port knocking ayarından kaydedin")
 }

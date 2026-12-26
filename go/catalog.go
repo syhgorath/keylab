@@ -39,6 +39,7 @@ type ActionInfo struct {
 	Review       bool              `json:"review,omitempty"`  // "Önizle ve uygula": önizleme → terminalde e/h → eylem tek koşuda
 	OutKeys      []string          `json:"outKeys,omitempty"` // bildirilen sonuç anahtarları (outputs.keys)
 	Live         bool              `json:"live,omitempty"`    // manifest `terminal: true`: yalnız görev terminalinde; çıktısı kaydedilmez
+	SecretInput  string            `json:"-"`                 // manifest `secret_input`: gizli değeri uygulama süreci boruyla verir
 	Fresh        bool              `json:"fresh,omitempty"`   // manifest `fresh_login: true`: yeni girişle koşar (giriş soruları görev terminalinde)
 	LastTime     string            `json:"lastTime,omitempty"`
 	LastResult   string            `json:"lastResult,omitempty"`
@@ -239,6 +240,7 @@ type actionDecl struct {
 	Effects      []string `json:"effects"`
 	Terminal     bool     `json:"terminal"`
 	FreshLogin   bool     `json:"fresh_login"`
+	SecretInput  string   `json:"secret_input"`
 	RequiresSudo bool     `json:"requires_sudo"`
 	Confirm      string   `json:"confirm"`
 	Requires     []string `json:"requires"`
@@ -447,7 +449,7 @@ func (c *packageDecl) actionInfo(id string, x actionDecl, s Server, sdir string,
 		}
 	}
 	ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
-	ai.Live, ai.Fresh = x.Terminal, x.FreshLogin
+	ai.Live, ai.Fresh, ai.SecretInput = x.Terminal, x.FreshLogin, x.SecretInput
 	if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
 		ai.Runnable, ai.Terminal = false, true
 	}

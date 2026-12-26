@@ -18,6 +18,7 @@ import (
 
 	"keylab/internal/manifest"
 	"keylab/internal/platform"
+	"keylab/internal/servers"
 	"keylab/internal/sshsession"
 )
 
@@ -40,8 +41,10 @@ type ExecCtx struct {
 	// akış zinciri: yeni giriş açma (dönen işlev adım bitince çağrılır) ve sunucuyu "iki adımlı giriş" olarak işaretleme
 	FreshLogin func() (func(bool), error)
 	MarkTwoFA  func()
-	Now        func() int64
-	LogKeep    int
+	// `secret_input: knock_sequence` eyleminin değeri (yalnız o adımda istenir)
+	Knock   func() (servers.Knock, error)
+	Now     func() int64
+	LogKeep int
 
 	rd    *bufio.Reader
 	scope string // bu koşunun kapsamı (bkz. scopeFor)
@@ -385,6 +388,9 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 
 	if manifest.ActionGet(info, action, "terminal") == "yes" {
 		return ec.execTerminal(info, action, vf, work, sdir), sdir
+	}
+	if manifest.ActionGet(info, action, "secret_input") != "" {
+		return ec.execSecretInput(info, action, vf, work, sdir), sdir
 	}
 	if runner == "script" {
 		return ec.execScript(info, action, vf, work, sdir), sdir

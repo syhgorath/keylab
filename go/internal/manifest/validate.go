@@ -209,11 +209,15 @@ func (c *vctx) checkActions() {
 	}
 }
 
+// SecretKnockSequence: `secret_input` için tanınan tek tür: sunucunun kayıtlı port knocking dizisi.
+const SecretKnockSequence = "knock_sequence"
+
 func (c *vctx) checkAction(name string, ao *obj) {
 	v := c.v
 	// terminal: true — betik sunucuda gerçek terminalde koşar ve çıktısı hiçbir yere kaydedilmez (paket runner'ı ne olursa olsun betik eylemi)
 	live := ao.get("terminal") == true
-	cmd := c.actionCmd(name, ao, live)
+	secret := ao.has("secret_input")
+	cmd := c.actionCmd(name, ao, live || secret)
 	effects := c.actionEffects(name, ao)
 	if live && ao.get("requires_sudo") == true {
 		v.err("%s: terminal eylemi giriş kullanıcısıyla koşar; requires_sudo true olamaz", name)
@@ -223,6 +227,17 @@ func (c *vctx) checkAction(name string, ao *obj) {
 	}
 	if live && ao.get("fresh_login") == true {
 		v.err("%s: terminal ve fresh_login birlikte olamaz", name)
+	}
+	if secret { // betik sunucuda root olarak koşar; değeri KeyLab standart girdiden verir (terminal bağlı değildir)
+		if ao.get("secret_input") != SecretKnockSequence {
+			v.err("%s: secret_input geçersiz (%s)", name, SecretKnockSequence)
+		}
+		if ao.get("requires_sudo") != true {
+			v.err("%s: secret_input eylemi requires_sudo: true olmalı", name)
+		}
+		if live || ao.get("fresh_login") == true || ao.get("interactive") == true {
+			v.err("%s: secret_input; terminal, fresh_login ve interactive ile birlikte olamaz", name)
+		}
 	}
 	for _, k := range []string{"requires_sudo", "interactive", "terminal", "fresh_login"} {
 		if ao.has(k) && !isBoolV(ao.get(k)) {
@@ -240,18 +255,18 @@ func (c *vctx) checkAction(name string, ao *obj) {
 	c.actionOutputs(name, ao) // outputs (§8)
 }
 
-// actionCmd: cmd kuralları; geçersizse "" döner (çıktı satırı boş cmd ile yazılır).
-func (c *vctx) actionCmd(name string, ao *obj, live bool) string {
+// actionCmd: cmd kuralları; geçersizse "" döner (çıktı satırı boş cmd ile yazılır). script: eylem paketin runner'ından bağımsız betik eylemi.
+func (c *vctx) actionCmd(name string, ao *obj, script bool) string {
 	v := c.v
 	cmd, cmdOK := asStr(ao.get("cmd"))
 	if !cmdOK || strings.TrimSpace(cmd) == "" || pyLen(cmd) > 400 || reCmdBad.MatchString(cmd) {
 		v.err("%s: cmd geçersiz (kabuk meta karakteri/satır sonu yok, boş olamaz)", name)
 		cmd = ""
 	}
-	if (c.runner == "script" || live) && cmd != "" {
+	if (c.runner == "script" || script) && cmd != "" {
 		sw := strings.Fields(cmd)
 		if !reScript.MatchString(sw[0]) || strings.Contains(sw[0], "..") {
-			v.err("%s: script runner ve terminal eylemi için cmd 'scripts/<ad>.sh [argümanlar]' ile başlamalı", name)
+			v.err("%s: script runner, terminal ve secret_input eylemi için cmd 'scripts/<ad>.sh [argümanlar]' ile başlamalı", name)
 			cmd = ""
 		} else {
 			bad := false
@@ -354,6 +369,9 @@ func (c *vctx) actionLines(name string, ao *obj, cmd string, effects []string, l
 	}
 	if ao.get("fresh_login") == true {
 		add("action." + name + ".fresh_login=yes")
+	}
+	if s, ok := asStr(ao.get("secret_input")); ok {
+		add("action." + name + ".secret_input=" + s)
 	}
 	add("action." + name + ".confirm=" + effective)
 	add("action." + name + ".confirm_raised=" + yesNo(effective != confirm))

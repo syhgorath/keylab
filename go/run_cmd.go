@@ -43,8 +43,17 @@ func runCommand(args []string) int {
 		return nil
 	})
 	chain := fs.Bool("chain", false, "tek tık zinciri: önizleme → eylem → kontrol; sudo parolası bir kez sorulur")
+	knockFD := fs.Uint("knock-fd", 0, "iç kullanım: knock dizisinin okunacağı devralınmış boru")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	var secrets platform.Secrets // boş: Keychain
+	if *knockFD > 2 {
+		var err error
+		if secrets, err = runner.KnockFromPipe(uintptr(*knockFD)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return runner.Refused
+		}
 	}
 	if fs.NArg() != 3 || *servers == "" || *comps == "" {
 		fmt.Fprintln(os.Stderr, "kullanım: keylab run -servers <klasör> -components <klasör> [-state <klasör>] [-set ad=değer]… <paket> <eylem> <sunucu>")
@@ -67,6 +76,7 @@ func runCommand(args []string) int {
 		Stderr:        os.Stderr,
 		RunSet:        strings.Join(sets, "\n"),
 		Chain:         *chain,
+		Secrets:       secrets,
 	}
 	return cli.Run(fs.Arg(0), fs.Arg(1), fs.Arg(2))
 }

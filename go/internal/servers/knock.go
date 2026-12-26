@@ -105,23 +105,38 @@ func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
 // başka hatalar (ad, ayar, dizi biçimi) bu iletiye çevrilmemelidir.
 var ErrKnockSeqMissing = errors.New("Knock dizisi Keychain'de yok; 'Knock ayarları'nı yapın")
 
+// Knock: sunucunun kayıtlı vuruş ayarı. Seq gizlidir: iletiye, günlüğe ya da komut satırına yazılmaz.
+type Knock struct {
+	Seq, Proto string
+	DelayMS    int
+}
+
+// KnockLoad: server.env'deki ayarı ve depodaki diziyi okuyup doğrular (knock'un etkin olup olmadığına bakmaz).
+func KnockLoad(kc platform.Secrets, dir, prefix string) (Knock, error) {
+	proto, delay, err := KnockSettings(dir)
+	if err != nil {
+		return Knock{}, err
+	}
+	seq, ok := kc.Find(KnockAccount(prefix))
+	if !ok {
+		return Knock{}, ErrKnockSeqMissing
+	}
+	if !KnockPortsValid(seq) {
+		return Knock{}, errors.New("Keychain'deki knock dizisi geçersiz")
+	}
+	return Knock{Seq: seq, Proto: proto, DelayMS: delay}, nil
+}
+
 // PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).
 func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string) error {
 	if !KnockEnabled(dir) {
 		return nil
 	}
-	proto, delay, err := KnockSettings(dir)
+	k, err := KnockLoad(kc, dir, prefix)
 	if err != nil {
 		return err
 	}
-	seq, ok := kc.Find(KnockAccount(prefix))
-	if !ok {
-		return ErrKnockSeqMissing
-	}
-	if !KnockPortsValid(seq) {
-		return errors.New("Keychain'deki knock dizisi geçersiz")
-	}
-	KnockSend(ctx, ip, seq, proto, delay)
+	KnockSend(ctx, ip, k.Seq, k.Proto, k.DelayMS)
 	return nil
 }
 

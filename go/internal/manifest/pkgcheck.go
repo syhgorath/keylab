@@ -439,7 +439,7 @@ type actionFacts struct {
 	name, cmd, effects, sudo string
 	nwarn                    int
 	requires                 []string
-	terminal                 bool
+	remoteScript             bool // terminal / secret_input: paketin runner'ından bağımsız betik eylemi
 }
 
 func readActionFacts(info map[string][]string, a string) actionFacts {
@@ -448,8 +448,8 @@ func readActionFacts(info map[string][]string, a string) actionFacts {
 		cmd:     first(info, "action."+a+".cmd"),
 		effects: first(info, "action."+a+".effects"),
 		sudo:    first(info, "action."+a+".sudo"),
-		// terminal eylemi runner'dan bağımsız betik eylemidir (manifest.go ile aynı kural)
-		terminal: first(info, "action."+a+".terminal") == "yes",
+		// validate.go ile aynı kural
+		remoteScript: first(info, "action."+a+".terminal") == "yes" || first(info, "action."+a+".secret_input") != "",
 	}
 	f.nwarn, _ = strconv.Atoi(first(info, "action."+a+".warnings", "0"))
 	for _, r := range strings.Split(first(info, "action."+a+".requires"), ",") {
@@ -504,10 +504,10 @@ func (c *pkgChecker) checkActions(root string, info map[string][]string) bool {
 // checkActionTarget: eylemin koşacağı playbook/betiği denetler; false = hata verildi, eylem atlanır.
 func (c *pkgChecker) checkActionTarget(root, runner string, f actionFacts) bool {
 	toks := strings.Fields(f.cmd)
-	if runner == "ansible" && !f.terminal {
+	if runner == "ansible" && !f.remoteScript {
 		return c.checkPlaybookTarget(root, f.name, toks)
 	}
-	if runner == "script" || f.terminal {
+	if runner == "script" || f.remoteScript {
 		return c.checkScriptTarget(root, f.name, toks)
 	}
 	return true
