@@ -143,7 +143,7 @@ export function initPkgSettings(hooks) {
     put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Kontrol et: ${esc(a.id)}` : "Kontrol et", "", "data-check",
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
     const inFlow = a => (c.flow || []).includes(a.id);
-    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : "Uygula");
+    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : /_(disable|kapat)$/.test(a.id) ? "Devre dışı bırak" : "Uygula");
     put($("#set-acts"), `<button class="btn sm${applies.length ? "" : " primary"}" data-save${changed ? "" : " disabled"}>${cur.ack.size ? "Onayla ve kaydet" : "Kaydet"}</button>` +
       applies.map(a => btn(a, applies.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a), a.destructive ? "dangerbtn" : "primary", "data-chain",
         (a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "")).join("") +

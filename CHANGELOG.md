@@ -29,6 +29,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - Geliştirici komutu `components install-local [--force] <paket> <arşiv> <imza>`: kilitteki sürümü **ağsız**, yerel bir arşivden kurar (paket geliştirme deneme döngüsü için). Güven kapıları indirmeyle aynıdır (`InstallArchive`: sürüm kilitle aynı, sha256 kilitteki, imza kilitteki imzacıyla geçerli, geri sürüm yok, arşiv içeriği güvenli); yalnız bayt kaynağı değişir. `--force` aynı sürüm kuruluysa eskisini `<sürüm>.bozuk-<zaman>` olarak kenara alıp (silmez) yenisini kurar.
 
 ### Düzeltildi
+- Ayar kartında **kapatan eylemin düğmesi "Uygula" yazıyordu** (ör. İki adımlı giriş penceresinde bu düğme korumayı kapatır); artık **Devre dışı bırak** yazar.
 - Platformu yazılmamış sunucuda platforma özel eylemler (ör. **İki adımlı giriş** kartının **Kur** düğmesi) "uygulanmaz" görünüyordu; oysa yürütücü paketin varsayılanını kullanır. Arayüz de artık varsayılanı kullanır ve bunu paket kartında yazar. Proxmox görünen sunucuda platform seçilene kadar bu eylemler kapalı kalır.
 - Adında tire ya da büyük harf olan sunucuda (ör. `lima-ubuntu`) knock kapalıyken de terminal ve ortak oturum **"geçersiz sunucu adı"** yüzünden açılmıyordu; artık açılır. Knock açıkken sıkı ad kuralı sürer ve ileti nedeni söyler. Misafir modda kasa yokken her knock hatası "kasayı oluşturun" diye görünmez, asıl neden yazılır.
 - Gömülü terminalde **çok kısa süren komutun çıktısı macOS'ta ara sıra boş** görünebiliyordu (CI'da yakalandı): terminalin diğer ucu artık çıktı okunana dek açık tutulur.
