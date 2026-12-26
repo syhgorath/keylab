@@ -285,7 +285,7 @@ export function initServer(hooks) {
     const n = c => ok.filter(a => actCat(a) === c).length;
     return `<div class="card pk-info"><div class="oz-top"><span class="oz-title">${esc(p.name || p.id)}</span><span class="oz-tag">${esc(p.id)} ${esc(p.version)} · USB</span></div>
       <p class="small sj-c42b62">${esc(p.description)}</p>
-      <div class="pk-counts"><span class="badge plain">${ok.length} eylem</span>${n("read") ? `<span class="badge ok">${n("read")} salt okunur</span>` : ""}${n("change") ? `<span class="badge warn">${n("change")} değiştirir</span>` : ""}${n("danger") ? `<span class="badge danger">${n("danger")} yıkıcı</span>` : ""}</div></div>`;
+      <div class="pk-counts"><span class="badge plain">${ok.length} eylem</span>${n("read") ? `<span class="badge ok">${n("read")} salt okunur</span>` : ""}${n("change") ? `<span class="badge warn">${n("change")} değiştirir</span>` : ""}${n("danger") ? `<span class="badge danger">${n("danger")} yıkıcı</span>` : ""}</div>${p.platformDefault ? `<div class="small muted" id="pk-platform"><span>Platform seçilmedi; varsayılan kullanılıyor:</span> <b>${esc(p.platformDefault)}</b></div>` : ""}</div>`;
   }
 
   function actionsSection(ok, na, p) {
