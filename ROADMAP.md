@@ -4,8 +4,6 @@ Sıra bağlayıcı değildir; fikir ve PR'lara açıktır.
 
 ## Planlanan
 
-> **Arayüz/TUI ve teknoloji seçenekleri (tartışma):** bkz. [docs/ui-design.md](docs/ui-design.md).
-
 > **Bileşen/paket modeli:** tasarım [docs/components-design.md](docs/components-design.md), paket standardı [docs/package-standard.md](docs/package-standard.md).
 > **Güncel durum (2026-11-15, KeyLab 4.0.16):** paket altyapısı (kilit, imza, imzalı indeks, kurulum, venv) ve iki paket hazır: `linux-hardening` ve `utility` (eski `kurulum` ile birleşti: saat dilimi/dil/NTP + Docker/nginx/MariaDB/Redis kurulumu). Arayüz gömülü pencerede, USB/misafir mod, şifreli kasa, uygulama içi güncelleme ve Python ön denetimi var. Eski kabuk dönemi notları (ok tuşlu menü, `--doctor`, `--components`) tarihçedir.
 > **Sırada:** utility'de kart başına gerçek Kur/Yükselt/Kaldır düğmeleri (paket manifestine `items`), gerçek VM'de NTP eylemlerinin ve birleşik paketin doğrulanması, Cmd+Q'yu yakalama, açılışta isteğe bağlı güncelleme denetimi ve kasa boşta süresi ayarı, Apple Developer ID/noter (ücretli), Linux sonra Windows katmanı. Klasik port knocking **sunucu** paketi ve rpi/Proxmox profilleri (linux-hardening tarafı) planlı.
@@ -31,7 +29,7 @@ Sıra bağlayıcı değildir; fikir ve PR'lara açıktır.
 - Arayüz: pocketui'den planlanan özellikler tamam (Agatha ayrı repoda, ping/shutdown/reboot şimdilik yok). Kalanlar: toplu işlemin yazan eylemlere genişletilmesi (sunucu başına snapshot/sudo/ad onayı gerektiğinden ayrı tasarım). (`app.js`'in ES modüllerine bölünmesi tamamlandı: `go/web/js/`.) Gerçek ortamda denenmesi gerekenler: yazdırma/PDF, çoklu terminal (knock'lı sunucu), gerçek ansible işini arka plana alma, yedeği gerçek sunucularla geri yükleme.
 
 ### Dağıtım
-- ~~**Kilit kanalı:**~~ **TAMAMLANDI:** paket sürümleri için KeyLab sürümü beklenmez; imzalı paket indeksi (`syhgorath/sshpocket-index`) kullanılır ([docs/package-index.md](docs/package-index.md), tasarım tarihçesi [docs/kilit-kanali.md](docs/kilit-kanali.md)). Bir paketin repo adresi değişirse kilit ve indeks aynı repoyu göstermelidir.
+- ~~**Kilit kanalı:**~~ **TAMAMLANDI:** paket sürümleri için KeyLab sürümü beklenmez; imzalı paket indeksi (`syhgorath/sshpocket-index`) kullanılır ([docs/package-index.md](docs/package-index.md)). Bir paketin repo adresi değişirse kilit ve indeks aynı repoyu göstermelidir.
 - Homebrew formülü / kurulum betiği.
 - **Apple Developer ID / noter onayı** (ücretli): ilk açılıştaki Gatekeeper uyarısını ve App Translocation sürtünmesini kaldırır; karar bakımcıda.
 - **Python/Ansible'ı USB'ye gömme: şimdilik yapılmıyor** (karar, 2026-11-15). Python'un lisansı (PSF) serbesttir ama Ansible GPL-3.0'dır (dağıtırsak kaynak sunma ve lisans yükü) ve paket 150–300 MB büyür; yerine paket eyleminden önce "önce Python kurun" uyarı penceresi var. Tamamen çevrimdışı çalışan USB istenirse yeniden değerlendirilir.

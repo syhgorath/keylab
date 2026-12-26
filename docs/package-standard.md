@@ -64,7 +64,7 @@ Alan tablosu (`*` zorunlu):
 | `invoke.append[]` | nesne listesi | `cmd`'ye eklenecek argümanlar (§7) |
 
 Paket sayfası `vars[].group`, `items` ve `setting_cards` ile çizilir. (Eskiden denenen `sections` alanı kaldırıldı: arayüz hiç kullanmadı, hiçbir paket
-taşımadı; bildirimde bulunursa bilinmeyen üst düzey alan gibi yok sayılır. Taslak: `docs/arsiv/PAKET-BOLUMLERI-TASLAK.md`.)
+taşımadı; bildirimde bulunursa bilinmeyen üst düzey alan gibi yok sayılır.)
 
 Örnek (kısaltılmış):
 ```json
