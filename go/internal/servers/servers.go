@@ -30,6 +30,13 @@ var ErrExists = errors.New("hedef zaten var")
 // NameValid, module_name_valid.
 func NameValid(n string) bool { return reName.MatchString(n) }
 
+// reDirName: uygulamanın sunucu klasörü adı olarak kabul ettiği kural (kök paketteki reName ile aynı; sürüklenmesin diye testte karşılaştırılır).
+// NameValid'den gevşektir: büyük harf, "." ve "-" da olur; "." ve ".." (yol kaçışı) ile baştaki "-" olmaz.
+var reDirName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`)
+
+// DirNameSafe: n, servers/<ad> yolunda güvenle kullanılabilir mi (yol kaçışı yok). Knock hesabı gibi ad kuralına bağlı işler ayrıca NameValid ister.
+func DirNameSafe(n string) bool { return reDirName.MatchString(n) }
+
 // Prefix, module_prefix: büyük harf (ASCII ad kuralı nedeniyle strings.ToUpper yeterli).
 func Prefix(n string) string { return strings.ToUpper(n) }
 

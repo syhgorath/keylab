@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"keylab/internal/cli"
 	"keylab/internal/platform"
 	"keylab/internal/servers"
 	"keylab/internal/vault"
@@ -106,5 +109,49 @@ func TestNonGuestKnockStillUsesKeychainStore(t *testing.T) {
 	a := testApp()
 	if _, isVault := a.knockSecrets().(vaultSecrets); isVault {
 		t.Fatal("misafir değilken kasa kullanılmamalı")
+	}
+}
+
+// knockErr yalnız "dizi yok" hatasını kasa iletisine çevirir; başka hatalar (örn. geçersiz ad) olduğu gibi geçer
+// (eskiden hepsi "kasayı oluşturun" oluyordu ve asıl neden gizleniyordu).
+func TestKnockErrOnlyRewritesMissingSequence(t *testing.T) {
+	a, f := guestKnockApp(t)
+	other := errors.New("geçersiz sunucu adı")
+	if got := a.knockErr(other); got != other {
+		t.Fatalf("ilgisiz hata değişmemeli: %v", got)
+	}
+	bad := errors.New("Keychain'deki knock dizisi geçersiz")
+	if got := a.knockErr(bad); got != bad {
+		t.Errorf("geçersiz dizi iletisi korunmalı: %v", got)
+	}
+	if got := a.knockErr(nil); got != nil {
+		t.Fatalf("nil nil kalmalı: %v", got)
+	}
+	// kasa yok: dizi eksikliği kasayı oluşturmayı söyler (sarılmış hata da tanınır)
+	for _, e := range []error{servers.ErrKnockSeqMissing, fmt.Errorf("sarılı: %w", servers.ErrKnockSeqMissing)} {
+		if got := a.knockErr(e); got == nil || !strings.Contains(got.Error(), "şifreli kasada tutulur") || strings.Contains(got.Error(), "Keychain'de yok") {
+			t.Errorf("kasa yokken: %v", got)
+		}
+	}
+	// kasa var, dizi yok
+	f.m.create("ana-parola-1")
+	if got := a.knockErr(servers.ErrKnockSeqMissing); got == nil || !strings.Contains(got.Error(), "kasada yok") {
+		t.Errorf("kasa varken: %v", got)
+	}
+	// misafir mod değil: hata olduğu gibi (Keychain iletisi)
+	platform.SetGuestMode(false)
+	if got := a.knockErr(servers.ErrKnockSeqMissing); got != servers.ErrKnockSeqMissing {
+		t.Errorf("misafir değilken değişmemeli: %v", got)
+	}
+}
+
+// Knock kapalıyken tireli sunucu adıyla bile terminal öncesi knock adımı hata vermez (uçtan uca: /api/knock send).
+func TestKnockSendDisabledHyphenNameIsNoop(t *testing.T) {
+	a, _ := guestKnockApp(t)
+	d := filepath.Join(a.serversDir, "lima-ubuntu")
+	os.MkdirAll(d, 0o700)
+	os.WriteFile(filepath.Join(d, "server.env"), []byte("IP=127.0.0.1\nUSER=u\nPORT=22\n"), 0o600)
+	if err := cli.SendKnockWith(context.Background(), a.knockSecrets(), a.serversDir, "lima-ubuntu"); err != nil {
+		t.Fatalf("knock kapalıyken tireli ad hata vermemeli: %v", err)
 	}
 }

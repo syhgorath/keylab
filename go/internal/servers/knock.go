@@ -97,6 +97,10 @@ func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
 	}
 }
 
+// ErrKnockSeqMissing: knock açık ama dizi depoda (Keychain ya da misafir modda kasa) yok. Çağıranlar errors.Is ile ayırt eder;
+// başka hatalar (ad, ayar, dizi biçimi) bu iletiye çevrilmemelidir.
+var ErrKnockSeqMissing = errors.New("Knock dizisi Keychain'de yok; 'Knock ayarları'nı yapın")
+
 // PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).
 func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string) error {
 	if !KnockEnabled(dir) {
@@ -108,7 +112,7 @@ func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string
 	}
 	seq, ok := kc.Find(KnockAccount(prefix))
 	if !ok {
-		return errors.New("Knock dizisi Keychain'de yok; 'Knock ayarları'nı yapın")
+		return ErrKnockSeqMissing
 	}
 	if !KnockPortsValid(seq) {
 		return errors.New("Keychain'deki knock dizisi geçersiz")
