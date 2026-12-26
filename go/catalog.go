@@ -89,6 +89,8 @@ type PackageInfo struct {
 	Items       []ItemInfo   `json:"items,omitempty"`
 	Vars        []VarInfo    `json:"vars"`
 	Actions     []ActionInfo `json:"actions"`
+	// PlatformDefault: platform değişkeni ayarlı değil, paketin varsayılanı kullanılıyor (gösterilecek ad); aksi hâlde boş
+	PlatformDefault string `json:"platformDefault,omitempty"`
 	// Settings: "settings" bildiren pakette istenen ↔ sunucuda okunan değer (bkz. pkgsettings.go)
 	Settings     []SettingInfo `json:"settings,omitempty"`
 	SettingCards []SettingCard `json:"settingCards,omitempty"`
@@ -221,11 +223,16 @@ type packageDecl struct {
 		Actions     []string `json:"actions"`
 		Params      []string `json:"params"`
 	} `json:"items"`
-	Runner       string                `json:"runner"`
-	Actions      map[string]actionDecl `json:"actions"`
-	Vars         []varDecl             `json:"vars"`
-	Settings     []settingDecl         `json:"settings"`
-	SettingCards []settingCardDecl     `json:"setting_cards"`
+	Runner      string                `json:"runner"`
+	Actions     map[string]actionDecl `json:"actions"`
+	Vars        []varDecl             `json:"vars"`
+	PlatformVar string                `json:"platform_var"`
+	Platforms   []struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	} `json:"platform_choices"`
+	Settings     []settingDecl     `json:"settings"`
+	SettingCards []settingCardDecl `json:"setting_cards"`
 }
 
 type actionDecl struct {
@@ -271,6 +278,7 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 	// sunucuya özel değişkenler: servers/<ad>/<paket>.vars (anahtar=değer); yalnızca ayarlı olanlar ve eylemlerin zorunlu kıldıkları gösterilir
 	set := parseEnv(filepath.Join(a.serversDir, s.Name, p.ID+".vars"))
 	info.Vars = c.varInfos(set)
+	s.Platform, info.PlatformDefault = c.platformFor(s, set)
 	cardAction := c.cardActions()
 	for id, x := range c.Actions {
 		if !reName.MatchString(id) {
@@ -297,6 +305,33 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 		a.fillItemStates(s, p, &info)
 	}
 	return info, true
+}
+
+// platformFor: bu paketin sunucuda geçerli platformu. Yürütücü (manifest.Platform) gibi: ayarlı değer, yoksa paketin varsayılanı.
+// Arayüzde bir istisna: sunucu Proxmox görünüyorsa varsayılan kullanılmaz, platform seçilene kadar platforma özel eylemler kapalı kalır.
+// def: varsayılan kullanıldıysa gösterilecek adı. platform_var bildirmeyen pakette sunucunun platformu değişmez.
+func (c *packageDecl) platformFor(s Server, set map[string]string) (platform, def string) {
+	if c.PlatformVar == "" {
+		return s.Platform, ""
+	}
+	if v := set[c.PlatformVar]; v != "" {
+		return v, ""
+	}
+	if s.OS == "proxmox" {
+		return "", ""
+	}
+	for _, v := range c.Vars {
+		if v.Name == c.PlatformVar && json.Unmarshal(v.Default, &platform) != nil {
+			return "", ""
+		}
+	}
+	def = platform
+	for _, p := range c.Platforms {
+		if p.ID == platform && p.Label != "" {
+			def = p.Label
+		}
+	}
+	return platform, def
 }
 
 // fillItems: `items` bildiren pakette katalog öğelerini ve seçim/mod değişken adlarını doldurur.

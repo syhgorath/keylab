@@ -254,6 +254,16 @@ test("zincir başlatılamazsa söylenir; yıkıcı ve adlı düğmeler; eksik de
   await openCard(e, "saat"); assert.ok(btn(e, "Uygula").disabled); assert.match(btn(e, "Uygula").title, /v_zorunlu/); e.close();
 });
 
+test("kapatan eylemin düğmesi 'Uygula' değil 'Devre dışı bırak' yazar; akış adımı 'Kur' kalır", async () => {
+  const rows = [set("totp", "match", { desired: ["true"], applyVia: ["x_apply", "x_disable", "y_kapat"] })];
+  const h = await open({ settings: rows, cards: [{ ...CARDS[0], flow: ["x_apply"] }], f: p => {
+    const base = p.actions.find(a => a.id === "ntp_ayarla");
+    p.actions.push({ ...base, id: "x_apply" }, { ...base, id: "x_disable", destructive: true, effects: ["destructive"] }, { ...base, id: "y_kapat" });
+  } });
+  await openCard(h, "saat"); assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Kur", "Devre dışı bırak: x_disable", "Devre dışı bırak: y_kapat"]);
+  assert.ok(h.$('#set-acts [data-action="x_disable"]').classList.contains("dangerbtn")); h.close();
+});
+
 test("zincir bitince güncel okumalar yeniden koşmaz; yalnız toparlanmamış sağlık özeti okunur", async () => {
   const saglam = await open({ run: fakeRun() });
   await openCard(saglam, "saat"); await saglam.click(btn(saglam, "Uygula"));

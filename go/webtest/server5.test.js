@@ -32,3 +32,10 @@ test("sunucu sayfası: '⋯' menüsü düğmenin altında açılır; sunucu ağa
   await h.click("#srv-more"); const m = h.$("#ctx"); assert.ok(m && m.classList.contains("open")); assert.equal(m.style.left, "270px"); assert.equal(m.style.top, "106px"); assert.equal(h.$("#ctx-head").textContent, "web1");
   await h.click('[data-tsrv="db1"]'); assert.equal(h.$('#srvtree-list [data-tsrv="db1"]').getAttribute("aria-current"), "page"); assert.equal(h.$('#srvtree-list [data-tsrv="web1"]').getAttribute("aria-current"), "false"); h.close();
 });
+
+test("paket kartı: platform seçilmediyse kullanılan varsayılan yazılır, seçiliyse yazılmaz", async () => {
+  const on = await boot({ hash: "#s=web1&p=linux-hardening", overrides: srv(d => { pkg(d, "linux-hardening").platformDefault = "Ubuntu <b>/ Debian"; }) });
+  assert.equal(txt(on, "#pk-platform"), "Platform seçilmedi; varsayılan kullanılıyor: Ubuntu <b>/ Debian"); on.close();
+  const off = await boot({ hash: "#s=web1&p=linux-hardening", overrides: srv() });
+  assert.equal(off.$("#pk-platform"), null); off.close();
+});
