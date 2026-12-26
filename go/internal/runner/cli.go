@@ -250,9 +250,13 @@ func (c *CLI) Run(id, action, server string) int {
 		return refuse(err.Error())
 	}
 	// fresh_login: sunucuya dokunan her şey (algılama dahil) yeni girişten geçsin diye giriş algılamadan ÖNCE açılır
+	gate := &knockGate{kc: c.Secrets, dir: dir, prefix: prefix, ip: ip, port: port, say: say}
+	login := func() (func(bool), error) {
+		return c.freshLogin(user, ip, port, key, func() error { return gate.open(c.Ctx) })
+	}
 	succeeded := false
 	if manifest.InfoGet(info, "action."+action+".fresh_login") == "yes" && !c.Chain {
-		finish, err := c.freshLogin(user, ip, port, key)
+		finish, err := login()
 		if err != nil {
 			return refuse(err.Error())
 		}
@@ -292,14 +296,11 @@ func (c *CLI) Run(id, action, server string) int {
 	if c.Now != nil {
 		ec.Now = func() int64 { return c.Now().Unix() }
 	}
-	ec.FreshLogin = func() (func(bool), error) { return c.freshLogin(user, ip, port, key) }
+	ec.FreshLogin = login
+	ec.KnockAccepted = gate.accepted
 	ec.MarkTwoFA = func() { markTwoFA(dir, errw) }
 	ec.Knock = func() (servers.Knock, error) {
-		kc := c.Secrets
-		if kc == nil {
-			kc = platform.Default()
-		}
-		return KnockForAction(kc, dir, prefix)
+		return KnockForAction(gate.secrets(), dir, prefix)
 	}
 	// report: koşulan bir adımın kaydı (gizli bilgi yok: tarih|paket|sürüm|eylem|sonuç) ve özeti
 	report := func(action string, res ExecResult) {
@@ -338,6 +339,7 @@ func (c *CLI) Run(id, action, server string) int {
 		return res.RC
 	}
 	report(action, res)
+	ec.knockAccepted(res, manifest.ActionGet(info, action, "fresh_login") == "yes", false)
 	succeeded = res.RC == 0
 	return res.RC
 }

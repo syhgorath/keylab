@@ -25,7 +25,8 @@ var (
 )
 
 // freshLogin: yeni girişi terminalde açar. Dönen işlev eylem bitince çağrılır: başarıda yeni bağlantı eskisinin yerine geçer, aksi hâlde kapatılır.
-func (c *CLI) freshLogin(user, host, port, key string) (func(success bool), error) {
+// knock: her denemeden önce çağrılır (kapı kısa süre açık kalır); hata verirse giriş denenmez.
+func (c *CLI) freshLogin(user, host, port, key string, knock func() error) (func(success bool), error) {
 	tty, ok := c.Stdin.(*os.File)
 	if st, err := statChar(tty, ok); err != nil || !st {
 		return nil, errors.New("Bu adım yeni bir giriş ister; yalnız terminalde çalışır.")
@@ -48,6 +49,13 @@ func (c *CLI) freshLogin(user, host, port, key string) (func(success bool), erro
 	say("🔐 Bu adım için YENİ bir giriş açılıyor (%s@%s:%s). Eski oturum açık kalır.\n", user, host, port)
 	say("   Doğrulama kodu sorulursa telefondaki YENİ kodu yazın; az önce kullandığınız kod kabul edilmez.\n")
 	for i := 1; ; i++ {
+		if knock != nil {
+			if err := knock(); err != nil {
+				sshsession.Discard(user, host, port)
+				cleanup()
+				return nil, fmt.Errorf("Port knocking gönderilemedi: %w", err)
+			}
+		}
 		cmd := exec.CommandContext(ctx, "ssh", sshsession.FreshArgs(user, host, port, key, envx.KnownHostsOption())...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, c.Stderr, c.Stderr
 		if cmd.Run() == nil && sshsession.Alive(user, host, port) {

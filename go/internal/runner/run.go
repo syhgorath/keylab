@@ -39,8 +39,9 @@ type ExecCtx struct {
 	Stdout                                                         io.Writer // komut çıktısı
 	Stderr                                                         io.Writer // bilgi/hata iletileri
 	// akış zinciri: yeni giriş açma (dönen işlev adım bitince çağrılır) ve sunucuyu "iki adımlı giriş" olarak işaretleme
-	FreshLogin func() (func(bool), error)
-	MarkTwoFA  func()
+	FreshLogin    func() (func(bool), error)
+	MarkTwoFA     func()
+	KnockAccepted func(sent bool) // sunucu yeni vuruş dizisiyle çalışıyor (sent: dizi bu koşuda yazıldı); bkz. knockAccepted
 	// `secret_input: knock_sequence` eyleminin değeri (yalnız o adımda istenir)
 	Knock   func() (servers.Knock, error)
 	Now     func() int64
@@ -54,6 +55,18 @@ type ExecCtx struct {
 	autoYes     bool   // bu adımın e/h onayı düğmeyle verildi
 	secret      string // sudo parolası: yalnız bellekte
 	secretAsked bool
+	warned      []string // bu zincirde onaylanmış riskli değişkenler
+}
+
+// unasked: tek tık zincirinde aynı değişkenin riskli değeri bir kez sorulur (değerler koşu boyunca aynıdır); zincir dışında hepsi.
+func (ec *ExecCtx) unasked(names []string) (out []string) {
+	for _, n := range names {
+		if !ec.chain || !has(ec.warned, n) {
+			out = append(out, n)
+		}
+	}
+	ec.warned = append(ec.warned, out...) // reddedilirse zincir zaten durur
+	return out
 }
 
 // scopeFor: `items` bildiren pakette bu koşunun kapsamı "<öğe>:<mod>" (koşuya özel seçim > değer dosyası > varsayılan, çalıştırıcıyla
@@ -368,7 +381,7 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		return ec.refuse("Değişkenler geçersiz; çalıştırılmadı."), sdir
 	}
 	if WarnApplies(info, action) {
-		if err := WarnVars(warns, ec.ask); err != nil {
+		if err := WarnVars(ec.unasked(warns), ec.ask); err != nil {
 			return ec.refuse(err.Error()), sdir
 		}
 	}

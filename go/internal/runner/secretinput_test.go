@@ -158,7 +158,7 @@ func TestKnockForAction(t *testing.T) {
 
 // Boru okununca tanıtıcı kapanır (sonraki ssh/ansible süreçlerine miras kalmaz); boru olmayan tanıtıcı reddedilir.
 func TestKnockFromPipeReadsOnceAndCloses(t *testing.T) {
-	r, err := SecretPipe(kanaryaDizi)
+	r, err := SecretPipe(kanaryaDizi, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +177,19 @@ func TestKnockFromPipeReadsOnceAndCloses(t *testing.T) {
 	var st syscall.Stat_t
 	if syscall.Fstat(fd, &st) == nil {
 		t.Fatal("tanıtıcı kapanmalı")
+	}
+	if kc.Has(servers.KnockPrevAccount("SRV")) {
+		t.Fatal("verilmeyen eski dizi varmış gibi görünmemeli")
+	}
+	// saklanan eski ayar ikinci satırdadır; hesaplar karışmaz
+	r, _ = SecretPipe("1,2", "udp:40:3,4")
+	fd, _ = syscall.Dup(int(r.Fd()))
+	r.Close()
+	kc, err = KnockFromPipe(uintptr(fd))
+	cur, _ := kc.Find(servers.KnockAccount("SRV"))
+	prev, _ := kc.Find(servers.KnockPrevAccount("SRV"))
+	if err != nil || cur != "1,2" || prev != "udp:40:3,4" {
+		t.Fatalf("%q %q %v", cur, prev, err)
 	}
 	f, _ := os.Create(filepath.Join(t.TempDir(), "duz"))
 	fd2, _ := syscall.Dup(int(f.Fd()))

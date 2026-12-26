@@ -74,12 +74,37 @@ var dialTimeout = func(network, addr string, d time.Duration) (net.Conn, error) 
 	return net.DialTimeout(network, addr, d)
 }
 
-// knockWait: bir vuruşun yanıtı için en çok beklenen süre. TCP'nin ilk yeniden gönderim süresinden (1 sn, RFC 6298) KISA olmalıdır: vuruş
-// portunu sessizce düşüren bir güvenlik duvarında bağlantı açık kalırsa çekirdek aynı SYN'i ikinci kez gönderir ve sunucudaki sıra bozulur.
-const knockWait = 500 * time.Millisecond
+// knockWait: vuruş gönderildikten sonra bağlantının bırakıldığı süre; yanıt beklenmez (SYN, bağlantı istenirken gider). Bağlantı açık kalırsa
+// çekirdek aynı SYN'i yineler ve sunucudaki sıra bozulur. İlk yineleme için 1 sn'ye GÜVENİLMEZ: macOS, gidiş dönüş süresini bildiği sunucuda
+// 50-115 ms sonra yineler (ölçüldü: 500 ms beklemeyle 28 dizinin hiçbiri tutmadı).
+const knockWait = 20 * time.Millisecond
+
+// knockLookup: ad çözücü (testte değiştirilir).
+var knockLookup = net.DefaultResolver.LookupHost
+
+// knockAddr: vuruşun gideceği adres. Ad önceden çözülür, yoksa çözme süresi knockWait'i tüketir ve vuruş hiç gitmez. IPv4 yeğlenir;
+// çözülemezse ad olduğu gibi kalır.
+func knockAddr(ctx context.Context, host string) string {
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	addrs, err := knockLookup(ctx, host)
+	if err != nil || len(addrs) == 0 {
+		return host
+	}
+	for _, a := range addrs {
+		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+			return a
+		}
+	}
+	return addrs[0]
+}
 
 // KnockSend, knock_send: her port için tek vuruş (en çok knockWait), aralarında delayMS bekler. Hatalar yok sayılır (kapalı porta SYN gitmiştir).
 func KnockSend(ctx context.Context, ip, seq, proto string, delayMS int) {
+	ip = knockAddr(ctx, ip)
 	for _, p := range strings.Split(seq, ",") {
 		n, _ := strconv.Atoi(p)
 		addr := net.JoinHostPort(ip, strconv.Itoa(n))
@@ -127,17 +152,105 @@ func KnockLoad(kc platform.Secrets, dir, prefix string) (Knock, error) {
 	return Knock{Seq: seq, Proto: proto, DelayMS: delay}, nil
 }
 
-// PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).
-func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string) error {
+// Dizi değişince sunucu, yenisi orada ONAYLANANA dek eskisini bekler (onaylanmazsa da eskisine döner). O süre boyunca önceki ayar ayrı bir
+// kayıtta durur; server.env'de yalnız işareti vardır (KNOCK_PREV=keychain).
+const knockPrevKey = "KNOCK_PREV"
+
+// KnockPrevAccount: önceki vuruş ayarının hesabı.
+func KnockPrevAccount(prefix string) string { return "USBMonitor_" + prefix + "_KnockPrev" }
+
+// KnockPrevPack: önceki ayarın saklandığı biçim (tür:bekleme:dizi).
+func KnockPrevPack(k Knock) string {
+	return k.Proto + ":" + strconv.Itoa(k.DelayMS) + ":" + k.Seq
+}
+
+func knockPrevParse(s string) (Knock, bool) {
+	f := strings.Split(s, ":")
+	if len(f) != 3 || (f[0] != "tcp" && f[0] != "udp") || !KnockPortsValid(f[2]) {
+		return Knock{}, false
+	}
+	n, err := strconv.Atoi(f[1])
+	if err != nil || n < 0 || n > 5000 {
+		return Knock{}, false
+	}
+	return Knock{Seq: f[2], Proto: f[0], DelayMS: n}, true
+}
+
+// KnockPrevKept: onay bekleyen bir dizi değişikliği yüzünden önceki ayar saklanıyor mu.
+func KnockPrevKept(dir string) bool {
+	v, _ := Get(dir, knockPrevKey)
+	return v == "keychain"
+}
+
+// KnockPrev: saklanan önceki ayar. İşaret yoksa kayıt yok sayılır.
+func KnockPrev(kc platform.Secrets, dir, prefix string) (Knock, bool) {
+	if !KnockPrevKept(dir) {
+		return Knock{}, false
+	}
+	s, ok := kc.Find(KnockPrevAccount(prefix))
+	if !ok {
+		return Knock{}, false
+	}
+	return knockPrevParse(s)
+}
+
+// KnockPrevSave: önceki ayarı saklar.
+func KnockPrevSave(kc platform.Secrets, dir, prefix string, k Knock) error {
+	if err := kc.Set(KnockPrevAccount(prefix), KnockPrevPack(k)); err != nil {
+		return err
+	}
+	return Set(dir, knockPrevKey, "keychain")
+}
+
+// KnockPrevClear: önceki ayarı unutur. Görev süreci misafir modda kasaya yazamaz: işaret kalkar, kalan kaydı uygulama siler (KnockPrevSweep).
+func KnockPrevClear(kc platform.Secrets, dir, prefix string) {
+	if KnockPrevKept(dir) {
+		_ = Set(dir, knockPrevKey, "")
+	}
+	kc.Delete(KnockPrevAccount(prefix))
+}
+
+// KnockPrevSweep: işareti kalkmış ama silinememiş eski kaydı temizler.
+func KnockPrevSweep(kc platform.Secrets, dir, prefix string) {
+	if !KnockPrevKept(dir) && kc.Has(KnockPrevAccount(prefix)) {
+		kc.Delete(KnockPrevAccount(prefix))
+	}
+}
+
+// knockProbe: vuruştan sonra SSH portunun açılıp açılmadığına bakma süresi; ilk SYN kapıdan önce varırsa 1 sn sonraki yinelemesi yetişsin.
+const knockProbe = 2.0
+
+// KnockOpen: bağlanmadan önce vuruş gönderir (knock kapalıysa hiçbir şey yapmaz). Önceki ayar saklanıyorsa sunucunun hangisini beklediği
+// bilinmez: önce yeni dizi, port açılmazsa eskisi gönderilir. proven: port kapalıyken YENİ dizi açtı.
+func KnockOpen(ctx context.Context, kc platform.Secrets, dir, prefix, ip, port string) (proven bool, err error) {
 	if !KnockEnabled(dir) {
-		return nil
+		return false, nil
 	}
 	k, err := KnockLoad(kc, dir, prefix)
 	if err != nil {
-		return err
+		return false, err
 	}
+	prev, kept := KnockPrev(kc, dir, prefix)
+	closed := kept && !PortOpen(ip, port, knockProbe)
 	KnockSend(ctx, ip, k.Seq, k.Proto, k.DelayMS)
-	return nil
+	if !kept || ctx.Err() != nil {
+		return false, nil
+	}
+	if PortOpen(ip, port, knockProbe) {
+		return closed, nil
+	}
+	KnockSend(ctx, ip, prev.Seq, prev.Proto, prev.DelayMS)
+	return false, nil
+}
+
+// PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).
+func PreConnect(ctx context.Context, kc platform.Secrets, dir, prefix, ip string) error {
+	port, _ := Get(dir, "PORT")
+	if port == "" {
+		port = "22"
+	}
+	_, err := KnockOpen(ctx, kc, dir, prefix, ip, port)
+	return err
 }
 
 // PortOpen, ssh_port_open: TCP bağlantısı en çok secs saniyede kurulabiliyor mu.

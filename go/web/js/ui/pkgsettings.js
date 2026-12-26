@@ -147,7 +147,7 @@ export function initPkgSettings(hooks) {
     put($("#set-acts"), `<button class="btn sm${applies.length ? "" : " primary"}" data-save${changed ? "" : " disabled"}>${cur.ack.size ? "Onayla ve kaydet" : "Kaydet"}</button>` +
       applies.map(a => btn(a, applies.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a), a.destructive ? "dangerbtn" : "primary", "data-chain",
         (a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "")).join("") +
-      (applies.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(esc).join(" → ")}</span></div>` : ""));
+      (applies.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : ""));
   }
 
   const say = (cls, text) => { const m = $("#set-msg"); m.className = "small " + cls; m.textContent = text; };

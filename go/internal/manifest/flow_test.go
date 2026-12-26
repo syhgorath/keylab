@@ -39,3 +39,32 @@ func TestSettingCardFlowRules(t *testing.T) {
 		}
 	}
 }
+
+// when_var: tanımlı bool değişken olmalı; uygulama eylemi koşullu olamaz.
+func TestWhenVarRules(t *testing.T) {
+	check := func(aWhen, uWhen string) (string, string, int) {
+		f := filepath.Join(t.TempDir(), "component.json")
+		os.WriteFile(f, []byte(`{"id":"demo","version":"0.1.0","sshpocket_api":1,"runner":"ansible","profiles":[{"id":"ubuntu-26.04","status":"supported"}],
+		 "actions":{"a":{"cmd":"ansible-playbook a.yml","effects":["changes-config"]`+aWhen+`},"u":{"cmd":"ansible-playbook u.yml","effects":["changes-config"]`+uWhen+`},
+		            "r":{"cmd":"ansible-playbook r.yml","effects":[],"outputs":{"format":"keyvalue-line","keys":["x"]}}},
+		 "vars":[{"name":"demo_x","type":"bool","default":false,"group":"G","description":"x"},{"name":"demo_s","type":"string","default":"","group":"G","description":"x"}],
+		 "setting_cards":[{"id":"k","label":"K","flow":["a","u"]}],
+		 "settings":[{"id":"s","card":"k","label":"S","var":"demo_x","description":"d","apply_via":["u"],"state":{"action":"r","key":"x"}}]}`), 0o600)
+		i, e, c := ValidateFile(f, "demo", "0.1.0")
+		return strings.Join(i, "\n"), strings.Join(e, "\n"), c
+	}
+	info, errs, code := check(`,"when_var":"demo_x"`, "")
+	if code != 0 || !strings.Contains(info, "action.a.when_var=demo_x") || strings.Contains(info, "action.u.when_var") {
+		t.Fatalf("geçerli koşul: %d %s", code, errs)
+	}
+	for name, c := range map[string][3]string{
+		"tanımsız":        {`,"when_var":"demo_yok"`, "", "tanımlı bir değişken"},
+		"bool değil":      {`,"when_var":"demo_s"`, "", "tür bool olmalı"},
+		"metin değil":     {`,"when_var":true`, "", "tanımlı bir değişken"},
+		"uygulama eylemi": {"", `,"when_var":"demo_x"`, "koşullu (when_var) olamaz"},
+	} {
+		if _, errs, code := check(c[0], c[1]); code == 0 || !strings.Contains(errs, c[2]) {
+			t.Errorf("%s: %d %q", name, code, errs)
+		}
+	}
+}

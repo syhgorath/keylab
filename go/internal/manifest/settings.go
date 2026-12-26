@@ -336,7 +336,11 @@ func checkFlows(v *validator, lines []string, actions *obj) {
 		applied, fresh := false, 0
 		for _, step := range strings.Split(list, ",") {
 			applied = applied || applies[step]
-			if ao, ok := asObj(actions.get(step)); ok && ao.get("fresh_login") == true {
+			ao, ok := asObj(actions.get(step))
+			if ok && applies[step] && ao.has("when_var") {
+				v.err("setting_cards (%s).flow: uygulama eylemi (%s) koşullu (when_var) olamaz", card, step)
+			}
+			if ok && ao.get("fresh_login") == true {
 				fresh++
 				if !applied {
 					v.err("setting_cards (%s).flow: yeni giriş isteyen adım (%s) uygulama eyleminden sonra gelmeli", card, step)

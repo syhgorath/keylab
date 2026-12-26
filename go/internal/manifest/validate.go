@@ -767,6 +767,7 @@ func (c *vctx) checkPlatformSelection() {
 		}
 	}
 	c.checkRequiresVars()
+	c.checkWhenVars()
 	c.checkOnboardingVars()
 	c.checkPlatformChoices()
 }
@@ -833,6 +834,15 @@ func (c *vctx) checkRequiresVars() {
 				ns = append(ns, n.(string))
 			}
 			c.actLines = append(c.actLines, "action."+name+".requires_vars="+strings.Join(ns, ","))
+		}
+	}
+}
+
+// checkWhenVars: when_var, eylemi kart akışında koşula bağlayan bool değişkendir (akış dışında etkisi yoktur).
+func (c *vctx) checkWhenVars() {
+	for _, name := range c.actions.keys {
+		if ao, ok := asObj(c.actions.get(name)); ok && ao.has("when_var") && c.declared(ao.get("when_var"), name+": when_var", "bool") {
+			c.actLines = append(c.actLines, "action."+name+".when_var="+ao.get("when_var").(string))
 		}
 	}
 }

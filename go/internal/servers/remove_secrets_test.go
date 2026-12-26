@@ -54,7 +54,7 @@ func TestRemoveInteractiveUsesSecretsOnlyWhenAvailable(t *testing.T) {
 	}
 	// depo aracı VAR: knock dizisi silinir, passphrase kaydı sorulup silinir
 	fs, out := run(true)
-	if got := strings.Join(fs.calls, "|"); got != "delete USBMonitor_WEB1_Knock|has USBMonitor_WEB1_Passphrase|delete USBMonitor_WEB1_Passphrase" {
+	if got := strings.Join(fs.calls, "|"); got != "delete USBMonitor_WEB1_KnockPrev|delete USBMonitor_WEB1_Knock|has USBMonitor_WEB1_Passphrase|delete USBMonitor_WEB1_Passphrase" {
 		t.Fatalf("çağrılar: %s", got)
 	}
 	if !strings.Contains(out, "Knock dizisi Keychain'den silindi") || !strings.Contains(out, "Keychain kaydı silindi") {

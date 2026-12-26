@@ -19,9 +19,11 @@ export function initKnock({ openDlg, closeDlg, reloadServer }) {
       : appState.guest
         ? `<div class="notice warn sj-da12f2"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_guest_missing", "Bu sunucuda knock açık görünüyor ama dizi şifreli kasada yok. Diziyi burada girin (şifreli kasa açık olmalı; yoksa Ayarlar > Şifreli passphrase kasası'ndan oluşturun)."))}</div></div>`
         : `<div class="notice warn sj-da12f2"><span class="ico" aria-hidden="true">⚠</span><div>Bu sunucuda knock <b>açık</b> görünüyor ama dizi <b>bu bilgisayarın</b> Keychain'inde yok. Dizi USB'ye değil, yazıldığı Mac'e kaydedilir; USB'yi başka bir Mac'e taktıysanız diziyi burada yeniden girin.</div></div>`;
+    // dizi değişti ama sunucu henüz yenisini onaylamadı: bağlanırken önce yeni, port açılmazsa eski dizi denenir
+    const kept = k.prevKept ? `<div class="notice warn sj-da12f2" id="kn-prev"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_prev", "Dizi değişti. Yenisi sunucuda onaylanana dek eskisi de saklanır; bağlanırken önce yeni, port açılmazsa eski dizi denenir. Onaydan sonra eski dizi kendiliğinden silinir."))} <button class="btn sm" id="kn-forget" type="button">${esc(t("kn_forget", "Eski diziyi şimdi sil"))}</button></div></div>` : "";
     openDlg({
       title: "Port knocking", sub: name,
-      body: `${state}<p class="small muted sj-249d01">SSH portu kapalıyken, sunucu yöneticisinin belirlediği port sırasına "vurarak" açtırma yöntemi. Sunucuda knock kurulumu yönetici tarafından yapılmış olmalıdır.</p>
+      body: `${state}${kept}<p class="small muted sj-249d01">SSH portu kapalıyken, sunucu yöneticisinin belirlediği port sırasına "vurarak" açtırma yöntemi. Sunucuda knock kurulumu yönetici tarafından yapılmış olmalıdır.</p>
         <div class="field"><label for="kn-seq">Dizi (port sırası)</label><input id="kn-seq" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="${k.hasSeq ? "•••••• kayıtlı dizi korunur" : "ör. 7000,8000,9000"}" inputmode="numeric"><div class="hint" id="kn-hint">${k.hasSeq ? "Değiştirmek için yeni diziyi tam olarak yazın. Boş bırakırsanız kayıtlı dizi korunur ve yalnızca protokol ile bekleme güncellenir." : "Sunucu yöneticisinin verdiği PORT SIRASI: virgülle, boşluksuz, en çok 10 port. Adım numarasını değil, portları yazın."}</div>
 </div>
         <div class="small sj-fe7b49"><label class="sj-8286c2"><input type="checkbox" id="kn-show"> Yazdıklarımı göster</label></div>
@@ -48,6 +50,12 @@ export function initKnock({ openDlg, closeDlg, reloadServer }) {
     $("#kn-show").addEventListener("change", e => { seq.type = e.target.checked ? "text" : "password"; });
     $("#kn-send")?.addEventListener("click", async () => {
       try { await json("/api/knock", { name, action: "send" }); toast("Knock gönderildi"); } catch (e) { $("#dlg-err").textContent = "✖ " + e.message; }
+    });
+    let forget = false;
+    $("#kn-forget")?.addEventListener("click", async e => {
+      if (!forget) { forget = true; e.target.textContent = t("kn_forget_sure", "Sunucu yeni diziyle açılıyor mu? Silmek için tekrar tıklayın"); return; }
+      try { await json("/api/knock", { name, action: "forget-prev" }); } catch (er) { $("#dlg-err").textContent = "✖ " + er.message; return; }
+      $("#kn-prev").remove(); toast(t("kn_forgot", "Eski dizi silindi"));
     });
     let sure = false;
     $("#kn-off")?.addEventListener("click", async e => {
