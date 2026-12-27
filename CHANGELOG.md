@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Kurarken ilgisiz riskli değer soruları kalkıyor (paket eylemi `risk_vars`):** paket, bir eylemde hangi değişkenlerin "riskli bir değerde" sorusunun sorulacağını bildirebilir. Bildirmeyen eylemlerde eskisi gibi hepsi sorulur.
 - **Kapatılabilen ayarların düğmeleri ayrıldı** (Erişim koruması kartı: İki adımlı giriş ve Port knocking): her ayar kendi **Kaydet**, **Kur** ve **Sunucuda kapat** düğmesini taşır; biri kaydedilince diğerindeki değişiklik yerinde kalır. **Sunucuda kapat** önce ayarı kapalı kaydeder, sonra kapatma eylemini terminalde koşar. İşaret kaldırılıp ayar sunucuda açık kaldıysa pencere bunu yazar.
 - Port knocking satırında kayıtlı vuruş dizisinin durumu, **Değiştir…** ve **Diziyi sil** var; dizi kayıtlı değilken **Kur** kapalıdır.
 - **Port knocking'i KeyLab'dan kurma akışı:** kartın **Kur** düğmesi artık koşullu adım (paket eylemi `when_var`) tanır: diziyi sunucuya yazan adım yalnız knock istenirken koşar. Yeni girişle onay adımı, knock açıksa her denemeden önce vuruş gönderir (misafir modda dizi kasadan gelir). **Dizi değişince eskisi de saklanır:** sunucu yenisini onaylayana dek KeyLab önce yeniyi, port açılmazsa eskisini dener; onaydan sonra eski dizi silinir. Port knocking formu bunu söyler ve **Eski diziyi şimdi sil** düğmesi verir. Kurallar: [docs/package-standard.md](docs/package-standard.md) §6. Uygulama penceresinden ve gerçek sunucuda denenmedi.

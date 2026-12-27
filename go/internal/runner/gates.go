@@ -333,6 +333,21 @@ func WarnApplies(info []string, action string) bool {
 	return false
 }
 
+// RiskVars: riskli değerlerden bu eylemde sorulacaklar. Eylem risk_vars bildirdiyse yalnız oradakiler, bildirmediyse hepsi.
+func RiskVars(info []string, action string, warns []string) []string {
+	listed := manifest.InfoAll(info, "action."+action+".risk_vars")
+	if len(listed) == 0 {
+		return warns
+	}
+	var out []string
+	for _, n := range warns {
+		if has(strings.Split(listed[0], ","), n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // WarnVars: warn_if eşleşen her değişken için ayrıca onay ister.
 func WarnVars(names []string, ask AskFunc) error {
 	for _, n := range names {

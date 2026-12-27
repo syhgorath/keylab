@@ -768,6 +768,7 @@ func (c *vctx) checkPlatformSelection() {
 	}
 	c.checkRequiresVars()
 	c.checkWhenVars()
+	c.checkRiskVars()
 	c.checkOnboardingVars()
 	c.checkPlatformChoices()
 }
@@ -843,6 +844,32 @@ func (c *vctx) checkWhenVars() {
 	for _, name := range c.actions.keys {
 		if ao, ok := asObj(c.actions.get(name)); ok && ao.has("when_var") && c.declared(ao.get("when_var"), name+": when_var", "bool") {
 			c.actLines = append(c.actLines, "action."+name+".when_var="+ao.get("when_var").(string))
+		}
+	}
+}
+
+// checkRiskVars: risk_vars, eylemde riskli değeri (warn_if) ayrıca sorulacak değişkenlerdir. Boş liste: hiçbiri. Alan yoksa paketin hepsi sorulur;
+// bu yüzden bildirildiği boş listede de satırdan anlaşılır.
+func (c *vctx) checkRiskVars() {
+	for _, name := range c.actions.keys {
+		ao, ok := asObj(c.actions.get(name))
+		if !ok || !ao.has("risk_vars") {
+			continue
+		}
+		rv, ok := asList(ao.get("risk_vars"))
+		if !ok || len(rv) > 32 || len(uniqStr(rv)) != len(rv) {
+			c.v.err("%s: risk_vars en çok 32 benzersiz değişken adından oluşan liste olmalı", name)
+			continue
+		}
+		names, valid := []string{}, true
+		for _, n := range rv {
+			if valid = c.declared(n, name+": risk_vars"); !valid {
+				break
+			}
+			names = append(names, n.(string))
+		}
+		if valid {
+			c.actLines = append(c.actLines, "action."+name+".risk_vars="+strings.Join(names, ","))
 		}
 	}
 }

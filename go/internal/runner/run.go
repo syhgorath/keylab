@@ -381,7 +381,7 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		return ec.refuse("Değişkenler geçersiz; çalıştırılmadı."), sdir
 	}
 	if WarnApplies(info, action) {
-		if err := WarnVars(ec.unasked(warns), ec.ask); err != nil {
+		if err := WarnVars(ec.unasked(RiskVars(info, action, warns)), ec.ask); err != nil {
 			return ec.refuse(err.Error()), sdir
 		}
 	}
