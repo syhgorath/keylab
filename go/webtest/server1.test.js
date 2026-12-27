@@ -149,6 +149,7 @@ test("özet: TCP rozeti varyantları; Lynis yoksa yönlendirme; skor kutusu reng
   let h = await mk(d => { d.server.valid = false; }); assert.match(txt(h, ".oz-card .badge"), /yapılandırma geçersiz/); h.close();
   h = await mk(d => { d.server.checked = false; }); assert.match(txt(h, ".oz-card .badge"), /denetleniyor/); h.close();
   h = await mk(d => { d.server.up = false; d.server.knock = true; }); assert.match(txt(h, ".oz-card .badge"), /kapalı · knock gerekir/); h.close();
+  h = await mk(d => { d.server.up = false; d.server.knock = true; d.server.conn = "ping"; }); assert.match(txt(h, ".oz-card .badge"), /ayakta · knock bekliyor/); h.close();
   h = await mk(d => { d.server.up = false; }); assert.match(txt(h, ".oz-card .badge"), /erişilemiyor/); h.close();
   h = await mk(d => { d.server.lynis = null; }); const l = h.$$(".oz-card")[1]; assert.match(l.textContent, /Bu sunucu için ölçüm yok/); assert.ok(l.querySelector('[data-goto="linux-hardening"]')); assert.equal(l.querySelector("[data-go-lynis]"), null); h.close();
   const sc = async n => { const x = await mk(d => { d.server.lynis.score = n; }); const c = x.$$(".oz-card")[1].querySelector(".gauge").className; x.close(); return c; };

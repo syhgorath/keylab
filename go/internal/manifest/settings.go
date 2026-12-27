@@ -30,7 +30,7 @@ const (
 
 var (
 	setFields     = []string{"id", "label", "var", "description", "risk", "risk_note", "apply_via", "state", "card", "value_labels", "flow"}
-	setCardFields = []string{"id", "label", "description", "summary", "secret", "flow"}
+	setCardFields = []string{"id", "label", "description", "summary", "secret", "flow", "catalog"}
 	setSumFields  = []string{"action", "items"}
 	setItemFields = []string{"key", "label", "ok", "max_abs", "unit"}
 	setStateKeys  = []string{"action", "key", "keys", "compare", "source", "strip_prefix", "absent", "ignore", "not_applicable"}
@@ -402,6 +402,11 @@ func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, 
 		}
 		if co.has("summary") {
 			out = append(out, validateCardSummary(v, w+".summary", id, co.get("summary"), actions)...)
+		}
+		if co.has("catalog") {
+			if _, ok := co.get("catalog").(bool); !ok {
+				v.err("%s.catalog true ya da false olmalı", w)
+			}
 		}
 		if co.has("secret") {
 			out = append(out, validateCardSecret(v, w+".secret", id, co.get("secret"))...)
