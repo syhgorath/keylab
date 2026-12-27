@@ -5,6 +5,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Hardening konu kartları** (paket `setting_cards[].icon`, `actions.*.ask_after_preview`): her konu kendi kartında; erişimi kesebilecek ayarın uyarısı kartta ve pencerede hep açık. Uygulama paketin tamamını uyguladığını söyler ve önizlemeden sonra e/h sorar.
+- **Geri alma şeridi:** sunucuda geri alma sayacı çalışırken sayfanın üstünde kalan süre, **Onayla** ve **Şimdi geri al** durur; süre dolunca kendiliğinden kaybolur.
 - **Erişim koruması kurulum listesinde** (paket `setting_cards[].catalog`): iki adımlı giriş ve port knocking kartı uygulamaların yanında Kurulu / Kurulmadı rozetiyle durur; Hardening sayfasında tek satırlık durumu kalır.
 - **"Zaten kurdum":** sunucuda önceden kurulu iki adımlı giriş tek tıkla tanıtılır; KeyLab gerçek durumu sunucudan okur, açık çıkarsa ayara işler. Sunucu ekleme adımlarında da işaretlenebilir.
 - **"Ayakta, knock bekliyor":** knock'lı sunucunun portu sessizken ping'e yanıt geliyorsa makinenin ayakta olduğu yazar.

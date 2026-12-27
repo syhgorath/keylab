@@ -275,13 +275,13 @@ func TestSettingMatches(t *testing.T) {
 
 // catalog: kart kurulum listesinde görünür; twofa: iki adımlı giriş ayarı, okuması `totp` anahtarı olan aç/kapa ayarıdır.
 func TestSettingCatalogAndTwoFA(t *testing.T) {
-	m := strings.NewReplacer(`"label":"Saat","description":"d"`, `"label":"Saat","catalog":true`, `"apply_via":["apply"],"card":"saat"`, `"apply_via":["apply"],"card":"saat","state":{"action":"totp_oku","key":"totp"}`,
+	m := strings.NewReplacer(`"label":"Saat","description":"d"`, `"label":"Saat","icon":"🕒","catalog":true`, `"apply_via":["apply"],"card":"saat"`, `"apply_via":["apply"],"card":"saat","state":{"action":"totp_oku","key":"totp"}`,
 		`"apply":{"cmd"`, `"totp_oku":{"cmd":"x","effects":[],"outputs":{"format":"keyvalue-line","keys":["totp"]}},"apply":{"cmd"`).Replace(setPkg)
 	comp := t.TempDir()
 	writePkg(t, comp, "demo", "0.2.0", m)
 	a := &App{serversDir: t.TempDir(), compDir: comp, stateDir: t.TempDir()}
 	p := a.packageInfos(Server{Name: "web1"})[0]
-	if len(p.SettingCards) != 1 || !p.SettingCards[0].Catalog {
+	if len(p.SettingCards) != 1 || !p.SettingCards[0].Catalog || p.SettingCards[0].Icon != "🕒" {
 		t.Errorf("kartlar: %+v", p.SettingCards)
 	}
 	for _, s := range p.Settings {

@@ -91,7 +91,7 @@ func ChainPlan(info []string, action, platform, setting string) (Chain, error) {
 		}
 		return c, nil
 	}
-	c.Ask = !linked
+	c.Ask = !linked || manifest.ActionGet(info, action, "ask_after_preview") == "yes"
 	if c.Ask && (manifest.ActionGet(info, action, "confirm") != "yes-no" || manifest.ActionGet(info, action, "requires") == "") {
 		return c, fmt.Errorf("'%s' zincirlenmez: bir ayar kartının uygulama eylemi ya da önizlemesi olan e/h onaylı bir eylem olmalı.", action)
 	}
@@ -322,7 +322,7 @@ func (ec *ExecCtx) runChainStep(info []string, id, ver string, c Chain, a string
 	// Düğmeye basmak yıkıcı OLMAYAN eylemin "devam edilsin mi" onayıdır; sunucu adı onayı ve değişken uyarıları yine terminalde sorulur.
 	// (yıkıcı eylemde onay kuralı her zaman "type-server-name"dir: doğrulayıcı yükseltir, ChainPlan da denetler)
 	// akışta düğme, adımların evet/hayır onayıdır
-	ec.autoYes = !c.Ask && (inFlow || a == c.Action) && manifest.ActionGet(info, a, "confirm") == "yes-no"
+	ec.autoYes = !c.Ask && (inFlow || a == c.Action) && manifest.ActionGet(info, a, "ask_after_preview") != "yes" && manifest.ActionGet(info, a, "confirm") == "yes-no"
 	res := ExecAction(ec, info, id, ver, a)
 	ec.autoYes = false
 	if finish != nil {

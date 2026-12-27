@@ -534,6 +534,11 @@ a{color:var(--accent)}
 .set-field > input[type="checkbox"]{align-self:flex-start}
 .set-racts{margin-top:4px}
 .set-warn{color:var(--warn)}
+.set-solo .set-opt{padding:10px 0;border-top:1px solid var(--border)}
+.set-solo .set-fhead{flex-basis:100%}
+.set-cut{flex-basis:100%}
+.rb-strip{align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.rb-text{flex:1 1 320px}
 .set-line{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;padding:12px 16px;margin-bottom:14px}
 .set-opt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
 .set-opt .set-name{font-weight:400}

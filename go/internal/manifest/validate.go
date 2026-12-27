@@ -769,6 +769,7 @@ func (c *vctx) checkPlatformSelection() {
 	c.checkRequiresVars()
 	c.checkWhenVars()
 	c.checkRiskVars()
+	c.checkAskAfterPreview()
 	c.checkOnboardingVars()
 	c.checkPlatformChoices()
 }
@@ -870,6 +871,27 @@ func (c *vctx) checkRiskVars() {
 		}
 		if valid {
 			c.actLines = append(c.actLines, "action."+name+".risk_vars="+strings.Join(names, ","))
+		}
+	}
+}
+
+// checkAskAfterPreview: ask_after_preview, bir ayar kartının düğmesinden koşulsa bile önizlemeden sonra e/h sorulan eylemdir (ör. kartın
+// kendi ayarından fazlasını uygulayan eylem).
+func (c *vctx) checkAskAfterPreview() {
+	for _, name := range c.actions.keys {
+		ao, ok := asObj(c.actions.get(name))
+		if !ok || !ao.has("ask_after_preview") {
+			continue
+		}
+		on, ok := ao.get("ask_after_preview").(bool)
+		req, _ := asList(ao.get("requires"))
+		switch {
+		case !ok:
+			c.v.err("%s: ask_after_preview true ya da false olmalı", name)
+		case on && (ao.get("confirm") != "yes-no" || len(req) == 0):
+			c.v.err("%s: ask_after_preview için confirm: yes-no ve önizleme (requires) gerekir", name)
+		case on:
+			c.actLines = append(c.actLines, "action."+name+".ask_after_preview=yes")
 		}
 	}
 }
