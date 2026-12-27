@@ -12,12 +12,16 @@ import (
 	"keylab/internal/sshsession"
 )
 
-// sessionOpenCommand: `keylab session-open <servers klasörü> <sunucu>`. Arayüzün görev terminalinde çalışır; giriş soruları (host key,
+// sessionOpenCommand: `keylab session-open <servers klasörü> <sunucu> [<denetim kaydı>]`. Arayüzün görev terminalinde çalışır; giriş soruları (host key,
 // anahtar parolası, ikinci adım kodu) orada yanıtlanır. Port knocking'i uygulama bu komutu başlatmadan hemen önce gönderir
 // (misafir modda knock dizisi yalnız uygulama sürecindeki kasadadır).
 func sessionOpenCommand(args []string) int {
+	audit := ""
+	if len(args) == 3 {
+		audit, args = args[2], args[:2]
+	}
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "kullanım: keylab session-open <servers klasörü> <sunucu>")
+		fmt.Fprintln(os.Stderr, "kullanım: keylab session-open <servers klasörü> <sunucu> [<denetim kaydı>]")
 		return 2
 	}
 	user, host, port, key, err := runner.ServerTarget(args[0], args[1])
@@ -51,7 +55,7 @@ func sessionOpenCommand(args []string) int {
 		return cmd.Run() == nil && sshsession.Alive(user, host, port)
 	}
 	detect := func() *sshsession.HostKeyChange { return sshsession.DetectHostKeyChange(user, host, port, key, known) }
-	switch openWithHostKeyRecovery(open, detect, stdHostKeyIO(), known) {
+	switch openWithHostKeyRecovery(open, detect, stdHostKeyIO(audit, args[1]), known) {
 	case sessionHostKey:
 		fmt.Fprintln(os.Stderr, "⛔ Oturum açılamadı: sunucunun SSH anahtarı kayıtlıdan farklı (ayrıntı yukarıda).")
 		return 1

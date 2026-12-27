@@ -109,7 +109,7 @@
       upd_busy: "Başka bir güncelleme sürüyor.", upd_uptodate: "Zaten güncelsiniz.", upd_dlg_title: "Güncelle ve yeniden başlat", upd_dlg_ok: "Güncelle", upd_dlg_force: "Yine de güncelle",
       upd_dlg_body: "Paket indirilip imzası doğrulanacak, sonra KeyLab yeni sürümle yeniden açılacak. Açık terminaller kapanır ve şifreli kasa kilitlenir; sunucularınız, anahtarlarınız ve ayarlarınız korunur (eski sürüm yedeklenir).",
       upd_s_dl: "Paket indiriliyor…", upd_s_sig: "İmza doğrulanıyor…", upd_s_unzip: "Paket açılıyor…", upd_s_check: "Paket denetleniyor…", upd_s_swap: "Yeni sürüm yerleştiriliyor…",
-      term_end: "Oturumu kapat", term_exited: "oturum bitti", term_task_done: "eylem bitti", term_task_arm: "Eylem hâlâ çalışıyor: kapatmak onu yarıda keser ve sunucuyu yarım bırakabilir. Yine de kapatmak için bir kez daha basın.", term_lib_missing: "xterm.js yüklenemedi.",
+      term_end: "Oturumu kapat", term_exited: "oturum bitti", term_state_connecting: "başlatılıyor…", term_state_open: "terminal açık", term_state_ended: "oturum bitti", term_state_failed: "bağlanamadı", term_task_done: "eylem bitti", term_task_arm: "Eylem hâlâ çalışıyor: kapatmak onu yarıda keser ve sunucuyu yarım bırakabilir. Yine de kapatmak için bir kez daha basın.", term_lib_missing: "xterm.js yüklenemedi.",
       term_input_fail: "Girdi iletilemedi: oturum kapanmış olabilir.", term_conn_lost: "Akış koptu; oturum kapanmış olabilir.",
     },
     en: {
@@ -211,7 +211,7 @@
       upd_busy: "Another update is in progress.", upd_uptodate: "You are already up to date.", upd_dlg_title: "Update and restart", upd_dlg_ok: "Update", upd_dlg_force: "Update anyway",
       upd_dlg_body: "The package is downloaded and its signature verified, then KeyLab reopens with the new version. Open terminals are closed and the encrypted vault is locked; your servers, keys and settings are kept (the old version is backed up).",
       upd_s_dl: "Downloading the package…", upd_s_sig: "Verifying the signature…", upd_s_unzip: "Unpacking the package…", upd_s_check: "Checking the package…", upd_s_swap: "Installing the new version…",
-      term_end: "End session", term_exited: "session ended", term_task_done: "action finished", term_task_arm: "The action is still running: closing it interrupts it and may leave the server half-configured. Press once more to close anyway.", term_lib_missing: "xterm.js could not be loaded.",
+      term_end: "End session", term_exited: "session ended", term_state_connecting: "starting…", term_state_open: "terminal open", term_state_ended: "session ended", term_state_failed: "could not connect", term_task_done: "action finished", term_task_arm: "The action is still running: closing it interrupts it and may leave the server half-configured. Press once more to close anyway.", term_lib_missing: "xterm.js could not be loaded.",
       term_input_fail: "Input could not be sent: the session may have closed.", term_conn_lost: "Stream lost; the session may have closed.",
     },
   };

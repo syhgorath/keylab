@@ -207,7 +207,7 @@ func TestOpenTermUsesTermSSHWrapper(t *testing.T) {
 	}
 	waitDone(t, ts, 5*time.Second)
 	args := strings.Join(ts.cmd.Args[1:], " ")
-	for _, want := range []string{"term-ssh -user admin -host 192.0.2.10 -port 2222 -key " + keyFile + " -known " + kh + " -- -tt -o ServerAliveInterval=30 -o UserKnownHostsFile=" + kh + " -i " + keyFile + " -p 2222 admin@192.0.2.10"} {
+	for _, want := range []string{"term-ssh -server kvm -audit " + filepath.Join(a.stateDir, "terminal-audit.log") + " -user admin -host 192.0.2.10 -port 2222 -key " + keyFile + " -known " + kh + " -- -tt -o ServerAliveInterval=30 -o UserKnownHostsFile=" + kh + " -i " + keyFile + " -p 2222 admin@192.0.2.10"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("sarmalayıcı argümanları yanlış:\n got %s\nwant %s", args, want)
 		}

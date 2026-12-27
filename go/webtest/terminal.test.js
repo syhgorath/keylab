@@ -20,19 +20,19 @@ test("terminal penceresi: pencere düğmeleri (kapat/küçült/tam ekran) erişi
   assert.equal(h.$(".pty-dots .d-g").getAttribute("aria-pressed"), "false"); assert.equal(h.$("#term-title").textContent.trim(), ">_ SSH"); assert.equal(h.$("#term-state").textContent, ""); h.close();
 });
 
-test("terminal penceresi: açılınca başlık '>_ sunucu', durum 'bağlı' (yeşil), oturum çipi hem pencerede hem alt çubukta", async () => {
+test("terminal penceresi: açılınca başlık '>_ sunucu', durum 'terminal açık' (yeşil), oturum çipi hem pencerede hem alt çubukta", async () => {
   const h = await opened();
-  assert.ok(isOpen(h)); assert.equal(h.$("#term-title").textContent, ">_ web1"); assert.deepEqual(state(h), { text: "bağlı", cls: "term-window-state ok" });
+  assert.ok(isOpen(h)); assert.equal(h.$("#term-title").textContent, ">_ web1"); assert.deepEqual(state(h), { text: "terminal açık", cls: "term-window-state ok" });
   assert.equal(h.$$("#term-tabs .term-chip").length, 1); assert.ok(h.$("#term-tabs .term-chip.active")); assert.equal(h.$("#term-dock").hidden, false); assert.equal(h.$$("#term-dock .term-chip").length, 1);
   assert.deepEqual(posts(h, "/api/term/open"), [{ server: "web1", rows: 24, cols: 80 }]); assert.deepEqual(h.errors, []); h.close();
 });
 
-test("terminal penceresi: bağlanırken 'bağlanıyor…' (sarı), sonra 'bağlı'", async () => {
+test("terminal penceresi: bağlanırken 'başlatılıyor…' (sarı), sonra 'terminal açık'", async () => {
   let release; const gate = new Promise(r => { release = r; });
   const h = await boot({ hash: "#s=web1", overrides: api({ "/api/term/open": async () => { await gate; return { id: "t1" }; } }) });
   h.$("#srv-iterm").dispatchEvent(new h.win.MouseEvent("click", { bubbles: true })); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
-  assert.deepEqual(state(h), { text: "bağlanıyor…", cls: "term-window-state warn" });
-  release(); await h.settle(); assert.deepEqual(state(h), { text: "bağlı", cls: "term-window-state ok" }); h.close();
+  assert.deepEqual(state(h), { text: "başlatılıyor…", cls: "term-window-state warn" });
+  release(); await h.settle(); assert.deepEqual(state(h), { text: "terminal açık", cls: "term-window-state ok" }); h.close();
 });
 
 test("terminal penceresi: açılamazsa not gösterilir ve durum 'bağlanamadı' (kırmızı)", async () => {
@@ -61,6 +61,11 @@ test("terminal penceresi: yeşil düğme tam ekran ↔ eski boyut (sınıf, aria
 test("terminal penceresi: iki oturum — durum etkin oturumu izler; ilk oturumu kapatınca ikincisi açılır", async () => {
   let n = 0; const h = await boot({ hash: "#s=web1", overrides: api({ "/api/term/open": () => ({ id: "t" + (++n) }) }) });
   await h.click("#srv-iterm"); await h.click("#srv-iterm");
-  assert.equal(h.$$("#term-tabs .term-chip").length, 2); assert.equal(h.$("#term-title").textContent, ">_ web1 #2"); assert.equal(state(h).text, "bağlı");
+  assert.equal(h.$$("#term-tabs .term-chip").length, 2); assert.equal(h.$("#term-title").textContent, ">_ web1 #2"); assert.equal(state(h).text, "terminal açık");
   await h.click("#term-tabs .term-chip.active .term-chip-x"); assert.deepEqual(posts(h, "/api/term/close"), [{ id: "t2" }]); assert.ok(isOpen(h)); assert.equal(h.$("#term-title").textContent, ">_ web1"); assert.equal(h.$$("#term-tabs .term-chip").length, 1); h.close();
+});
+
+test("terminal durumu: dört yazının İngilizcesi de var", async () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../web/js/core/i18n.js"), "utf8");
+  for (const k of ["term_state_connecting", "term_state_open", "term_state_ended", "term_state_failed"]) assert.equal(src.split(k + ":").length - 1, 2, k);
 });

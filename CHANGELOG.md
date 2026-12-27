@@ -5,6 +5,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- Sunucunun değişen SSH anahtarında eski kayıt silinince `terminal-audit.log` dosyasına yazılır (sunucu, eski ve yeni parmak izi).
+- Terminal penceresi giriş bitmeden "bağlı" yazmıyor; "terminal açık" yazıyor.
 - **Şifreli kasa artık normal modda da var** (Ayarlar > Şifreli kasa; isteğe bağlı, kasa oluşturmayan Keychain ile devam eder): KeyLab açılışta ana parolayı sorar. Normal modda kilitlenince yalnız kasanın yüklediği anahtarlar ajandan çıkar. **Kasayı kaldır** knock dizilerini önce Keychain'e taşır.
 - **Sudo parolası kasada saklanabilir** (sunucu başına, varsayılan kapalı): paket eylemlerinde ve "Parolayı kopyala"da parola yazılmaz; onay soruları aynen kalır. Parola sunucuda bir kez denenir, kabul edilmezse terminalde sorulur. İki adımlı girişi işaretli olmayan sunucuda uyarı çıkar. Betikle çalışan paketlerin sudo istemi eskisi gibi terminaldedir.
 - **Kasa kilitlenince ortak SSH oturumları da kapanır:** açık terminaller kopmaz; çalışan görev varsa bitmesi beklenir. Kilit açılınca iki adımlı giriş yeniden istenir.
