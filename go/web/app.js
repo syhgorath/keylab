@@ -422,7 +422,7 @@ import { appState } from "./js/state.js";
   window.KeyLabPalette.init({ getHome: () => appState.home, showView, openServer, goLynis, goLogs, openShortcuts, reload: load });
   window.KeyLabPrivacy.init();
   initTrustedMac(); // "bu Mac'e güveniyorum": taşınabilir modda Keychain seçeneği
-  initVault({ reloadPage: () => (window.KeyLabTestReload || (() => location.reload()))(), getServers: () => ((appState.home && appState.home.servers) || []).map(s => s.name), reloadData: () => load() }); // şifreli passphrase kasası: giriş perdesi + Ayarlar kartı
+  initVault({ reloadPage: () => (window.KeyLabTestReload || (() => location.reload()))(), getServers: () => ((appState.home && appState.home.servers) || []).map(s => s.name), reloadData: () => load() }); // şifreli kasa: giriş perdesi + Ayarlar kartı
   window.KeyLabReports.init({
     getHome: () => appState.home, json, toast, stateText,
     tabLabel: id => TAB_LABEL[id] || (appState.home.packages.find(p => p.id === id) || {}).name || id,

@@ -58,10 +58,43 @@ func (s vaultSecrets) Available() bool {
 
 var _ platform.Secrets = vaultSecrets{}
 
-// knockSecrets: knock dizisinin saklandığı depo: misafir modda şifreli kasa, değilse Keychain.
+// vaultFirst: normal modda kasa varken knock deposu. Yazılan değer kasaya gider ve Keychain'deki eskisi silinir; kasada olmayan (kasadan önce
+// kaydedilmiş) diziler Keychain'den okunmaya devam eder.
+type vaultFirst struct {
+	vaultSecrets
+	kc platform.Secrets
+}
+
+func (s vaultFirst) Find(account string) (string, bool) {
+	if v, ok := s.vaultSecrets.Find(account); ok {
+		return v, true
+	}
+	return s.kc.Find(account)
+}
+
+func (s vaultFirst) Has(account string) bool { return s.vaultSecrets.Has(account) || s.kc.Has(account) }
+
+func (s vaultFirst) Delete(account string) bool {
+	a, b := s.vaultSecrets.Delete(account), s.kc.Delete(account)
+	return a || b
+}
+
+func (s vaultFirst) Set(account, value string) error {
+	if err := s.vaultSecrets.Set(account, value); err != nil {
+		return err
+	}
+	s.kc.Delete(account)
+	return nil
+}
+
+// knockSecrets: knock dizisinin saklandığı depo: misafir modda şifreli kasa; normal modda kasa oluşturulmuşsa kasa (eskiler için Keychain), yoksa Keychain.
 func (a *App) knockSecrets() platform.Secrets {
+	m := a.vaultM()
 	if platform.GuestMode() {
-		return vaultSecrets{a.vaultM()}
+		return vaultSecrets{m}
+	}
+	if m.inUse() {
+		return vaultFirst{vaultSecrets{m}, m.keychain()}
 	}
 	return platform.Default()
 }
@@ -73,7 +106,7 @@ func (a *App) knockErr(err error) error {
 		return err
 	}
 	if !vault.Exists(a.vaultM().path) {
-		return errors.New("misafir (USB) modda knock dizisi şifreli kasada tutulur: önce Ayarlar > Şifreli passphrase kasası'ndan kasayı oluşturun")
+		return errors.New("misafir (USB) modda knock dizisi şifreli kasada tutulur: önce Ayarlar > Şifreli kasa'dan kasayı oluşturun")
 	}
 	if !(vaultSecrets{a.vaultM()}).Available() {
 		return errors.New("şifreli kasa kilitli: knock dizisi okunamadı; önce kasayı açın")

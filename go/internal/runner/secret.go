@@ -124,6 +124,7 @@ func (c *CLI) resolveSecretTarget(ec *ExecCtx, server string) (secretTarget, err
 // fetchSecret: sudo parolasını sorar, sırrı sunucudan okur ve tek satırlık güvenli bir değer olduğunu doğrular.
 func (c *CLI) fetchSecret(ec *ExecCtx, src secretSource, t secretTarget) (string, error) {
 	ec.say("🔐 %s sunucudan okunacak; ekrana yazılmaz, yalnız panoya kopyalanır.\n", src.label)
+	ec.Host, ec.User, ec.Port, ec.Key = t.ip, t.user, t.port, t.priv
 	pw, err := ec.becomePassword()
 	if err != nil {
 		return "", err
@@ -175,7 +176,7 @@ func (ec *ExecCtx) holdThenClear(clip clipboard, value string, hold time.Duratio
 
 // CopySecret: paketin kartındaki sırrı sunucudan okuyup panoya kopyalar. Çıkış kodu: 0 başarı, 2 geçersiz girdi, 190 yapılamadı.
 func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
-	ec := &ExecCtx{Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx}
+	ec := &ExecCtx{Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx, savedSudo: c.Sudo}
 	refuse := func(msg string) int {
 		ec.say("%s\n", msg)
 		return Refused

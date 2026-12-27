@@ -147,6 +147,9 @@ func (s *TermSession) waitLoop(a *App) {
 	s.mu.Unlock()
 	if a != nil {
 		a.auditTerm("exit", s.Server, s.ID)
+		if s.Action == "remove" && s.Pkg == "" && a.serverGone(s.Server) {
+			a.vaultM().forget(s.Server)
+		}
 	}
 	close(s.exited)
 	_ = s.ptmx.Close()

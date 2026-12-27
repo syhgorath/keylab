@@ -101,7 +101,7 @@ func runSecret(t *testing.T, card, stdin, sshOut, sshRC string, hold time.Durati
 	var out bytes.Buffer
 	var in io.Reader = strings.NewReader(stdin)
 	c := &CLI{ComponentsDir: comps, LockPath: filepath.Join(root, "components.lock"), ServersDir: filepath.Join(root, "servers"), KnownHosts: w.known,
-		Ctx: ctx, Stdin: in, Stdout: &out, Stderr: &out}
+		Ctx: ctx, Stdin: in, Stdout: &out, Stderr: &out, Sudo: savedSudoForTest}
 	r := secretRun{clip: clip, log: log}
 	r.rc = c.CopySecret("demo", card, "srv", hold)
 	r.out = out.String()

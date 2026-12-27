@@ -233,8 +233,21 @@ func closePath(p string) error {
 	return nil
 }
 
+// StopAll, açık tüm ortak bağlantıları yeni işe kapatır (kasa kilidi). Üzerindeki açık terminaller kopmaz; bağlantı son kanal kapanınca biter.
+// Bundan sonra her iş yeniden giriş ister.
+func StopAll() {
+	eachSocket(func(p string) {
+		if control(p, "stop") != nil && control(p, "check") == nil {
+			_ = closePath(p) // durdurulamıyorsa açık bırakma
+		}
+		_ = os.Remove(p) // yeni iş bulamasın (başka addan taşınmış bağlantı bu yolu silmez)
+	})
+}
+
 // CloseAll, açık tüm ortak bağlantıları kapatır.
-func CloseAll() {
+func CloseAll() { eachSocket(func(p string) { _ = closePath(p) }) }
+
+func eachSocket(f func(path string)) {
 	d := Dir()
 	if d == "" {
 		return
@@ -245,7 +258,7 @@ func CloseAll() {
 	}
 	for _, e := range ents {
 		if e.Type()&os.ModeSocket != 0 {
-			_ = closePath(filepath.Join(d, e.Name()))
+			f(filepath.Join(d, e.Name()))
 		}
 	}
 }

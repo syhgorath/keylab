@@ -25,7 +25,7 @@ func vaultErr(w http.ResponseWriter, m *vaultMgr, err error) {
 		code = http.StatusTooManyRequests
 	case errors.Is(err, vault.ErrWrongPassword):
 		code, msg = http.StatusUnauthorized, "ana parola yanlış"
-	case errors.Is(err, vault.ErrExists), errors.Is(err, errVaultUnlocked):
+	case errors.Is(err, vault.ErrExists), errors.Is(err, errVaultUnlocked), errors.Is(err, errVaultKnock):
 		code = http.StatusConflict
 	case errors.Is(err, vault.ErrLocked):
 		code = http.StatusLocked
@@ -45,7 +45,7 @@ func (a *App) vaultStatusHandler(w http.ResponseWriter, r *http.Request) {
 	vaultJSON(w, http.StatusOK, a.vaultM().status())
 }
 
-// vaultActionHandler: POST /api/vault/{create,unlock,lock,passphrase,passphrase/delete,password}
+// vaultActionHandler: POST /api/vault/{create,unlock,lock,passphrase,passphrase/delete,sudo,sudo/delete,password,destroy}
 func (a *App) vaultActionHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST", http.StatusMethodNotAllowed)
@@ -58,6 +58,7 @@ func (a *App) vaultActionHandler(w http.ResponseWriter, r *http.Request) {
 		NewPassword string `json:"newPassword"`
 		Server      string `json:"server"`
 		Passphrase  string `json:"passphrase"`
+		Sudo        string `json:"sudo"`
 	}
 	if act != "lock" {
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req) != nil {
@@ -98,6 +99,25 @@ func (a *App) vaultActionHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		vaultJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": ok})
+	case "sudo":
+		if err := m.setSudo(req.Server, req.Sudo); err != nil {
+			vaultErr(w, m, err)
+			return
+		}
+		vaultJSON(w, http.StatusOK, map[string]any{"ok": true})
+	case "sudo/delete":
+		ok, err := m.removeSudo(req.Server)
+		if err != nil {
+			vaultErr(w, m, err)
+			return
+		}
+		vaultJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": ok})
+	case "destroy":
+		if err := m.destroy(req.Password); err != nil {
+			vaultErr(w, m, err)
+			return
+		}
+		vaultJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case "password":
 		if err := m.changePassword(req.Password, req.NewPassword); err != nil {
 			vaultErr(w, m, err)

@@ -45,7 +45,7 @@ func (a *App) knockHandler(w http.ResponseWriter, r *http.Request) {
 		switch req.Action {
 		case "save":
 			if platform.GuestMode() && !a.knockSecrets().Available() { // kasa yok ya da kilitli (kilitliyken guard zaten 423 verir)
-				http.Error(w, "misafir (USB) modda knock dizisi şifreli kasada tutulur: önce Ayarlar > Şifreli passphrase kasası'ndan kasayı oluşturun ve açın", http.StatusConflict)
+				http.Error(w, "misafir (USB) modda knock dizisi şifreli kasada tutulur: önce Ayarlar > Şifreli kasa'dan kasayı oluşturun ve açın", http.StatusConflict)
 				return
 			}
 			err = srv.KnockSave(req.Name, req.Proto, req.Delay, req.Seq)

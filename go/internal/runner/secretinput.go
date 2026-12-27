@@ -106,6 +106,55 @@ func SecretPipe(seq, prev string) (*os.File, error) {
 	return passwordPipe(seq)
 }
 
+// SudoMax: kasada saklanabilen en uzun sudo parolası (bayt).
+const SudoMax = 256
+
+// SudoFromPipe: uygulamanın kasadan boruyla verdiği sudo parolası (fd 0-2: verilmedi, boş). KnockFromPipe gibi alt süreçlerden önce çağrılmalıdır.
+func SudoFromPipe(fd uintptr) (string, error) {
+	if fd <= 2 {
+		return "", nil
+	}
+	bad := errors.New("Sudo parolası uygulamadan alınamadı.")
+	f := os.NewFile(fd, "sudo")
+	if f == nil {
+		return "", bad
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || st.Mode()&os.ModeNamedPipe == 0 {
+		return "", bad
+	}
+	b, err := io.ReadAll(io.LimitReader(f, SudoMax+2))
+	pw := strings.TrimSuffix(string(b), "\n")
+	if err != nil || pw == "" || len(pw) > SudoMax {
+		return "", bad
+	}
+	return pw, nil
+}
+
+// sudoStdin: parolayı standart girdiden okuyan sudo komutu (sunucudaki önbelleğe güvenmez).
+func (ec *ExecCtx) sudoStdin() string {
+	if ec.BecomeExe != "" {
+		return ec.BecomeExe + " -S -k -p ''"
+	}
+	return "sudo -S -k -p ''"
+}
+
+// trySudo: parolayı sunucuda TEK BAŞINA dener. 0: kabul edildi (ya da sudo parola istemiyor), 255: bağlantı kurulamadı.
+func (ec *ExecCtx) trySudo(pw string) (int, string) {
+	return ec.remoteInput(ec.sudoStdin()+" true", pw+"\n", pw)
+}
+
+// remoteInput: komutu terminalsiz koşar, girdiyi standart girdiden verir. Çıktı tampona alınır ve gizli değerler süzülür: betik ya da sudo
+// yankılasa bile ekrana ve günlüğe geçmez.
+func (ec *ExecCtx) remoteInput(rcmd, input string, secrets ...string) (int, string) {
+	cmd := exec.CommandContext(ec.ctx(), "ssh", append(sshBase(ec), "-T", ec.User+"@"+ec.Host, rcmd)...)
+	var out bytes.Buffer
+	w := &limitedWriter{b: &out, max: secretOutMax}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(input), w, w
+	cmd.WaitDelay = 500 * time.Millisecond
+	return exitCode(cmd.Run()), hideSecrets(out.String(), secrets...)
+}
+
 // SecretKnock: `secret_input` alanının tanınan tek değeri.
 const SecretKnock = manifest.SecretKnockSequence
 
@@ -133,24 +182,14 @@ func (ec *ExecCtx) execSecretInput(info []string, action, vf, work, sdir string)
 	if err != nil {
 		return ec.refuse(err.Error())
 	}
-	sudo := "sudo"
-	if ec.BecomeExe != "" {
-		sudo = ec.BecomeExe
-	}
-	sudo += " -S -k -p ''"
-	// remote: çıktı tampona alınır ve süzülür; betik ya da sudo değeri yankılasa bile ekrana ve günlüğe geçmez
-	remote := func(rcmd, input string) (int, string) {
-		cmd := exec.CommandContext(ec.ctx(), "ssh", append(sshBase(ec), "-T", ec.User+"@"+ec.Host, rcmd)...)
-		var out bytes.Buffer
-		w := &limitedWriter{b: &out, max: secretOutMax}
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(input), w, w
-		cmd.WaitDelay = 500 * time.Millisecond
-		return exitCode(cmd.Run()), hideSecrets(out.String(), k.Seq, pw)
-	}
-	if rc, out := remote(sudo+" true", pw+"\n"); rc != 0 {
-		ec.say("%s", out)
-		ec.secret, ec.secretAsked = "", false
-		return ec.refuse("Sudo parolası doğrulanamadı; dizi sunucuya gönderilmedi.")
+	remote := func(rcmd, input string) (int, string) { return ec.remoteInput(rcmd, input, k.Seq, pw) }
+	sudo := ec.sudoStdin()
+	if !ec.sudoProven {
+		if rc, out := ec.trySudo(pw); rc != 0 {
+			ec.say("%s", out)
+			ec.secret, ec.secretAsked = "", false
+			return ec.refuse("Sudo parolası doğrulanamadı; dizi sunucuya gönderilmedi.")
+		}
 	}
 
 	logPath := filepath.Join(sdir, "last-run.log")

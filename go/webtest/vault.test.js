@@ -1,5 +1,5 @@
 "use strict";
-/* Şifreli passphrase kasası arayüzü (js/ui/vault.js): açılış girişi, yanlış parola/bekleme, oturum ortasında 423, kilitle düğmesi, Ayarlar kartı. */
+/* Şifreli kasa arayüzü (js/ui/vault.js): açılış girişi, yanlış parola/bekleme, oturum ortasında 423, kilitle düğmesi, Ayarlar kartı. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { boot, fixture } = require("./harness");
@@ -144,4 +144,49 @@ test("kasa: gerçek kullanıcı girdisi (fare/klavye) boşta sayacı için /api/
   const o = await boot({ hash: "", overrides: base({ available: false }) });
   o.$("body").dispatchEvent(new o.win.Event("keydown", { bubbles: true })); await o.settle();
   assert.equal(o.calls.filter(c => c.path === "/api/vault/touch").length, 0, "kasa yokken bildirilmez"); o.close();
+});
+
+test("kasa: sudo parolası sunucu başına eklenir ve silinir; 2FA işaretli değilse yazarken uyarır, eklemeyi engellemez", async () => {
+  let st = S({ unlocked: true, stored: [], no2fa: ["web1"] });
+  const h = await boot({ hash: "#v=settings", overrides: base(() => st, {
+    "/api/vault/sudo": (u, o) => { st = S({ unlocked: true, stored: [], sudo: [o.body.server] }); return { ok: true }; },
+    "/api/vault/sudo/delete": () => { st = S({ unlocked: true, stored: [] }); return { ok: true, removed: true }; },
+  }) });
+  const warn = h.$("#vault-sudo-warn"), type = async v => { h.$("#vault-sudo").value = v; h.$("#vault-sudo").dispatchEvent(new h.win.Event("input", { bubbles: true })); await h.settle(); };
+  h.$("#vault-srv").value = "web1";
+  assert.equal(warn.hidden, true); await type("x"); assert.equal(warn.hidden, false); assert.match(warn.textContent, /web1: iki adımlı giriş işaretli değil/);
+  h.$("#vault-srv").value = [...h.$("#vault-srv").options].map(o => o.value).find(v => v !== "web1"); h.$("#vault-srv").dispatchEvent(new h.win.Event("change", { bubbles: true }));
+  assert.equal(warn.hidden, true, "2FA işaretli sunucuda uyarı yok");
+  h.$("#vault-srv").value = "web1"; await type("gizli-sudo"); await h.click("#vault-add"); await h.settle();
+  assert.deepEqual(posts(h, "/api/vault/sudo"), [{ server: "web1", sudo: "gizli-sudo" }]); assert.deepEqual(posts(h, "/api/vault/passphrase"), []);
+  assert.equal(h.$("#vault-sudo").value, ""); assert.equal(warn.hidden, true); assert.match(h.$("#vault-msg").textContent, /sudo parolası eklendi/);
+  assert.match(h.$("#vault-stored").textContent, /web1.*sudo/); assert.ok(!h.doc.body.innerHTML.includes("gizli-sudo"));
+  await h.click("#vault-stored button[data-sudo-rm]"); await h.settle();
+  assert.deepEqual(posts(h, "/api/vault/sudo/delete"), [{ server: "web1" }]); assert.match(h.$("#vault-msg").textContent, /artık terminalde sorulur/);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("kasa: normal modda isteğe bağlı olduğu yazar (USB modda yazmaz); kasa ana parolayla kaldırılır", async () => {
+  const usb = await boot({ hash: "#v=settings", overrides: base(S({ exists: false, private: true })) });
+  assert.equal(usb.$("#vault-kc").hidden, true); usb.close();
+  let st = S({ exists: false });
+  const h = await boot({ hash: "#v=settings", overrides: base(() => st, { "/api/vault/destroy": (u, o) => (o.body.password === "doğru" ? (st = S({ exists: false }), { ok: true }) : { status: 401, body: { error: "ana parola yanlış" } }) }) });
+  assert.equal(h.$("#vault-kc").hidden, false); assert.match(h.$("#vault-kc").textContent, /isteğe bağlıdır/);
+  st = S({ unlocked: true, stored: [] }); h.win.dispatchEvent(new h.win.CustomEvent("keylab:vaultlocked")); await h.settle();
+  assert.match(h.$("#vault-del-desc").textContent, /Keychain'e taşınır/); assert.equal(h.$("#vault-kc").hidden, true);
+  await h.click("#vault-del-go"); assert.deepEqual(posts(h, "/api/vault/destroy"), [], "parolasız istek gitmez");
+  h.$("#vault-del-pw").value = "yanlış"; await h.click("#vault-del-go"); await h.settle();
+  assert.match(h.$("#vault-msg").textContent, /Ana parola yanlış/); assert.equal(h.$("#vault-open").hidden, false); assert.equal(h.$("#vault-del-pw").value, "");
+  h.$("#vault-del-pw").value = "doğru"; await h.click("#vault-del-go"); await h.settle();
+  assert.match(h.$("#vault-msg").textContent, /Kasa silindi/); assert.equal(h.$("#vault-new").hidden, false); assert.equal(h.$("#vault-open").hidden, true);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("kasa: normal modda passphrase'i kasada olan sunucunun hazırlık satırı kasayı gösterir, olmayanınki Keychain'i", async () => {
+  for (const [stored, want, not] of [[["web1"], /Passphrase şifreli kasada/, /Keychain parolası/], [[], /Keychain parolası/, /şifreli kasada/]]) {
+    const h = await boot({ hash: "#s=web1", overrides: base(S({ unlocked: true, stored })) });
+    const txt = h.$("#srv-body .prep-list").textContent;
+    assert.match(txt, want); assert.doesNotMatch(txt, not); assert.doesNotMatch(txt, /Misafir/);
+    assert.deepEqual(h.errors, []); h.close();
+  }
 });

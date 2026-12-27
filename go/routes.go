@@ -498,7 +498,7 @@ func (a *App) actionHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch req.Action {
 	case "cmd":
-		writeJSON(w, map[string]any{"cmd": a.copyCmd(s), "knock": copyKnocks(s)})
+		writeJSON(w, map[string]any{"cmd": a.copyCmd(s), "knock": a.copyKnocks(s)})
 	default:
 		http.Error(w, "bilinmeyen eylem", http.StatusBadRequest)
 	}

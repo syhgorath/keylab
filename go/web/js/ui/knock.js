@@ -13,11 +13,11 @@ export function initKnock({ openDlg, closeDlg, reloadServer }) {
     try { k = await json("/api/knock?name=" + encodeURIComponent(name)); }
     catch (e) { toast("Okunamadı: " + e.message); return; }
     // misafir (USB) modda dizi Keychain'de değil ŞİFRELİ KASADA tutulur (USB'de, ana parolayla şifreli); kasa açıkken kaydedilir ve kullanılır
-    const where = appState.guest ? t("kn_where_vault", "şifreli kasada") : t("kn_where_kc", "bu bilgisayarın Keychain'inde");
+    const where = appState.guest || (appState.vaultKnock || []).includes(name) ? t("kn_where_vault", "şifreli kasada") : t("kn_where_kc", "bu bilgisayarın Keychain'inde");
     const state = !k.enabled ? "" : k.hasSeq
       ? `<div class="notice ok sj-da12f2"><span class="ico" aria-hidden="true">✔</span><div>Knock <b>açık</b>: ${esc(k.proto)}, ${esc(k.delay)} ms. Dizi ${esc(where)} kayıtlı; güvenlik için tamamı gösterilmez${k.hint ? `, yalnızca her portun ilk ve son rakamı: <span class="mono sj-eed0f8">${esc(k.hint)}</span>` : ""}. Yeni bir dizi girerseniz eskisinin yerine geçer.</div></div>`
       : appState.guest
-        ? `<div class="notice warn sj-da12f2"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_guest_missing", "Bu sunucuda knock açık görünüyor ama dizi şifreli kasada yok. Diziyi burada girin (şifreli kasa açık olmalı; yoksa Ayarlar > Şifreli passphrase kasası'ndan oluşturun)."))}</div></div>`
+        ? `<div class="notice warn sj-da12f2"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_guest_missing", "Bu sunucuda knock açık görünüyor ama dizi şifreli kasada yok. Diziyi burada girin (şifreli kasa açık olmalı; yoksa Ayarlar > Şifreli kasa'dan oluşturun)."))}</div></div>`
         : `<div class="notice warn sj-da12f2"><span class="ico" aria-hidden="true">⚠</span><div>Bu sunucuda knock <b>açık</b> görünüyor ama dizi <b>bu bilgisayarın</b> Keychain'inde yok. Dizi USB'ye değil, yazıldığı Mac'e kaydedilir; USB'yi başka bir Mac'e taktıysanız diziyi burada yeniden girin.</div></div>`;
     // dizi değişti ama sunucu henüz yenisini onaylamadı: bağlanırken önce yeni, port açılmazsa eski dizi denenir
     const kept = k.prevKept ? `<div class="notice warn sj-da12f2" id="kn-prev"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_prev", "Dizi değişti. Yenisi sunucuda onaylanana dek eskisi de saklanır; bağlanırken önce yeni, port açılmazsa eski dizi denenir. Onaydan sonra eski dizi kendiliğinden silinir."))} <button class="btn sm" id="kn-forget" type="button">${esc(t("kn_forget", "Eski diziyi şimdi sil"))}</button></div></div>` : "";
