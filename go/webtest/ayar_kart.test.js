@@ -303,11 +303,11 @@ test("ayar başına uyarı onayı: yalnız o ayarın düğmesi 'Onayla ve kaydet
   await press(h, "knock", "Onayla ve kaydet"); assert.equal(h.w.posts[1].ack, true); assert.ok(act(h, "knock", "Kaydet").disabled); h.close();
 });
 
-test("işaret kaldırılınca Kur çıkmaz, sunucuda hâlâ açık olduğu ve Kapat gerektiği yazar", async () => {
+test("işaret kaldırılınca Kur çıkmaz, son okumada açık olduğu ve Sunucuda kapat gerektiği yazar", async () => {
   const h = await korumaOpen();
   assert.doesNotMatch(txt(field(h, "knock")), /kapatmaz/);
   await edit(h, "v_knock", false);
-  assert.deepEqual(acts(h, "knock").slice(2), ["Kaydet", "Sunucuda kapat"]); assert.match(txt(field(h, "knock")), /sunucudakini kapatmaz: sunucuda hâlâ açık.*Sunucuda kapat düğmesine basın/);
+  assert.deepEqual(acts(h, "knock").slice(2), ["Kaydet", "Sunucuda kapat"]); assert.match(txt(field(h, "knock")), /sunucudakini kapatmaz: son okumada sunucuda açıktı.*Sunucuda kapat düğmesine basın/);
   assert.doesNotMatch(txt(field(h, "totp")), /kapatmaz/); assert.ok(act(h, "totp", "Kur")); h.close();
 });
 

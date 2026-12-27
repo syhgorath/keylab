@@ -17,6 +17,7 @@ type sahteKapi struct {
 	open  bool
 	knock []string
 	log   []string
+	lose  int // ilk bu kadar vuruş paketi kaybolur
 }
 
 func (k *sahteKapi) dial(network, addr string, _ time.Duration) (net.Conn, error) {
@@ -30,8 +31,12 @@ func (k *sahteKapi) dial(network, addr string, _ time.Duration) (net.Conn, error
 		}
 		return nil, errors.New("zaman aşımı")
 	}
-	k.knock = append(k.knock, port)
 	k.log = append(k.log, port)
+	if k.lose > 0 {
+		k.lose--
+		return nil, errors.New("zaman aşımı")
+	}
+	k.knock = append(k.knock, port)
 	if strings.HasSuffix(network+":"+strings.Join(k.knock, ","), strings.TrimPrefix(k.want, network+":")) && strings.HasPrefix(k.want, network+":") {
 		k.open = true
 	}
@@ -44,13 +49,17 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 	for name, c := range map[string]struct {
 		env, prev, want, log string
 		open, proven, opened bool
+		lose                 int
 	}{
-		"değişiklik yok: yoklama yapılmaz": {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5", opened: true},
-		"işaretsiz eski kayıt kullanılmaz": {env: "KNOCK=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "4 5"},
+		"ilk vuruş tutar":                  {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla", opened: true},
+		"ilk vuruş kaybolur: yinelenir":    {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla 4 5", opened: true, lose: 1},
+		"yeni dizi ikinci turda açar":      {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:4,5", log: "yokla 4 5 yokla 7 8 yokla 4 5 yokla", proven: true, opened: true, lose: 1},
+		"hiçbiri açmaz: iki turda durur":   {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:9", log: "yokla 4 5 yokla 7 8 yokla 4 5 yokla 7 8"},
+		"işaretsiz eski kayıt kullanılmaz": {env: "KNOCK=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "4 5 yokla 4 5"},
 		"yeni dizi geçerli":                {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:4,5", log: "yokla 4 5 yokla", proven: true, opened: true},
-		"sunucuda hâlâ eskisi":             {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "udp:0:7,8", want: "udp:7,8", log: "yokla 4 5 yokla 7 8", opened: true},
+		"sunucuda hâlâ eskisi":             {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "udp:0:7,8", want: "udp:7,8", log: "yokla 4 5 yokla 7 8 yokla", opened: true},
 		"port zaten açık: kanıt sayılmaz":  {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "yokla 4 5 yokla", open: true, opened: true},
-		"bozuk eski kayıt yok sayılır":     {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:x", want: "tcp:7,8", log: "4 5"},
+		"bozuk eski kayıt yok sayılır":     {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:x", want: "tcp:7,8", log: "4 5 yokla 4 5"},
 		"knock kapalı":                     {env: "KNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8"},
 	} {
 		dir := t.TempDir()
@@ -59,7 +68,7 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 		if c.prev != "" {
 			kc.data["USBMonitor_WEB1_KnockPrev"] = c.prev
 		}
-		k := &sahteKapi{want: c.want, open: c.open}
+		k := &sahteKapi{want: c.want, open: c.open, lose: c.lose}
 		dialTimeout = k.dial
 		proven, err := KnockOpen(context.Background(), kc, dir, "WEB1", "192.0.2.1", "22")
 		if err != nil || proven != c.proven || k.open != c.opened || strings.Join(k.log, " ") != c.log {
@@ -72,7 +81,7 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 	k := &sahteKapi{want: "tcp:7,8"}
 	dialTimeout = k.dial
 	kc := &fakeSecrets{data: map[string]string{"USBMonitor_WEB1_Knock": "4,5", "USBMonitor_WEB1_KnockPrev": "tcp:0:7,8"}}
-	if err := PreConnect(context.Background(), kc, dir, "WEB1", "192.0.2.1"); err != nil || !k.open || strings.Join(k.log, " ") != "yokla 4 5 yokla 7 8" {
+	if err := PreConnect(context.Background(), kc, dir, "WEB1", "192.0.2.1"); err != nil || !k.open || strings.Join(k.log, " ") != "yokla 4 5 yokla 7 8 yokla" {
 		t.Errorf("PreConnect eski diziyle açmalı: %v %v", err, k.log)
 	}
 	delete(kc.data, "USBMonitor_WEB1_Knock")

@@ -33,6 +33,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - Geliştirici komutu `components install-local [--force] <paket> <arşiv> <imza>`: kilitteki sürümü **ağsız**, yerel bir arşivden kurar (paket geliştirme deneme döngüsü için). Güven kapıları indirmeyle aynıdır (`InstallArchive`: sürüm kilitle aynı, sha256 kilitteki, imza kilitteki imzacıyla geçerli, geri sürüm yok, arşiv içeriği güvenli); yalnız bayt kaynağı değişir. `--force` aynı sürüm kuruluysa eskisini `<sürüm>.bozuk-<zaman>` olarak kenara alıp (silmez) yenisini kurar.
 
 ### Düzeltildi
+- **Port knocking'de tutmayan vuruş yinelenir:** KeyLab vuruştan sonra SSH portunun açıldığına bakar, açılmadıysa bir kez daha vurur. Önce tek vuruşa güveniliyor, vuruş tutmazsa bağlantı zaman aşımını (kurulum onayında ayrıca 30 sn'yi) bekliyordu. Onay adımındaki "Yeni kod için bekleniyor" yazısı da kod hiç sorulmadığında yanıltmıyor.
+- Ayar kartında işaret kaldırılınca çıkan uyarı, eski bir okumaya dayanırken "sunucuda hâlâ açık" demiyor; son okumada açık olduğunu söylüyor.
 - **Sunucu hâlâ port knocking isterken kayıtlı dizi silinebiliyordu** (sonra sunucuya girilemezdi). KeyLab artık son okumaya göre silmeyi durdurur ve önce sunucuda kapatmayı ister; sunucuda kapalı olduğunu bilen kullanıcı knock penceresinden yine de silebilir. "Knock'u kapat ve kaydı sil" düğmesi yaptığı işi söyler: **KeyLab'daki diziyi sil**.
 - Misafir (USB) modda sunucu özeti, dizi şifreli kasada kayıtlıyken "dizi yok" yazıyordu.
 - Aç/kapa ayarında istenen `true` ile sunucunun `yes` yanıtı aynı olduğu hâlde "sapma" görünüyordu.

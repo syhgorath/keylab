@@ -220,8 +220,13 @@ func KnockPrevSweep(kc platform.Secrets, dir, prefix string) {
 // knockProbe: vuruştan sonra SSH portunun açılıp açılmadığına bakma süresi; ilk SYN kapıdan önce varırsa 1 sn sonraki yinelemesi yetişsin.
 const knockProbe = 2.0
 
-// KnockOpen: bağlanmadan önce vuruş gönderir (knock kapalıysa hiçbir şey yapmaz). Önceki ayar saklanıyorsa sunucunun hangisini beklediği
-// bilinmez: önce yeni dizi, port açılmazsa eskisi gönderilir. proven: port kapalıyken YENİ dizi açtı.
+// knockRounds: port açılmazsa vuruş bir kez daha yinelenir. Tek vuruş kaybolabilir ya da hiç gitmeyebilir (knockWait kısadır; ilk kurulumların
+// onay girişinde ilk vuruş üç kez üst üste tutmadı) ve o zaman ssh zaman aşımına kadar boşuna bekler.
+const knockRounds = 2
+
+// KnockOpen: bağlanmadan önce vuruş gönderir (knock kapalıysa hiçbir şey yapmaz) ve portun açıldığına bakar; açılmadıysa yineler. Önceki ayar
+// saklanıyorsa sunucunun hangisini beklediği bilinmez: her turda önce yeni dizi, port açılmazsa eskisi gönderilir.
+// Son vuruştan sonra yoklanmaz: ardından zaten bağlanılır. proven: önceki ayar saklanırken, port kapalıyken YENİ dizi açtı.
 func KnockOpen(ctx context.Context, kc platform.Secrets, dir, prefix, ip, port string) (proven bool, err error) {
 	if !KnockEnabled(dir) {
 		return false, nil
@@ -230,16 +235,23 @@ func KnockOpen(ctx context.Context, kc platform.Secrets, dir, prefix, ip, port s
 	if err != nil {
 		return false, err
 	}
-	prev, kept := KnockPrev(kc, dir, prefix)
-	closed := kept && !PortOpen(ip, port, knockProbe)
-	KnockSend(ctx, ip, k.Seq, k.Proto, k.DelayMS)
-	if !kept || ctx.Err() != nil {
-		return false, nil
+	tries := []Knock{k}
+	closed := false
+	if prev, kept := KnockPrev(kc, dir, prefix); kept {
+		tries = append(tries, prev)
+		closed = !PortOpen(ip, port, knockProbe)
 	}
-	if PortOpen(ip, port, knockProbe) {
-		return closed, nil
+	last := knockRounds*len(tries) - 1
+	for n := 0; n <= last; n++ {
+		t := tries[n%len(tries)]
+		KnockSend(ctx, ip, t.Seq, t.Proto, t.DelayMS)
+		if n == last || ctx.Err() != nil {
+			break
+		}
+		if PortOpen(ip, port, knockProbe) {
+			return closed && n%len(tries) == 0, nil
+		}
 	}
-	KnockSend(ctx, ip, prev.Seq, prev.Proto, prev.DelayMS)
 	return false, nil
 }
 

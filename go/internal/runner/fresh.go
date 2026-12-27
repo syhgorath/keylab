@@ -67,7 +67,7 @@ func (c *CLI) freshLogin(user, host, port, key string, knock func() error) (func
 			cleanup()
 			return nil, errors.New("Yeni giriş yapılamadı; adım çalıştırılmadı. Eski oturum (açıksa) duruyor.")
 		}
-		say("⏳ Giriş olmadı. Yeni kod için %d saniye bekleniyor (deneme %d/%d)…\n", int(freshWait.Seconds()), i+1, freshAttempts)
+		say("⏳ Giriş olmadı. %d saniye sonra yeniden denenecek; kod sorulursa telefondaki YENİ kodu yazın (deneme %d/%d)…\n", int(freshWait.Seconds()), i+1, freshAttempts)
 		select {
 		case <-ctx.Done():
 		case <-time.After(freshWait):

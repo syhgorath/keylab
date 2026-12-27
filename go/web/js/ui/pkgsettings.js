@@ -176,7 +176,7 @@ export function initPkgSettings(hooks) {
     const seq = !k ? "" : `<div class="set-have"><span class="small muted">Vuruş dizisi:</span>${noSeq ? "<b>kayıtlı değil</b>" : `<span class="mono">${esc(k.hint || "kayıtlı")}</span>`}
         <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>`;
     return `${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>` +
-      (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: sunucuda hâlâ açık. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span></div>' : "");
+      (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: son okumada sunucuda açıktı. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span></div>' : "");
   }
 
   const say = (cls, text) => { const m = $("#set-msg"); m.className = "small " + cls; m.textContent = text; };
