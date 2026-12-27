@@ -49,6 +49,7 @@ type settingCardDecl struct {
 	Label       string   `json:"label"`
 	Description string   `json:"description"`
 	Flow        []string `json:"flow"`
+	Catalog     bool     `json:"catalog"`
 	Secret      *struct {
 		Label string `json:"label"`
 	} `json:"secret"`
@@ -73,8 +74,9 @@ type SettingCard struct {
 	Note        string       `json:"note,omitempty"` // sağlık bilgisi neden yok
 	Stale       bool         `json:"stale,omitempty"`
 	Health      []HealthItem `json:"health,omitempty"`
-	Secret      string       `json:"secret,omitempty"` // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
-	Flow        []string     `json:"flow,omitempty"`   // "Kur" düğmesinin sırayla koştuğu adımlar
+	Secret      string       `json:"secret,omitempty"`  // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
+	Catalog     bool         `json:"catalog,omitempty"` // kurulum listesinde (uygulama kataloğu) görünür
+	Flow        []string     `json:"flow,omitempty"`    // "Kur" düğmesinin sırayla koştuğu adımlar
 }
 
 // HealthItem: tek sağlık değeri. State: "ok", "warn" ya da boş (beklenti bildirilmemiş ya da değer bilinmiyor).
@@ -106,7 +108,7 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 		if !reName.MatchString(d.ID) || len(out) >= 10 {
 			continue
 		}
-		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description}
+		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description, Catalog: d.Catalog}
 		c.Flow = knownFlow(d.Flow, byID)
 		if d.Secret != nil {
 			c.Secret = d.Secret.Label
@@ -195,6 +197,7 @@ type SettingInfo struct {
 	ReadTime    string            `json:"readTime,omitempty"`
 	Stale       bool              `json:"stale,omitempty"` // okumadan sonra değiştiren bir eylem çalıştı
 	Bool        bool              `json:"bool,omitempty"`  // aç/kapa değişkeni; Desired ve Actual tanınan yazımda "true"/"false" olur
+	TwoFA       bool              `json:"twofa,omitempty"` // iki adımlı giriş ayarı (okuması `totp` anahtarı)
 	Knock       bool              `json:"knock,omitempty"` // KeyLab'da kayıtlı vuruş dizisiyle çalışan ayar (secret_input adımı bu değişkene bağlı)
 }
 
@@ -312,6 +315,7 @@ func (env *settingEnv) settingInfo(d settingDecl) SettingInfo {
 	}
 	info.Flow = knownFlow(d.Flow, env.byID)
 	info.Bool = env.types[d.Var] == "bool"
+	info.TwoFA = info.Bool && d.State != nil && d.State.Key == "totp"
 	if info.Bool {
 		info.Desired = boolWords(info.Desired)
 	}

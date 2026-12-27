@@ -123,7 +123,7 @@ export function initServer(hooks) {
     ].join("");
     const test = pk.some(p => p.id === "utility") ? `<div class="prep-test"><div class="prep-dot test" aria-hidden="true">⚡</div><div class="prep-txt"><div class="prep-title">Bağlantıyı dene</div><div class="small muted">Salt okunur <span class="mono">utility durum</span> çalıştırır: ssh bağlantısı, platform ve saat denetlenir.</div></div><button class="btn primary" data-test ${s.valid && s.hasKey ? "" : "disabled"}>Dene ve doğrula</button></div>` : "";
 
-    const tcp = !s.valid ? ["warn", "yapılandırma geçersiz"] : !s.checked ? ["plain", "denetleniyor"] : s.up ? ["ok", "TCP erişilebilir"] : s.knock ? ["warn", "🔒 kapalı · knock gerekir"] : ["danger", "erişilemiyor"];
+    const tcp = !s.valid ? ["warn", "yapılandırma geçersiz"] : !s.checked ? ["plain", "denetleniyor"] : s.up ? ["ok", "TCP erişilebilir"] : s.knock ? ["warn", s.conn === "ping" ? "🔒 ayakta · knock bekliyor" : "🔒 kapalı · knock gerekir"] : ["danger", "erişilemiyor"];
     const kvr = (a, b) => `<div class="kv"><span class="muted">${a}</span><span>${b}</span></div>`;
     const l = s.lynis;
     const pkgRows = pk.map(p => `<div class="mini-row"><div class="mini-txt"><div class="mini-title" title="${esc(p.name || p.id)}">${esc(p.name || p.id)}</div><div class="small muted mono">v${esc(p.version)}</div></div><button class="btn sm" data-goto="${esc(p.id)}">Aç</button></div>`).join("") || '<div class="small muted">Bu sunucu için paket yok.</div>';
@@ -132,7 +132,7 @@ export function initServer(hooks) {
     $("#srv-body").innerHTML = `<div class="ozet4">
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Durum &amp; ağ</span><span class="badge ${tcp[0]}">${tcp[1]}</span></div>
         <div class="oz-body">${kvr("Sistem", esc((OS_LABEL[s.os] || "Linux") + (s.platform ? " · " + s.platform : "")))}${kvr("SSH anahtarı", s.hasKey ? '<span class="badge ok">var</span>' : '<span class="badge warn">yok</span>')}${kvr("Port knocking", !k.enabled ? '<span class="muted">kapalı</span>' : k.hasSeq ? `açık · ${esc(k.proto)}` : '<span class="sj-81fa6c">açık · dizi yok</span>')}</div>
-        <div class="oz-foot">Durum TCP bağlantı denemesiyle ölçülür; sunucuya giriş yapılmaz.</div></div>
+        <div class="oz-foot">Durum TCP bağlantı denemesiyle ölçülür${s.knock ? "; knock'lı sunucuya ayrıca ping atılır" : ""}; sunucuya giriş yapılmaz.</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Sertleştirme</span><span class="oz-tag">Lynis</span></div>
         <div class="oz-body">${l ? `<div class="gauge-row">${gauge(l.score)}<div class="gauge-info"><div class="small muted">100 üzerinden</div><div class="gauge-badges"><span class="badge ${l.warnings ? "warn" : "ok"}">${l.warnings} uyarı</span><span class="badge info">${l.suggestions} öneri</span></div></div></div>` : '<div class="small muted">Bu sunucu için ölçüm yok. linux-hardening <span class="mono">audit</span> eylemi çalıştırılınca skor burada görünür.</div>'}</div>
         <div class="oz-foot oz-foot-row"><span>${l ? "Ölçüm: " + esc((l.date || "").slice(0, 10)) + (auditStale(s) ? ' <span class="stale-flag" title="Son ölçümden sonra sertleştirme uygulandı; yeniden denetleyin">⚠ güncel değil</span>' : "") : ""}</span>${l ? '<button class="link" data-go-lynis>Raporu gör →</button>' : '<button class="link" data-goto="linux-hardening">Hardening →</button>'}</div></div>
@@ -359,14 +359,21 @@ export function initServer(hooks) {
   const appCards = (p, items) => cardsOf(p).filter(c => !items.some(it => it.id === c.id) && p.actions.some(a => !(a.effects || []).length && (a.outKeys || []).includes(c.id + "_kurulu")))
     .map(c => ({ id: c.id, label: c.label, own: true }));
 
+  // başka paketlerin kurulum listesinde gösterilmek istenen kartları (ör. linux-hardening: Erişim koruması)
+  const guestCards = p => ((appState.srv && appState.srv.packages) || []).filter(q => q.id !== p.id).map(pkgSettings.guestCards);
+  // kurulum listesi (uygulama kataloğu) olan başka bir paket var mı: varsa "catalog" kartları orada durur
+  const hasStore = p => ((appState.srv && appState.srv.packages) || []).some(q => q.id !== p.id && catalogItems(q));
+
   function catalogStore(s, p, ok, na, listed) {
+    const guests = guestCards(p), gSt = guests.flatMap(g => g.states);
     const legacy = !(p.items && p.items.length);
     const items = listed.concat(appCards(p, listed));
     const d = p.actions.find(a => a.id === (p.id === "utility" ? "kurulum_durum" : "durum"));
     const states = Object.fromEntries(items.map(it => [it.id, itemState(p, d, it.id, !it.own)]));
     const known = items.some(it => states[it.id]);
     const dattr = d ? actBtnAttr(d, p) : "";
-    const onN = items.filter(it => states[it.id]?.on).length, offN = items.filter(it => states[it.id] && !states[it.id].on).length;
+    const gN = st => gSt.filter(x => x === st).length;
+    const onN = items.filter(it => states[it.id]?.on).length + gN("on"), offN = items.filter(it => states[it.id] && !states[it.id].on).length + gN("off");
     const loaded = catSrv === appState.srvName && catPkg === p.id;
     const varsOf = it => (it.params && it.params.length) ? catVars.filter(v => it.params.includes(v.name)) : catVars.filter(v => it.group && v.group === it.group);
     const short = (v, it) => { let n = v.name; if (n.startsWith(p.id + "_")) n = n.slice(p.id.length + 1); if (n.startsWith(it.id + "_")) n = n.slice(it.id.length + 1); return n; };
@@ -414,9 +421,9 @@ export function initServer(hooks) {
     const itemVar = p.itemVar || (legacy && isKurulumCat(p) ? "kurulum_yazilim" : "");
     const sub = legacy ? "Kurulum motoru" : esc(p.name || p.id);
     return `<div class="store-head"><div><h2>Uygulama kataloğu</h2><div class="small muted">${sub} <span class="mono">v${esc(p.version)}</span> · bu USB'de.${legacy ? " Docker ya da yerel paket (native) olarak kurulur." : p.description ? " " + esc(p.description) : ""}</div></div>
-        <div class="fchips2">${chip("all", "Tümü", items.length + cardsOf(p).length - Object.keys(merged).length)}${known ? chip("on", "Kurulu", onN) + chip("off", "Kurulabilir", offN) : ""}</div></div>
+        <div class="fchips2">${chip("all", "Tümü", items.length + cardsOf(p).length - Object.keys(merged).length + gSt.length)}${known || onN + offN ? chip("on", "Kurulu", onN) + chip("off", "Kurulabilir", offN) : ""}</div></div>
       ${known ? "" : `<div class="notice sj-2b583d"><span class="ico" aria-hidden="true">ℹ</span><div>Hangi uygulamaların kurulu olduğu henüz okunmadı. ${dattr ? `<button class="link" ${dattr}>Durumu oku</button> (salt okunur).` : ""}</div></div>`}
-      <div class="store-grid" id="store-grid">${pkgSettings.cards(p, merged)}${cards}</div>
+      <div class="store-grid" id="store-grid">${pkgSettings.cards(p, merged)}${guests.map(g => g.html).join("")}${cards}</div>
       <div class="card gen-card"><div class="oz-top"><span class="oz-title">Genel ayarlar</span><span class="oz-tag">tüm uygulamalar</span></div>
         <div class="gen-grid">${gen}</div>
         <div class="oz-foot oz-foot-row"><span>${known && dattr ? `<button class="link" ${dattr}>Durumu yenile</button> · ` : ""}Son durum: ${d && d.lastTime ? esc(ago(d.lastTime)) + " önce" : "okunmadı"}</span><button class="link" data-kvars-all>Tüm değişkenler…</button></div></div>
@@ -495,14 +502,14 @@ export function initServer(hooks) {
     setTimeout(() => $$("#srv-body [data-review]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.review.split("|"); openChain(appState.srvName, pid, aid); }; }), 0);
     setTimeout(() => $$("#srv-body [data-run]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.run.split("|"); openRun(appState.srvName, pid, aid); }; }), 0);
     if (!p) { $("#srv-body").innerHTML = '<div class="card"><div class="card-body small muted">Bu sunucu için paket bulunamadı.</div></div>'; return; }
-    setTimeout(() => $$("#srv-body [data-setopen]").forEach(b => b.addEventListener("click", () => pkgSettings.open(p.id, b.dataset.setopen))), 0);
+    setTimeout(() => $$("#srv-body [data-setopen]").forEach(b => b.addEventListener("click", () => pkgSettings.open(b.dataset.setpkg, b.dataset.setopen))), 0);
     const ok = p.actions.filter(a => a.applicable), na = p.actions.filter(a => !a.applicable);
     const cat = catalogItems(p);
     // birleşik utility: katalogun altında paketin kendi kartları (bilgi, değişkenler, Son durum: saat dilimi/dil/NTP) da görünür; eylemler katalogdaki "Genel eylemler"de
     // `settings` bildiren pakette ayar kartları kataloğun başındadır; utility'nin elle yazılmış "Saat ve NTP" kartı yalnız eski (settings'siz) sürüm içindir
     if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat) + (p.id === "utility" ? `<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}` : ""); bindCatalog(p.id); return; }
-    const setCards = pkgSettings.cards(p);
-    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${setCards ? `<div class="store-grid">${setCards}</div>` : ""}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}${actionsSection(ok, na, p)}`;
+    const away = hasStore(p), setCards = pkgSettings.cards(p, {}, c => !(away && c.catalog));
+    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${away ? pkgSettings.guestLine(p) : ""}${setCards ? `<div class="store-grid">${setCards}</div>` : ""}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}${actionsSection(ok, na, p)}`;
     if (p.id === "linux-hardening") fillRecs(s);
     $$("#srv-body [data-actcat]").forEach(b => b.addEventListener("click", () => { actFilter = b.dataset.actcat; applyActFilter(); }));
     $("#srv-body [data-go-lynis-p]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));

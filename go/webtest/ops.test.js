@@ -149,3 +149,11 @@ test("sunucu ekle: 'Yeni bir sunucu daha' formu temizler ve yeniden gösterir; t
   await h.click("#add-another"); assert.equal(h.$("#add-form-wrap").hidden, false); assert.equal(h.$("#add-steps").hidden, true); assert.deepEqual(["name", "host", "user", "port"].map(f => h.$("#add-" + f).value), ["", "", "", ""]);
   h.close();
 });
+
+test("sunucu ekle: iki adımlı giriş zaten kuruluysa işaretlenir (sunucuda bir şey kurmaz)", async () => {
+  const posts = []; let bad = true;
+  const h = await created({ "/api/server-session": (u, { body }) => { posts.push(body); return bad ? { status: 500, body: "yazılamadı" } : { twofa: true }; } });
+  await h.click("#add-twofa"); assert.ok(h.$("#add-twofa"), "hatada düğme kalır"); assert.match(h.$("#toast").textContent, /yazılamadı/);
+  bad = false; await h.click("#add-twofa"); assert.equal(h.$("#add-twofa"), null);
+  assert.deepEqual(posts[1], { name: "yeni1", action: "twofa", enabled: true }); assert.deepEqual(h.errors, []); h.close();
+});

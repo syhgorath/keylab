@@ -625,3 +625,54 @@ test("ayarın kendi akışı: adımlar her ayarın altında yazar; Kur o ayarın
   const g = await korumaOpen({ knock: { flow: ["x_apply", "ntp_durum"] }, vals: { knock: "false" } });
   assert.equal(field(g, "knock").querySelector("[data-flow]"), null, "Kur yokken adımlar yazmaz"); g.close();
 });
+
+// Kurulum listesi: başka paketin "catalog" kartı
+const listeOpen = async ({ totp = "", knock = "", session = {}, store = true, vals = {}, posts = [] } = {}) => {
+  const w = world({ settings: [], cards: null, vars: [V("v_totp", { type: "bool", default: "false", value: vals.totp || "", set: !!vals.totp }), V("v_knock", { type: "bool", default: "false" })] });
+  const server = w.overrides["/api/server"], ses = { supported: true, twofa: false, needed: false, active: false, idleMin: 15, ...session };
+  const row = (id, actual, extra) => set(id, actual ? "match" : "unknown", { card: "erisim", bool: true, readAction: "e_durum", applyVia: ["e_uygula", "e_disable"], desired: ["false"], actual: actual ? [actual] : [], ...extra });
+  w.overrides["/api/server"] = u => {
+    const d = server(u), util = d.packages.find(x => x.id === "utility"), hard = d.packages.find(x => x.id === "linux-hardening"), base = util.actions[0];
+    if (!store) d.packages = d.packages.filter(x => x.id !== "kurulum");
+    if (store) util.actions.push({ ...base, id: "kurulum_durum", runnable: true, keys: {}, effects: [] });
+    const act = (id, x) => ({ ...base, id, keys: {}, effects: [], applicable: true, runnable: false, terminal: false, write: false, lastTime: "", ...x });
+    hard.actions.push(act("e_durum", { runnable: true }), act("e_uygula", { effects: ["changes-config"] }), act("e_disable", { effects: ["changes-config"] }));
+    hard.settings = [row("totp", totp, { label: "Kod", twofa: true }), row("knock", knock, { label: "Vuruş", knock: true })];
+    hard.settingCards = [{ id: "erisim", label: "Erişim koruması", catalog: true }];
+    return { ...d, session: ses, knock: { enabled: false } };
+  };
+  w.overrides["/api/server-session"] = (u, { body }) => { posts.push(body); ses.twofa = body.enabled; return ses; };
+  const h = await boot({ hash: "#s=web1&p=utility", overrides: w.overrides });
+  h.w = w; h.posts = posts; return h;
+};
+
+test("kurulum listesi: başka paketin 'catalog' kartı kurulu rozetiyle listede durur, süzgeçte sayılır; kendi sayfasında tek satır kalır", async () => {
+  for (const [totp, st, badge] of [["true", "on", /Kurulu/], ["false", "off", /Kurulmadı/], ["", "?", /durum okunmadı/]]) {
+    const h = await listeOpen({ totp }), el = h.$('#store-grid [data-setcard="erisim"]');
+    assert.equal(el.dataset.st, st); assert.match(txt(el), badge);
+    if (st === "on") {
+      await h.click('#srv-body [data-sf="on"]'); assert.equal(h.$('#store-grid [data-setcard="erisim"]').hidden, false); assert.match(txt(h.$('[data-sf="on"]')), /1$/);
+      await h.click('#srv-tabs [data-p="linux-hardening"]');
+      assert.equal(cardEl(h, "erisim"), null); assert.match(txt(h.$('[data-setline="erisim"]')), /Erişim koruması Kod: açık ?Vuruş: okunmadı/);
+      await openCard(h, "erisim"); assert.ok(isOpen(h)); assert.match(txt(h.$("#set-title")), /Erişim koruması/);
+    }
+    assert.deepEqual(h.errors, []); h.close();
+  }
+  const g = await listeOpen({ store: false }); await g.click('#srv-tabs [data-p="linux-hardening"]');
+  assert.ok(cardEl(g, "erisim"), "kurulum listesi yoksa kart kendi sayfasında kalır"); assert.equal(g.$("[data-setline]"), null); g.close();
+});
+
+test("zaten kurdum: 2FA önce işaretlenir, sonra gerçek durum okunur; ayar ancak okuma 'açık' derse tek tıkla işlenir", async () => {
+  const h = await listeOpen(); await openCard(h, "erisim");
+  await h.click('#set-body [data-have2fa]');
+  assert.deepEqual(h.posts, [{ name: "web1", action: "twofa", enabled: true }]);
+  assert.deepEqual(tasks(h), [{ server: "web1", package: "linux-hardening", action: "e_durum" }]);
+  assert.equal(h.w.posts.length, 0, "okumadan önce ayar yazılmaz"); assert.equal(h.$("[data-have2fa]"), null, "işaretliyken yeniden sorulmaz");
+  assert.equal(h.$("[data-adopt]"), null); assert.match(txt(field(h, "knock")), /zaten kuruluysa onun dizisini girin/); h.close();
+  const on = await listeOpen({ totp: "true", session: { twofa: true } }); await openCard(on, "erisim");
+  await on.click('#set-body [data-adopt="v_totp"]');
+  assert.deepEqual(on.w.posts.map(p => [p.name, p.value, p.action]), [["v_totp", "true", "set"]]); assert.deepEqual(tasks(on), [], "sunucuda eylem koşmaz");
+  assert.deepEqual(on.errors, []); on.close();
+  const off = await listeOpen({ totp: "false" }); await openCard(off, "erisim");
+  assert.equal(off.$("[data-have2fa]"), null, "okuma kapalı diyorsa sorulmaz"); assert.equal(off.$("[data-adopt]"), null); off.close();
+});

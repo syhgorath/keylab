@@ -27,7 +27,7 @@ export function cardsOf(p) {
   const all = p.settings || [], out = [];
   for (const c of p.settingCards || []) {
     const rows = all.filter(x => x.card === c.id);
-    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "", flow: c.flow || [] });
+    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "", flow: c.flow || [], catalog: !!c.catalog });
   }
   const known = new Set(out.map(c => c.id));
   for (const x of all) {
@@ -72,14 +72,27 @@ export function initPkgSettings(hooks) {
   const isOpen = () => modal.classList.contains("open");
 
   // app: katalogdaki bir uygulamanın yerini alan kart için { <kart kimliği>: { st: "on"|"off"|"?", badge, icon } } (kurulu bilgisi katalogdan)
-  const cards = (p, app = {}) => cardsOf(p).map(c => {
+  const cards = (p, app = {}, pick = () => true) => cardsOf(p).filter(pick).map(c => {
     const a = Object.hasOwn(app, c.id) ? app[c.id] : null;
     // kurulu uygulamada kaldırma: paketin `<kart>_kaldir` eylemi (önizlemeli, e/h terminalde); onay düğmeyle verilmez
     const rm = a && a.st === "on" && (p.actions || []).find(x => x.id === c.id + "_kaldir" && x.review);
     return `<div class="card app-card set-app" data-setcard="${esc(c.id)}" data-st="${a ? a.st : "settings"}">
       <div class="app-top"><div class="app-ico" aria-hidden="true">${a ? a.icon : "⚙️"}</div><div class="app-titles"><div class="app-title"><span>${esc(c.label)}</span><span class="set-badges">${a ? a.badge : ""}${cardBadge(c)}</span></div><p class="app-desc">${esc(c.description)}</p></div></div>
-      ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}">Ayarlar</button></div></div></div>`;
+      ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div></div></div>`;
   }).join("");
+
+  // başka paketin kurulum listesinde gösterilen kartları ("catalog"): kurulu bilgisi aç/kapa ayarlarının sunucudaki değerinden gelir
+  const guestState = c => {
+    const seen = c.rows.filter(x => x.bool).map(x => (x.actual || [])[0]);
+    const st = seen.includes("true") ? "on" : seen.includes("false") ? "off" : "?";
+    return { st, icon: "🔐", badge: st === "on" ? '<span class="badge ok">✔ Kurulu</span>' : st === "off" ? '<span class="badge plain">Kurulmadı</span>' : '<span class="badge plain">durum okunmadı</span>' };
+  };
+  const guests = p => cardsOf(p).filter(c => c.catalog).map(c => ({ c, app: guestState(c) }));
+  const guestCards = p => { const g = guests(p); return { states: g.map(x => x.app.st), html: cards(p, Object.fromEntries(g.map(x => [x.c.id, x.app])), c => c.catalog) }; };
+  // kartı kurulum listesine taşınan paketin kendi sayfasında tek satırlık durum kalır
+  const guestLine = p => guests(p).map(({ c }) => `<div class="card set-line" data-setline="${esc(c.id)}"><span aria-hidden="true">🔐</span><b>${esc(c.label)}</b>
+      ${c.rows.filter(x => x.bool).map(x => { const v = (x.actual || [])[0]; return `<span class="small"><span class="muted">${esc(x.label)}:</span> <b>${v === "true" ? "açık" : v === "false" ? "kapalı" : "okunmadı"}</b>${x.stale ? ' <span class="badge warn">güncel olmayabilir</span>' : ""}</span>`; }).join("")}
+      <span class="grow"></span><button class="btn sm" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div>`).join("");
 
   const pkgNow = () => appState.srv && (appState.srv.packages || []).find(x => x.id === cur.pkg);
   const cardNow = p => p && cardsOf(p).find(c => c.id === cur.card);
@@ -177,9 +190,13 @@ export function initPkgSettings(hooks) {
     const list = applies.filter(a => isOff(a.id) || !wantOff);
     const why = a => (isOff(a.id) ? (known === "false" ? "sunucuda zaten kapalı" : "") : noSeq ? "önce vuruş dizisini kaydedin" : "");
     const seq = !k ? "" : `<div class="set-have"><span class="small muted">Vuruş dizisi:</span>${noSeq ? "<b>kayıtlı değil</b>" : `<span class="mono">${esc(k.hint || "kayıtlı")}</span>`}
-        <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>`;
-    return `${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>${flowHtml(list)}` +
-      (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: son okumada sunucuda açıktı. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span></div>' : "");
+        <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>${noSeq ? '<div class="small muted">Sunucuda zaten kuruluysa onun dizisini girin, sonra Kontrol et ile doğrulayın.</div>' : ""}`;
+    // sunucuda KeyLab dışında ya da başka bilgisayardan kurulmuş 2FA: KeyLab kodu soracağını bilmeden giremez, bu yüzden önce işaretlenir, sonra okunur
+    const have = x.twofa && !known && !(appState.srv.session || {}).twofa && x.readAction
+      ? `<div class="set-have"><span class="small muted">Bu sunucuda iki adımlı giriş zaten var mı?</span><button class="btn sm" data-have2fa="${esc(x.readAction)}">Zaten kurdum</button></div>` : "";
+    const adopt = wantOff && known === "true" && !dirty(x.var).length ? `<div><button class="btn sm" data-adopt="${esc(x.var)}">Açık kalsın, ayara işle</button></div>` : "";
+    return `${have}${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>${flowHtml(list)}` +
+      (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: son okumada sunucuda açıktı. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span>' + adopt + "</div>" : "");
   }
 
   const say = (cls, text) => { const m = $("#set-msg"); m.className = "small " + cls; m.textContent = text; };
@@ -250,6 +267,21 @@ export function initPkgSettings(hooks) {
     return chain(action, name);
   }
 
+  // Zaten kurdum: sunucu "iki adımlı giriş" diye işaretlenir (kod terminalde sorulsun), ardından gerçek durum okunur; ayar ancak okuma "açık" derse işlenir
+  async function haveTwoFA(read) {
+    const mine = cur;
+    try { await json("/api/server-session", { name: mine.srv, action: "twofa", enabled: true }); await hooks.reload(); }
+    catch (e) { if (cur === mine) say("err", "✖ " + e.message); return; }
+    if (cur === mine) { paintLive(); hooks.openCheck(mine.srv, mine.pkg, read); }
+  }
+
+  // sunucuda zaten açık olan ayar: istenen değer de "açık" yazılır, sunucuya dokunulmaz (riskli değer onayı yine istenir)
+  function adoptOn(name) {
+    const el = ctlOf(name);
+    el.checked = true; paintLive();
+    return save(name);
+  }
+
   async function dropSeq() {
     const mine = cur;
     if (!cur.dropAsked) { cur.dropAsked = true; paintLive(); return; }
@@ -290,6 +322,8 @@ export function initPkgSettings(hooks) {
     if (hit("[data-save]")) save(hit("[data-save]").dataset.save);
     else if (hit("[data-off]")) turnOff(hit("[data-off]").dataset.action, hit("[data-off]").dataset.off);
     else if (hit("[data-chain]")) chain(hit("[data-chain]").dataset.action, only, ownFlow(hit("[data-set]").dataset.set));
+    else if (hit("[data-have2fa]")) haveTwoFA(hit("[data-have2fa]").dataset.have2fa);
+    else if (hit("[data-adopt]")) adoptOn(hit("[data-adopt]").dataset.adopt);
     else if (hit("[data-seqset]")) hooks.openKnock(cur.srv);
     else if (hit("[data-seqdrop]")) dropSeq();
   });
@@ -302,5 +336,5 @@ export function initPkgSettings(hooks) {
   // yakalama aşaması: üstteki pencerenin Esc işleyicisi onu kapatmadan ÖNCE bakılır; Esc bu pencereye yalnız üstte pencere yokken ulaşır
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !covered()) close(); }, true);
 
-  return { cards, open, refresh };
+  return { cards, guestCards, guestLine, open, refresh };
 }

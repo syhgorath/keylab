@@ -99,3 +99,19 @@ func TestSettingOwnFlowRules(t *testing.T) {
 		}
 	}
 }
+
+// setting_cards[].catalog: kart başka paketin kurulum listesinde de görünür; yalnız true/false.
+func TestSettingCardCatalog(t *testing.T) {
+	for val, ok := range map[string]bool{"true": true, "false": true, `"evet"`: false, "1": false} {
+		f := filepath.Join(t.TempDir(), "component.json")
+		os.WriteFile(f, []byte(`{"id":"demo","version":"0.1.0","sshpocket_api":1,"runner":"ansible","profiles":[{"id":"ubuntu-26.04","status":"supported"}],
+		 "actions":{"u":{"cmd":"ansible-playbook u.yml","effects":["changes-config"]},"r":{"cmd":"ansible-playbook r.yml","effects":[],"outputs":{"format":"keyvalue-line","keys":["x"]}}},
+		 "vars":[{"name":"demo_x","type":"string","default":"","group":"G","description":"x"}],
+		 "setting_cards":[{"id":"k","label":"K","catalog":`+val+`}],
+		 "settings":[{"id":"s","card":"k","label":"S","var":"demo_x","description":"d","apply_via":["u"],"state":{"action":"r","key":"x"}}]}`), 0o600)
+		_, errs, code := ValidateFile(f, "demo", "0.1.0")
+		if (code == 0) != ok || !ok && !strings.Contains(strings.Join(errs, "\n"), "catalog true ya da false olmalı") {
+			t.Errorf("%s: %d %v", val, code, errs)
+		}
+	}
+}

@@ -294,7 +294,7 @@ func (a *App) servers(probe bool, only ...string) []Server {
 
 // dialState: "up" (bağlandı), "refused" (RST geldi: makine canlı, port kapalı) ya da "down" (yanıt yok / ulaşılamıyor).
 // Not: güvenlik duvarı paketleri sessizce düşürüyorsa (DROP) canlı makine de zaman aşımıyla "down" görünür; knock'lı
-// sunucularda beklenen durum budur ve arayüzde 🔒 olarak gösterilir. ICMP (ping) kullanılmaz: yetki ve işletim sistemine bağlı.
+// sunucularda beklenen durum budur ve arayüzde 🔒 olarak gösterilir. Makinenin ayakta olduğu yalnız onlarda ayrıca ping ile sorulur (bkz. pingHost).
 func dialState(addr string, timeout time.Duration) string {
 	c, err := net.DialTimeout("tcp", addr, timeout)
 	if err == nil {
@@ -307,6 +307,9 @@ func dialState(addr string, timeout time.Duration) string {
 	}
 	return "down"
 }
+
+// pingHost: testte değiştirilebilir.
+var pingHost = platform.Ping
 
 // probe: sunuculara eşzamanlı TCP denemesi (en fazla 1,5 sn); sonucu önbelleğe yazar
 func (a *App) probe(list []Server) {
@@ -329,6 +332,9 @@ func (a *App) probe(list []Server) {
 		go func(s Server) {
 			defer wg.Done()
 			state := dialState(net.JoinHostPort(s.Host, s.Port), time.Duration(secs*float64(time.Second)))
+			if state == "down" && s.Knock && pingHost(s.Host) {
+				state = "ping" // port sessiz ama makine yanıt veriyor: knock bekliyor
+			}
 			a.mu.Lock()
 			a.up[s.Name] = state == "up"
 			if a.conn == nil { // testlerde App bu harita olmadan kurulabilir

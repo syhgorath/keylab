@@ -32,12 +32,17 @@ export function initAddServer(hooks) {
           ? step(5, t("srv_vault_title", "Passphrase (şifreli kasa)"), t("srv_vault_wiz", "Misafir (USB) modda Keychain kullanılmaz: passphrase'i Ayarlar > Şifreli passphrase kasası'ndan ekleyin (parolalı anahtar kullanıyorsanız)."), "idle", '<button class="btn sm" data-go-settings>' + esc(t("srv_vault_go", "Kasaya git")) + "</button>")
           : step(5, "Keychain parolası", "Passphrase'i Keychain'e kaydeder (parolalı anahtar kullanıyorsanız)", done("keychain") ? "ok" : hasKey ? "todo" : "idle", hasKey ? '<button class="btn sm" data-task="keychain">Ayarla…</button>' : "")}
         ${step(6, "Port knocking (isteğe bağlı)", "Sunucu SSH portunu knock dizisiyle açıyorsa", done("knock") ? "ok" : "idle", '<button class="btn sm" data-task="knock">Ayarla…</button>')}
-        ${step(7, "Bağlantıyı dene", "Salt okunur <span class=\"mono\">utility durum</span> çalıştırır: ssh bağlantısı, platform ve saat denetlenir", "idle", hasKey ? '<button class="btn sm" id="add-test">Dene</button>' : "")}
-        ${step(8, "Değişkenler", "linux-hardening için <span class=\"mono\">hardening_ssh_allow_from</span> gibi zorunlu değerleri ayarlayın", "idle", '<button class="btn sm" id="add-vars">Değişkenleri ayarla</button>')}
+        ${step(7, "İki adımlı giriş (zaten kuruluysa)", "Sunucu SSH girişinde doğrulama kodu istiyorsa işaretleyin: KeyLab kodu terminalde sorar. Sunucuda 2FA kurmaz.", done("twofa") ? "ok" : "idle", done("twofa") ? "" : '<button class="btn sm" id="add-twofa">Zaten kurulu</button>')}
+        ${step(8, "Bağlantıyı dene", "Salt okunur <span class=\"mono\">utility durum</span> çalıştırır: ssh bağlantısı, platform ve saat denetlenir", "idle", hasKey ? '<button class="btn sm" id="add-test">Dene</button>' : "")}
+        ${step(9, "Değişkenler", "linux-hardening için <span class=\"mono\">hardening_ssh_allow_from</span> gibi zorunlu değerleri ayarlayın", "idle", '<button class="btn sm" id="add-vars">Değişkenleri ayarla</button>')}
       </div></div>
       <div class="row-flex sj-d6f2af"><button class="btn primary" id="add-open">Sunucu sayfasına git</button><button class="btn ghost" id="add-another">Yeni bir sunucu daha ekle</button></div>`;
     $$("#add-steps [data-task]").forEach(b => b.addEventListener("click", () => openTask(addServer, b.dataset.task)));
     $("#add-steps [data-go-settings]")?.addEventListener("click", () => $('.nav-item[data-nav="settings"]').click());
+    $("#add-twofa")?.addEventListener("click", async () => {
+      try { await json("/api/server-session", { name: addServer, action: "twofa", enabled: true }); addDone.add(addServer + ":twofa"); renderAddSteps(); }
+      catch (e) { toast("Hata: " + e.message); }
+    });
     $("#add-test")?.addEventListener("click", () => openRun(addServer, "utility", "durum"));
     $("#add-vars").addEventListener("click", async () => { await openServer(addServer, "linux-hardening"); openVars(addServer, "linux-hardening"); });
     $("#add-open").addEventListener("click", () => openServer(addServer));

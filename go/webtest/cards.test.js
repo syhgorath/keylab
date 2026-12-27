@@ -27,6 +27,8 @@ test("sunucu kartı: ad, OS · platform, durum rozeti, adres + anahtar, son işl
 test("sunucu kartı: durum rozeti tonları ve anahtar yok uyarısı; kayıt yoksa 'kayıt yok'", async () => {
   const h = await boot({ hash: "#v=servers", overrides: ov(x => { x.servers.find(s => s.name === "db1").knock = true; x.servers.find(s => s.name === "db1").up = false; x.servers.find(s => s.name === "db1").conn = "down"; x.servers.find(s => s.name === "web1").checked = false; }) });
   assert.ok(card(h, "db1").querySelector(".stile-pill.warn")); assert.match(t(card(h, "db1").querySelector(".stile-pill")), /knock gerekir/);
+  const g = await boot({ hash: "#v=servers", overrides: ov(x => { Object.assign(x.servers.find(s => s.name === "db1"), { knock: true, up: false, conn: "ping" }); }) });
+  assert.match(t(card(g, "db1").querySelector(".stile-pill")), /ayakta — knock bekliyor/); g.close();
   assert.ok(card(h, "vm1").querySelector(".stile-pill.danger")); assert.ok(card(h, "web1").querySelector(".stile-pill.plain")); assert.match(t(card(h, "web1").querySelector(".stile-pill")), /denetleniyor/);
   assert.equal(t(card(h, "vm1").querySelector(".stile-addr .badge")), "Anahtar yok"); assert.ok(card(h, "vm1").querySelector(".stile-addr .badge.warn")); assert.equal(t(card(h, "vm1").querySelector(".stile-last")), "kayıt yok"); h.close();
 });
