@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -115,5 +116,92 @@ func TestKnockAPIRejects(t *testing.T) {
 	app.guard(app.knockHandler)(w, req)
 	if w.Code != 401 {
 		t.Errorf("çerezsiz istek: %d", w.Code)
+	}
+}
+
+// Aç/kapa ayarı: değer dosyasındaki true ile sunucunun "yes" yanıtı aynıdır (sapma değil). Özet, dizinin varlığını misafir modda kasadan okur.
+// Sunucu son okumada hâlâ vuruş istiyorsa dizi silinmez; yalnız "force" siler.
+func TestKnockSequenceIsKeptWhileServerStillKnocks(t *testing.T) {
+	a, f := guestKnockApp(t)
+	if err := f.m.create("ana-parola-1"); err != nil {
+		t.Fatal(err)
+	}
+	a.compDir, a.stateDir = t.TempDir(), t.TempDir()
+	dir := filepath.Join(a.compDir, "demo", "1.0.0")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(a.compDir, "demo", "current"), []byte("1.0.0\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "component.json"), []byte(`{"schema":1,"id":"demo","name":"Demo","version":"1.0.0","runner":"script",
+	 "actions":{"oku":{"label":"o","cmd":"scripts/o.sh","effects":[],"outputs":{"format":"keyvalue-line","prefix":"SSHPOCKET_RESULT demo.oku","keys":["k","t"]}},
+	  "yaz":{"label":"y","cmd":"scripts/y.sh","effects":["changes-config"],"requires_sudo":true,"confirm":"yes-no","secret_input":"knock_sequence","when_var":"demo_knock"}},
+	 "vars":[{"name":"demo_knock","type":"bool","default":false,"description":"d"},{"name":"demo_totp","type":"bool","default":false,"description":"d"},{"name":"demo_ad","type":"string","default":"","description":"d"}],
+	 "settings":[{"id":"knock","label":"K","var":"demo_knock","apply_via":["yaz"],"state":{"action":"oku","key":"k"}},
+	  {"id":"totp","label":"T","var":"demo_totp","apply_via":["yaz"],"state":{"action":"oku","key":"t"}},
+	  {"id":"ad","label":"A","var":"demo_ad","apply_via":["yaz"],"state":{"action":"oku","key":"t"}}]}`), 0o644)
+	os.WriteFile(filepath.Join(a.serversDir, "web1", "demo.vars"), []byte("demo_knock=true\ndemo_totp=true\ndemo_ad=true\n"), 0o600)
+	state := filepath.Join(a.stateDir, "demo", "web1")
+	os.MkdirAll(state, 0o700)
+	read := func(k, result string) {
+		os.WriteFile(filepath.Join(state, "result.oku"), []byte("1798362000\nk="+k+"\nt=yes\n"), 0o600)
+		os.WriteFile(filepath.Join(state, "results"), []byte("1798362000|1.0.0|oku|"+result+"\n"), 0o600)
+	}
+	post := func(body string) *httptest.ResponseRecorder {
+		return call(a, "POST", "/api/knock", body, map[string]string{"X-Requested-With": "sshpocket", "Origin": "http://127.0.0.1:9999"})
+	}
+	save := func() {
+		if w := post(`{"name":"web1","action":"save","proto":"tcp","delay":"0","seq":"7001,7002,7003"}`); w.Code != 200 {
+			t.Fatalf("kaydet: %d %s", w.Code, w.Body)
+		}
+	}
+	page := func() map[string]SettingInfo {
+		w := httptest.NewRecorder()
+		a.serverHandler(w, httptest.NewRequest("GET", "/api/server?name=web1", nil))
+		var d struct {
+			Packages []PackageInfo
+			Knock    struct{ HasSeq bool }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil || !d.Knock.HasSeq {
+			t.Fatalf("özet kasadaki diziyi görmüyor (%v): %s", err, w.Body)
+		}
+		out := map[string]SettingInfo{}
+		for _, p := range d.Packages {
+			for _, x := range p.Settings {
+				out[x.ID] = x
+			}
+		}
+		return out
+	}
+	save()
+	read("yes", "ok")
+	g := page()
+	if k := g["knock"]; k.Status != setMatch || !k.Bool || !k.Knock || strings.Join(k.Actual, ",") != "true" {
+		t.Errorf("true/yes uyumlu değil: %+v", k)
+	}
+	if x := g["totp"]; x.Status != setMatch || x.Knock {
+		t.Errorf("totp: %+v", x)
+	}
+	if x := g["ad"]; x.Status != setDrift || x.Bool { // yalnız bool değişkende çevrilir
+		t.Errorf("metin değişkeni: %+v", x)
+	}
+	if w := post(`{"name":"web1","action":"disable"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "hâlâ vuruş istiyor") {
+		t.Fatalf("sunucu knock isterken silindi: %d %s", w.Code, w.Body)
+	}
+	page() // dizi duruyor
+	if w := post(`{"name":"web1","action":"disable","force":true}`); w.Code != 200 {
+		t.Fatalf("force: %d %s", w.Code, w.Body)
+	}
+	for _, c := range [][2]string{{"no", "ok"}, {"unknown", "ok"}, {"yes", "fail"}} {
+		save()
+		read(c[0], c[1])
+		if w := post(`{"name":"web1","action":"disable"}`); w.Code != 200 {
+			t.Errorf("%v: %d %s", c, w.Code, w.Body)
+		}
+	}
+}
+
+func TestBoolWord(t *testing.T) {
+	for in, want := range map[string]string{"yes": "true", "on": "true", "evet": "true", "True": "true", "no": "false", "off": "false", "hayir": "false", "False": "false", "unset": "unset", "1": "1"} {
+		if got := boolWord(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
 	}
 }

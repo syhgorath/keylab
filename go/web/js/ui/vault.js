@@ -162,7 +162,7 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
   async function removeKnock(server) {
     const r = await post("/api/knock", { name: server, action: "disable" });
     if (!r.ok) { msg(r.data.error || String(r.status), true); return; }
-    msg(fmt(t("vault_knock_removed", "{s}: knock dizisi kasadan silindi ve knock kapatıldı."), { s: server }), false); await refresh();
+    msg(fmt(t("vault_knock_removed", "{s}: knock dizisi kasadan silindi; KeyLab artık vuruş göndermez."), { s: server }), false); await refresh();
     window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
   }
   async function change() {

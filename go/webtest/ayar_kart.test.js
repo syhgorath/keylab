@@ -254,14 +254,99 @@ test("zincir başlatılamazsa söylenir; yıkıcı ve adlı düğmeler; eksik de
   await openCard(e, "saat"); assert.ok(btn(e, "Uygula").disabled); assert.match(btn(e, "Uygula").title, /v_zorunlu/); e.close();
 });
 
-test("kapatan eylemin düğmesi 'Uygula' değil 'Devre dışı bırak' yazar; akış adımı 'Kur' kalır", async () => {
-  const rows = [set("totp", "match", { desired: ["true"], applyVia: ["x_apply", "x_disable", "y_kapat"] })];
-  const h = await open({ settings: rows, cards: [{ ...CARDS[0], flow: ["x_apply"] }], f: p => {
-    const base = p.actions.find(a => a.id === "ntp_ayarla");
-    p.actions.push({ ...base, id: "x_apply" }, { ...base, id: "x_disable", destructive: true, effects: ["destructive"] }, { ...base, id: "y_kapat" });
-  } });
-  await openCard(h, "saat"); assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Kur", "Devre dışı bırak: x_disable", "Devre dışı bırak: y_kapat"]);
-  assert.ok(h.$('#set-acts [data-action="x_disable"]').classList.contains("dangerbtn")); h.close();
+// Erişim koruması benzeri kart: iki aç/kapa ayarı, ortak Kur, ayrı kapatma eylemleri
+const korumaOpen = ({ totp = {}, knock = {}, srvKnock = {}, vals = {}, extra = [], vars = [], reply, overrides } = {}) => {
+  const base = { bool: true, label: "", status: "match", desired: ["true"], actual: ["true"] };
+  const settings = [set("totp", "match", { ...base, label: "Kod", applyVia: ["x_apply", "x_disable"], ...totp }), set("knock", "match", { ...base, label: "Vuruş", knock: true, applyVia: ["x_apply", "x_knock_disable"], ...knock }), ...extra];
+  const w = { settings, cards: [{ ...CARDS[0], flow: ["preview", "x_apply"] }], reply,
+    vars: [V("v_totp", { type: "bool", default: "false", value: vals.totp ?? "true", set: true }), V("v_knock", { type: "bool", default: "false", value: vals.knock ?? "true", set: true }), ...vars],
+    f: p => { const a = p.actions.find(x => x.id === "ntp_ayarla");
+      p.actions.push({ ...a, id: "x_apply" }, { ...a, id: "x_disable" }, { ...a, id: "x_knock_disable" }); } };
+  const wd = world(w), server = wd.overrides["/api/server"];
+  wd.srvKnock = { enabled: true, hasSeq: true, hint: "7••1", proto: "tcp", delay: "300", ...srvKnock };
+  wd.overrides["/api/server"] = u => ({ ...server(u), knock: wd.srvKnock });
+  Object.assign(wd.overrides, overrides && overrides(wd));
+  return boot({ hash: "#s=web1&p=linux-hardening", overrides: wd.overrides }).then(async h => { await h.click('#srv-tabs [data-p="utility"]'); h.w = wd; await openCard(h, "saat"); return h; });
+};
+const acts = (h, id) => [...field(h, id).querySelectorAll('[data-live="acts"] .btn')].map(b => txt(b) + (b.disabled ? " (kapalı)" : ""));
+const act = (h, id, text) => [...field(h, id).querySelectorAll('[data-live="acts"] .btn')].find(b => txt(b) === text);
+const press = async (h, id, text) => { act(h, id, text).click(); await h.settle(); };
+const chains = h => h.calls.filter(c => c.method === "POST" && c.path === "/api/term/task").map(c => c.body.action);
+
+test("kapatma eylemi olan kartta her ayarın kendi düğmeleri var; altta ortak düğme kalmaz, aç/kapa değeri okunur yazılır", async () => {
+  const h = await korumaOpen();
+  assert.deepEqual(acts(h, "totp"), ["Kaydet (kapalı)", "Kur", "Sunucuda kapat"]);
+  assert.deepEqual(acts(h, "knock"), ["Değiştir…", "Diziyi sil (kapalı)", "Kaydet (kapalı)", "Kur", "Sunucuda kapat"]);
+  assert.deepEqual(btns(h), ["Kontrol et"]); assert.equal(txt(h.$("#set-acts [data-flow]")), "Kur sırasıyla: preview → x_apply");
+  assert.equal(act(h, "totp", "Sunucuda kapat").dataset.action, "x_disable"); assert.equal(act(h, "knock", "Sunucuda kapat").dataset.action, "x_knock_disable");
+  assert.ok(act(h, "knock", "Sunucuda kapat").classList.contains("dangerbtn"), "kapatma düğmesi Kur ile aynı görünmez"); assert.ok(act(h, "knock", "Kur").classList.contains("primary"));
+  assert.match(txt(field(h, "totp").querySelector('[data-live="have"]')), /Sunucuda:\s*açık/); assert.match(txt(field(h, "knock")), /Vuruş dizisi:\s*7••1/);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("ayar başına Kaydet: yalnız o ayar yazılır, öbür kutudaki kaydedilmemiş değer yerinde kalır", async () => {
+  const h = await korumaOpen({ vals: { totp: "false", knock: "false" }, extra: [set("ad", "match", { applyVia: ["x_apply"], desired: ["true"], actual: ["true"] })], vars: [V("v_ad", { value: "eski", set: true })] });
+  assert.match(txt(field(h, "ad")), /Sunucuda:\s*true/, "aç/kapa olmayan değer çevrilmez");
+  await edit(h, "v_totp", true); await edit(h, "v_knock", true); await edit(h, "v_ad", "yeni");
+  await press(h, "totp", "Kaydet");
+  assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["v_totp", "true"]]);
+  assert.equal(ctl(h, "v_knock").checked, true); assert.equal(ctl(h, "v_ad").value, "yeni"); assert.ok(!act(h, "knock", "Kaydet").disabled); assert.ok(act(h, "totp", "Kaydet").disabled);
+  await press(h, "knock", "Kur");
+  assert.deepEqual(h.w.posts.map(p => p.name), ["v_totp", "v_knock"], "Kur yalnız kendi ayarını kaydeder"); assert.deepEqual(chains(h), ["x_apply"]);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("ayar başına uyarı onayı: yalnız o ayarın düğmesi 'Onayla ve kaydet' olur", async () => {
+  const h = await korumaOpen({ vals: { totp: "false", knock: "false" }, reply: b => (b.ack ? null : { status: 409, body: { needAck: true, error: "riskli" } }) });
+  await edit(h, "v_knock", true); await press(h, "knock", "Kaydet");
+  assert.ok(act(h, "knock", "Onayla ve kaydet")); assert.ok(act(h, "totp", "Kaydet"));
+  await press(h, "knock", "Onayla ve kaydet"); assert.equal(h.w.posts[1].ack, true); assert.ok(act(h, "knock", "Kaydet").disabled); h.close();
+});
+
+test("işaret kaldırılınca Kur çıkmaz, sunucuda hâlâ açık olduğu ve Kapat gerektiği yazar", async () => {
+  const h = await korumaOpen();
+  assert.doesNotMatch(txt(field(h, "knock")), /kapatmaz/);
+  await edit(h, "v_knock", false);
+  assert.deepEqual(acts(h, "knock").slice(2), ["Kaydet", "Sunucuda kapat"]); assert.match(txt(field(h, "knock")), /sunucudakini kapatmaz: sunucuda hâlâ açık.*Sunucuda kapat düğmesine basın/);
+  assert.doesNotMatch(txt(field(h, "totp")), /kapatmaz/); assert.ok(act(h, "totp", "Kur")); h.close();
+});
+
+test("Kapat: istenen değeri kapalı yapıp kaydeder, sonra kapatma eylemini terminalde açar; yazılamazsa eylem başlamaz", async () => {
+  const h = await korumaOpen({ vals: { totp: "false" } });
+  await edit(h, "v_totp", true); // öbür satırdaki kaydedilmemiş değişiklik bu düğmeyle yazılmaz
+  await press(h, "knock", "Sunucuda kapat");
+  assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["v_knock", "false"]]); assert.deepEqual(chains(h), ["x_knock_disable"]);
+  assert.deepEqual(h.errors, []); h.close();
+  const g = await korumaOpen({ reply: () => ({ status: 500, body: { error: "yazılamadı" } }) });
+  await press(g, "totp", "Sunucuda kapat"); assert.deepEqual(chains(g), []); assert.match(g.$("#set-msg").textContent, /yazılamadı/); g.close();
+});
+
+test("sunucuda zaten kapalıysa Kapat kapalıdır; okuma eskimişse açık kalır", async () => {
+  const off = { status: "drift", actual: ["false"] };
+  const h = await korumaOpen({ knock: off }); assert.ok(act(h, "knock", "Sunucuda kapat").disabled); assert.match(act(h, "knock", "Sunucuda kapat").title, /zaten kapalı/); assert.ok(!act(h, "knock", "Diziyi sil").disabled); h.close();
+  const g = await korumaOpen({ knock: { ...off, stale: true } }); assert.ok(!act(g, "knock", "Sunucuda kapat").disabled); g.close();
+  const u = await korumaOpen({ knock: { status: "unknown", actual: [] } }); assert.ok(!act(u, "knock", "Sunucuda kapat").disabled); u.close();
+});
+
+test("vuruş dizisi: yokken Kur kapalı ve girme düğmesi formu açar; silme iki tıklama ister ve sayfayı yeniler", async () => {
+  const h = await korumaOpen({ srvKnock: { enabled: false, hasSeq: false, hint: "" }, knock: { status: "drift", actual: ["false"] }, overrides: () => ({ "/api/knock": { enabled: false, hasSeq: false, proto: "tcp", delay: "300" } }) });
+  assert.ok(act(h, "knock", "Kur").disabled); assert.match(act(h, "knock", "Kur").title, /dizisini kaydedin/); assert.ok(!act(h, "totp", "Kur").disabled);
+  assert.equal(act(h, "knock", "Diziyi sil"), undefined);
+  await press(h, "knock", "Diziyi gir…"); assert.ok(h.$("#dlg").classList.contains("open")); assert.equal(h.$("#dlg-title").textContent, "Port knocking"); h.close();
+  const g = await korumaOpen({ knock: { status: "drift", actual: ["false"] }, overrides: w => ({ "/api/knock": (u, { body }) => { w.sent = body; w.srvKnock = { enabled: false, hasSeq: false }; return { ok: true }; } }) });
+  await press(g, "knock", "Diziyi sil"); assert.equal(g.w.sent, undefined);
+  await press(g, "knock", "Emin misiniz? Tekrar tıklayın"); assert.deepEqual(g.w.sent, { name: "web1", action: "disable" });
+  assert.match(txt(field(g, "knock")), /Vuruş dizisi:\s*kayıtlı değil/); assert.match(g.$("#set-msg").textContent, /Dizi silindi/); assert.deepEqual(g.errors, []); g.close();
+  const e = await korumaOpen({ knock: { status: "unknown", actual: [] }, overrides: () => ({ "/api/knock": { status: 409, body: "sunucu hâlâ vuruş istiyor" } }) });
+  await press(e, "knock", "Diziyi sil"); await press(e, "knock", "Emin misiniz? Tekrar tıklayın");
+  assert.match(e.$("#set-msg").textContent, /✖ sunucu hâlâ vuruş istiyor/); assert.ok(act(e, "knock", "Diziyi sil")); e.close();
+});
+
+test("ayrı düğmeli kartta seçenek satırları alttaki ortak Kaydet ile yazılır; aynı adlı iki kapatma eylemi adıyla", async () => {
+  const h = await korumaOpen({ totp: { applyVia: ["x_apply", "x_disable", "x_knock_disable"] }, extra: [set("sec", "unreadable", { desired: ["true"], readAction: "" })], vars: [V("v_sec", { type: "bool", default: "true" })] });
+  assert.deepEqual(acts(h, "totp").slice(2), ["Sunucuda kapat: x_disable", "Sunucuda kapat: x_knock_disable"]);
+  assert.deepEqual(btns(h), ["Kontrol et", "Kaydet"]); await edit(h, "v_sec", false); await h.click("#set-acts [data-save]");
+  assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["v_sec", "false"]]); h.close();
 });
 
 test("zincir bitince güncel okumalar yeniden koşmaz; yalnız toparlanmamış sağlık özeti okunur", async () => {

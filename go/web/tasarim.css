@@ -531,6 +531,9 @@ a{color:var(--accent)}
 .set-i{color:var(--muted);font-size:12px}
 .set-have{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .set-have .chip{overflow-wrap:anywhere}
+.set-field > input[type="checkbox"]{align-self:flex-start}
+.set-racts{margin-top:4px}
+.set-warn{color:var(--warn)}
 .set-opt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
 .set-opt .set-name{font-weight:400}
 .set-opt input:not([type="checkbox"]),.set-opt select{width:auto;max-width:100%}

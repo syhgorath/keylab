@@ -298,11 +298,11 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 		return info.Actions[i].ID < info.Actions[j].ID
 	})
 	if itemOverride == "" && len(c.Settings) > 0 {
-		groups := map[string]string{}
+		groups, types := map[string]string{}, map[string]string{}
 		for _, v := range c.Vars {
-			groups[v.Name] = v.Group
+			groups[v.Name], types[v.Name] = v.Group, v.Type
 		}
-		info.Settings = a.settingInfos(s, p, c.Settings, groups, info.Actions)
+		info.Settings = a.settingInfos(s, p, c.Settings, groups, types, info.Actions)
 		info.SettingCards = a.settingCards(s, p, c.SettingCards, info.Actions)
 	}
 	if itemOverride == "" && len(info.Items) > 0 {

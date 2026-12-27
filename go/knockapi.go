@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"keylab/internal/cli"
 	"keylab/internal/platform"
@@ -13,7 +14,8 @@ import (
 //
 //	GET  ?name=<ad>                     → {enabled, hasSeq, proto, delay}   (dizinin DEĞERİ asla dönmez)
 //	POST {name, action:"save",    proto, delay, seq}   diziyi Keychain'e yazar, server.env'i günceller
-//	POST {name, action:"disable"}                       Keychain kaydını siler, knock'u kapatır
+//	POST {name, action:"disable", force}                Keychain kaydını siler, KeyLab vuruş göndermez olur. Sunucunun kendisi son okumada
+//	                                                    knock istiyorsa 409 (dizi silinince sunucuya girilemez); force: yine de sil
 //	POST {name, action:"forget-prev"}                   sunucuda onaylanana dek saklanan eski diziyi siler
 //	POST {name, action:"send"}                          kayıtlı diziyi şimdi gönderir
 //
@@ -31,7 +33,10 @@ func (a *App) knockHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(info)
 	case http.MethodPost:
-		var req struct{ Name, Action, Proto, Delay, Seq string }
+		var req struct {
+			Name, Action, Proto, Delay, Seq string
+			Force                           bool
+		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil {
 			http.Error(w, "geçersiz istek", http.StatusBadRequest)
 			return
@@ -45,6 +50,10 @@ func (a *App) knockHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			err = srv.KnockSave(req.Name, req.Proto, req.Delay, req.Seq)
 		case "disable":
+			if !req.Force && a.knockOnServer(req.Name) {
+				http.Error(w, "sunucu hâlâ vuruş istiyor (son okuma): dizi silinirse sunucuya yeniden girilemez. Önce sunucuda kapatın: paket ayarlarında Port knocking > Sunucuda kapat", http.StatusConflict)
+				return
+			}
 			err = srv.KnockDisable(req.Name)
 		case "forget-prev":
 			err = srv.KnockForgetPrev(req.Name)
@@ -71,4 +80,20 @@ func (a *App) knockHandler(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "GET ya da POST", http.StatusMethodNotAllowed)
 	}
+}
+
+// knockOnServer: paketlerin son okumasına göre sunucu yeni bağlantıda vuruş istiyor mu. Okunmamışsa ya da son okuma başarısızsa hayır (bilinmiyor).
+func (a *App) knockOnServer(name string) bool {
+	s, ok := a.findServer(name)
+	if !ok {
+		return false
+	}
+	for _, p := range a.packageInfos(s) {
+		for _, x := range p.Settings {
+			if x.Knock && slices.Equal(x.Actual, []string{"true"}) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -185,14 +185,25 @@ test("knock formu: açık ama dizi yok uyarısı; boş dizi kaydedilemez", async
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("knock formu: 'şimdi gönder' ve iki tıklamalı 'kapat ve kaydı sil'", async () => {
+test("knock formu: 'şimdi gönder' ve iki tıklamalı 'KeyLab'daki diziyi sil'", async () => {
   const h = await boot({ hash: "#s=web1", overrides: knockOv({ enabled: true, hasSeq: true, proto: "tcp", delay: "300", hint: "" }) });
   await openKnockForm(h);
   await h.click("#kn-send"); assert.deepEqual(knockPosts(h), [{ name: "web1", action: "send" }]); assert.equal(h.$("#toast").textContent, "Knock gönderildi"); assert.ok(isOpen(h, "#dlg"));
+  assert.equal(h.$("#kn-off").textContent, "KeyLab'daki diziyi sil"); assert.match(h.$("#dlg").textContent, /sunucuda knock'u kurmaz ve kapatmaz/);
   await h.click("#kn-off"); assert.equal(h.$("#kn-off").textContent, "Emin misiniz? Tekrar tıklayın"); assert.equal(knockPosts(h).length, 1, "ilk tıklama istek göndermez");
   const srvBefore = h.calls.filter(c => c.path === "/api/server?name=web1").length;
   await h.click("#kn-off"); assert.deepEqual(knockPosts(h)[1], { name: "web1", action: "disable" });
-  assert.ok(!isOpen(h, "#dlg")); assert.equal(h.$("#toast").textContent, "Knock kapatıldı"); assert.equal(h.calls.filter(c => c.path === "/api/server?name=web1").length, srvBefore + 1);
+  assert.ok(!isOpen(h, "#dlg")); assert.equal(h.$("#toast").textContent, "Dizi silindi; KeyLab artık vuruş göndermez"); assert.equal(h.calls.filter(c => c.path === "/api/server?name=web1").length, srvBefore + 1);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("knock formu: sunucu hâlâ vuruş istiyorsa silme durur; 'yine de sil' yalnız uyarıdan sonra", async () => {
+  const h = await boot({ hash: "#s=web1", overrides: knockOv({ enabled: true, hasSeq: true, proto: "tcp", delay: "300", hint: "" }, { post: b => (b.force ? { ok: true } : { status: 409, body: "sunucu hâlâ vuruş istiyor" }) }) });
+  await openKnockForm(h);
+  await h.click("#kn-off"); await h.click("#kn-off");
+  assert.deepEqual(knockPosts(h), [{ name: "web1", action: "disable" }], "ilk istek zorlamaz");
+  assert.match(dlgErr(h), /hâlâ vuruş istiyor/); assert.ok(isOpen(h, "#dlg")); assert.equal(h.$("#kn-off").textContent, "Sunucuda kapalı, yine de sil");
+  await h.click("#kn-off"); assert.deepEqual(knockPosts(h)[1], { name: "web1", action: "disable", force: true }); assert.ok(!isOpen(h, "#dlg"));
   assert.deepEqual(h.errors, []); h.close();
 });
 

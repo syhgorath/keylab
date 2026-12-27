@@ -195,7 +195,7 @@ export function initServer(hooks) {
   const knock = initKnock({ openDlg, closeDlg, reloadServer });
   const openKnock = knock.open;
   // paket ayar kartları ve ayar penceresi (js/ui/pkgsettings.js)
-  const pkgSettings = initPkgSettings({ openChain, openCheck, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
+  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
 
   /* ---------------- Paket sayfası (Hardening / Utility / Kurulum) ---------------- */
   let actFilter = "all";
