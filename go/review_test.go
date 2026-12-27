@@ -75,7 +75,7 @@ func TestReviewFlag(t *testing.T) {
 		t.Fatalf("paket geçersiz: %v", errs)
 	}
 	for _, id := range []string{"uygun", "adli", "onizlemesiz"} {
-		plan, err := runner.ChainPlan(info, id, "")
+		plan, err := runner.ChainPlan(info, id, "", "")
 		if (err == nil && plan.Ask) != got[id] {
 			t.Errorf("%s: arayüz ile motor uyuşmuyor: %+v %v", id, plan, err)
 		}

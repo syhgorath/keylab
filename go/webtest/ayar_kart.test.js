@@ -612,3 +612,16 @@ test("kart akışı: uygulama düğmesi 'Kur' olur, adımlar sırasıyla yazar v
   assert.ok(!btns(g).includes("Kur")); assert.equal(g.$("#set-acts [data-flow]"), null);
   assert.deepEqual(g.errors, []); g.close();
 });
+
+test("ayarın kendi akışı: adımlar her ayarın altında yazar; Kur o ayarın kimliğini yollar, akışsız ayar kart akışında kalır", async () => {
+  const h = await korumaOpen({ knock: { flow: ["x_apply", "ntp_durum"] } });
+  const line = id => { const el = field(h, id).querySelector("[data-flow]"); return el && txt(el); };
+  assert.equal(line("totp"), "Kur sırasıyla: preview → x_apply"); assert.equal(line("knock"), "Kur sırasıyla: x_apply → ntp_durum");
+  assert.equal(h.$("#set-acts [data-flow]"), null, "altta ortak akış satırı kalmaz");
+  await press(h, "knock", "Kur"); await press(h, "knock", "Sunucuda kapat"); await press(h, "totp", "Kur");
+  const sent = h.calls.filter(c => c.method === "POST" && c.path === "/api/term/task").map(c => [c.body.action, c.body.setting]);
+  assert.deepEqual(sent, [["x_apply", "knock"], ["x_knock_disable", undefined], ["x_apply", undefined]]);
+  assert.deepEqual(h.errors, []); h.close();
+  const g = await korumaOpen({ knock: { flow: ["x_apply", "ntp_durum"] }, vals: { knock: "false" } });
+  assert.equal(field(g, "knock").querySelector("[data-flow]"), null, "Kur yokken adımlar yazmaz"); g.close();
+});

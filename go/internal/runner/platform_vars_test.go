@@ -59,7 +59,7 @@ func TestPlatformApplyVarsNeedAskedConfirmation(t *testing.T) {
 		var out bytes.Buffer
 		ec := &ExecCtx{PkgDir: pkg, BinDir: w.bin, Server: "srv", Host: "10.0.0.5", User: "deploy", Port: "22", Key: w.key, Prefix: "SRV", Profile: "ubuntu-26.04",
 			ValuesFile: vars, Gates: &Gates{StateDir: t.TempDir()}, KnownHosts: w.known, Stdin: strings.NewReader(c.stdin), Stdout: &out, Stderr: &out, Ctx: context.Background()}
-		plan, err := ChainPlan(info, c.action, "")
+		plan, err := ChainPlan(info, c.action, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

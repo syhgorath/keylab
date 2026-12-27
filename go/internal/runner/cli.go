@@ -34,6 +34,7 @@ type CLI struct {
 	LogKeep       int
 	RunSet        string           // katalog seçimi (koşuya özel): satır satır "ad=değer"; değer dosyasına YAZILMAZ (bkz. RunSets)
 	Chain         bool             // tek tık zinciri: önizleme → eylem → kontrol (bkz. chain.go)
+	Setting       string           // zincir: düğmesine basılan ayar (kendi akışı varsa o koşar; boş: kartın akışı)
 	Secrets       platform.Secrets // knock dizisinin okunduğu depo; boşsa Keychain (uygulama, diziyi boruyla verir: bkz. KnockFromPipe)
 }
 
@@ -171,7 +172,7 @@ func (c *CLI) Run(id, action, server string) int {
 		if manifest.InfoGet(info, "runner") != "ansible" {
 			return refuse("Zincir yalnız Ansible paketlerinde desteklenir.")
 		}
-		if plan, err = ChainPlan(info, action, plat); err != nil {
+		if plan, err = ChainPlan(info, action, plat, c.Setting); err != nil {
 			return refuse(err.Error())
 		}
 	}

@@ -25,6 +25,7 @@ type settingDecl struct {
 	// enum değerlerinin arayüzde gösterilen açıklamaları
 	ValueLabels map[string]string `json:"value_labels"`
 	ApplyVia    []string          `json:"apply_via"`
+	Flow        []string          `json:"flow"`
 	Card        string            `json:"card"`
 	State       *settingState     `json:"state"`
 }
@@ -84,6 +85,14 @@ type HealthItem struct {
 	State string `json:"state,omitempty"`
 }
 
+// knownFlow: adımlarının hepsi bilinen akış; değilse akış yok sayılır.
+func knownFlow(flow []string, byID map[string]ActionInfo) []string {
+	if len(flow) < 2 || slices.ContainsFunc(flow, func(s string) bool { _, ok := byID[s]; return !ok }) {
+		return nil
+	}
+	return flow
+}
+
 // settingCards: bildirimdeki kartları güvenli sınırlara indirir ve sağlık özetini bu sunucunun kayıtlı okumasından hesaplar.
 // Başarısız ya da paketin başka sürümünden okumayla sağlık değeri GÖSTERİLMEZ (eski bilgi "iyi" sanılmasın).
 func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions []ActionInfo) []SettingCard {
@@ -98,9 +107,7 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 			continue
 		}
 		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description}
-		if len(d.Flow) >= 2 && !slices.ContainsFunc(d.Flow, func(s string) bool { _, ok := byID[s]; return !ok }) {
-			c.Flow = d.Flow
-		}
+		c.Flow = knownFlow(d.Flow, byID)
 		if d.Secret != nil {
 			c.Secret = d.Secret.Label
 		}
@@ -179,6 +186,7 @@ type SettingInfo struct {
 	RiskNote    string            `json:"riskNote,omitempty"`
 	ValueLabels map[string]string `json:"valueLabels,omitempty"`
 	ApplyVia    []string          `json:"applyVia"`
+	Flow        []string          `json:"flow,omitempty"` // ayarın kendi "Kur" adımları (yoksa kartınki geçerli)
 	ReadAction  string            `json:"readAction,omitempty"`
 	Desired     []string          `json:"desired"`
 	Actual      []string          `json:"actual"`
@@ -302,6 +310,7 @@ func (env *settingEnv) settingInfo(d settingDecl) SettingInfo {
 	if info.ApplyVia == nil {
 		info.ApplyVia = []string{}
 	}
+	info.Flow = knownFlow(d.Flow, env.byID)
 	info.Bool = env.types[d.Var] == "bool"
 	if info.Bool {
 		info.Desired = boolWords(info.Desired)

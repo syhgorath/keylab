@@ -88,7 +88,7 @@ func runTestChain(t *testing.T, action, stdin, fail string) chainRun {
 	t.Setenv("CHAIN_LOG", log)
 	t.Setenv("CHAIN_FAIL", fail)
 	pkg, info := chainInfo(t)
-	plan, err := ChainPlan(info, action, "")
+	plan, err := ChainPlan(info, action, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func (r chainRun) ran() (names, passwords []string) {
 
 func TestChainPlan(t *testing.T) {
 	_, info := chainInfo(t)
-	c, err := ChainPlan(info, "apply", "")
+	c, err := ChainPlan(info, "apply", "", "")
 	if err != nil || !reflect.DeepEqual(c.Pre, []string{"preview"}) || c.Action != "apply" {
 		t.Fatalf("%+v %v", c, err)
 	}
@@ -125,14 +125,14 @@ func TestChainPlan(t *testing.T) {
 		"saat_adim":      {"saat_kardes", "saat_oku", "saat_ozet"},
 		"serbest_ayarla": {"baska_serbest_oku"}, // kartsız ayar: yalnız kendi okuması
 	} {
-		got, err := ChainPlan(info, action, "")
+		got, err := ChainPlan(info, action, "", "")
 		post := slices.Clone(got.Post)
 		slices.Sort(post)
 		if err != nil || !reflect.DeepEqual(post, want) {
 			t.Errorf("%s kontrol adımları: %v %v (beklenen %v)", action, post, err, want)
 		}
 	}
-	if _, err := ChainPlan(info, "sil", ""); err != nil {
+	if _, err := ChainPlan(info, "sil", "", ""); err != nil {
 		t.Fatalf("ad onaylı yıkıcı eylem zincirlenebilmeli: %v", err)
 	}
 	// yıkıcı eyleme "yes-no" yazılsa da doğrulayıcı onayı sunucu adına yükseltir
@@ -146,12 +146,12 @@ func TestChainPlan(t *testing.T) {
 			raw[i] = "action.yikici_eh.confirm=yes-no"
 		}
 	}
-	if _, err := ChainPlan(raw, "yikici_eh", ""); err == nil || !strings.Contains(err.Error(), "zincirlenmez") {
+	if _, err := ChainPlan(raw, "yikici_eh", "", ""); err == nil || !strings.Contains(err.Error(), "zincirlenmez") {
 		t.Fatalf("adsız yıkıcı eylem: %v", err)
 	}
 	// uygulama kaldırma: onay yine terminalde; sonunda yalnız adını taşıdığı kart okunur
 	for action, want := range map[string][]string{"saat_kaldir": {"saat_kardes", "saat_oku", "saat_ozet"}, "yok_kaldir": nil} {
-		got, err := ChainPlan(info, action, "")
+		got, err := ChainPlan(info, action, "", "")
 		post := slices.Clone(got.Post)
 		slices.Sort(post)
 		if err != nil || !got.Ask || !reflect.DeepEqual(got.Pre, []string{"preview"}) || len(post) != len(want) || (len(want) > 0 && !reflect.DeepEqual(post, want)) {
@@ -159,14 +159,14 @@ func TestChainPlan(t *testing.T) {
 		}
 	}
 	// kartı olmayan, önizlemeli e/h eylemi: kontrol adımı yok ve onay düğmeyle verilmez
-	if got, err := ChainPlan(info, "baska", ""); err != nil || !got.Ask || !reflect.DeepEqual(got.Steps(), []string{"preview", "baska"}) {
+	if got, err := ChainPlan(info, "baska", "", ""); err != nil || !got.Ask || !reflect.DeepEqual(got.Steps(), []string{"preview", "baska"}) {
 		t.Errorf("inceleme zinciri: %+v %v", got, err)
 	}
 	if c.Ask {
 		t.Error("kart zincirinde onay düğmedir")
 	}
 	for action, want := range map[string]string{"durum": "değişiklik yapan", "onizlemesiz": "zincirlenmez", "adli": "zincirlenmez"} {
-		if _, err := ChainPlan(info, action, ""); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := ChainPlan(info, action, "", ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v (beklenen %q)", action, err, want)
 		}
 	}

@@ -58,12 +58,13 @@ var taskProgram = func(exe string) string { return exe }
 
 // openTask: eylemi görev terminali olarak başlatır. Aynı sunucuda aynı anda tek görev; toplam oturum sınırı ssh oturumlarıyla ortaktır.
 func (a *App) openTask(server, pkg, action, item string, rows, cols uint16) (*TermSession, int, error) {
-	return a.openTaskX(false, server, pkg, action, item, rows, cols)
+	return a.openTaskX(false, server, pkg, action, item, "", rows, cols)
 }
 
 // openTaskX: chain=true tek tık zinciridir (önizleme → eylem → kontrol, `keylab run -chain`); kapıları authorizeChain denetler, onayları
 // (yıkıcı eylemde sunucu adı) ve sudo parolasını yürütücü terminalde sorar.
-func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols uint16) (*TermSession, int, error) {
+// setting: zincirde düğmesine basılan ayar (kendi akışı olabilir; boş: kartın akışı).
+func (a *App) openTaskX(chain bool, server, pkg, action, item, setting string, rows, cols uint16) (*TermSession, int, error) {
 	if !platform.DefaultPTY().TerminalSupported() {
 		return nil, http.StatusNotImplemented, fmt.Errorf("Windows'ta gömülü terminal henüz yok (WSL 2 kullanabilirsiniz)")
 	}
@@ -71,7 +72,7 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	var code int
 	var err error
 	if chain {
-		code, err = a.authorizeChain(server, pkg, action, item)
+		code, err = a.authorizeChain(server, pkg, action, item, setting)
 	} else {
 		itemVar, code, err = a.authorizeTerm(server, pkg, action, item)
 	}
@@ -91,7 +92,11 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	}
 	argv := jobArgv(exe, a.serversDir, a.compDir, a.stateDir, pkg, action, server, itemVar, item) // testte değiştirilebilir (bkz. jobArgv)
 	if chain {
-		argv = append([]string{argv[0], argv[1], "-chain"}, argv[2:]...)
+		opts := []string{argv[0], argv[1], "-chain"}
+		if setting != "" {
+			opts = append(opts, "-setting", setting)
+		}
+		argv = append(opts, argv[2:]...)
 	}
 	root := filepath.Dir(filepath.Clean(a.compDir))
 	var extra []*os.File
@@ -99,7 +104,7 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	needs := func(x ActionInfo) bool {
 		return x.SecretInput != "" || x.Fresh && servers.KnockEnabled(filepath.Join(a.serversDir, server))
 	}
-	if ferr == nil && !chain && needs(*ai) || a.chainHasStep(chain, server, pkg, action, needs) {
+	if ferr == nil && !chain && needs(*ai) || a.chainHasStep(chain, server, pkg, action, setting, needs) {
 		pipe, err := a.knockPipe(server)
 		if err != nil {
 			return nil, http.StatusConflict, err
@@ -115,7 +120,7 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item string, rows, cols
 	}
 	// komut adı kullanıcı girdisinden gelmez: kendi ikilimiz
 	ts, code, err := a.startTask(server, pkg, action, pkg+" · "+action, kind+pkg+"."+action, taskProgram(exe), argv[1:], root, rows, cols, extra...)
-	if err == nil && (ferr == nil && ai.Live || a.chainHasStep(chain, server, pkg, action, func(x ActionInfo) bool { return x.Live })) {
+	if err == nil && (ferr == nil && ai.Live || a.chainHasStep(chain, server, pkg, action, setting, func(x ActionInfo) bool { return x.Live })) {
 		ts.markSecret()
 	}
 	return ts, code, err
@@ -139,8 +144,8 @@ func (a *App) knockPipe(server string) (*os.File, error) {
 	return runner.SecretPipe(k.Seq, prev)
 }
 
-// chainHasStep: tek tık zincirinin kart akışında, bu koşuda koşacak ve koşula uyan bir adım var mı (zincir değilse yok).
-func (a *App) chainHasStep(chain bool, server, pkg, action string, match func(ActionInfo) bool) bool {
+// chainHasStep: tek tık zincirinin akışında (ayarın kendi akışı varsa onda, yoksa kartınkinde), bu koşuda koşacak ve koşula uyan bir adım var mı (zincir değilse yok).
+func (a *App) chainHasStep(chain bool, server, pkg, action, setting string, match func(ActionInfo) bool) bool {
 	s, ok := a.findServerQuiet(server)
 	if !chain || !ok {
 		return false
@@ -149,12 +154,21 @@ func (a *App) chainHasStep(chain bool, server, pkg, action string, match func(Ac
 		if p.ID != pkg {
 			continue
 		}
+		flows := [][]string{}
 		for _, c := range p.SettingCards {
-			if !slices.Contains(c.Flow, action) {
+			flows = append(flows, c.Flow)
+		}
+		for _, x := range p.Settings {
+			if x.ID == setting && slices.Contains(x.Flow, action) {
+				flows = [][]string{x.Flow}
+			}
+		}
+		for _, flow := range flows {
+			if !slices.Contains(flow, action) {
 				continue
 			}
 			for _, x := range p.Actions {
-				if match(x) && slices.Contains(c.Flow, x.ID) && a.flowStepOn(server, p, x) {
+				if match(x) && slices.Contains(flow, x.ID) && a.flowStepOn(server, p, x) {
 					return true
 				}
 			}
@@ -269,6 +283,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		Action  string `json:"action"`
 		Item    string `json:"item"`
 		Chain   bool   `json:"chain"`
+		Setting string `json:"setting"` // yalnız zincir: düğmesine basılan ayar
 		Task    string `json:"task"`
 		Card    string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
 		Confirm string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
@@ -280,7 +295,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	packaged := reName.MatchString(req.Package) && reAction.MatchString(req.Action)
 	server := reAction.MatchString(req.Task) && req.Package == "" && req.Action == "" && !req.Chain
 	secret := req.Task == "secret" && reName.MatchString(req.Package) && reName.MatchString(req.Card) && req.Action == "" && !req.Chain
-	if err != nil || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server && !secret) {
+	if err != nil || (req.Setting != "" && (!req.Chain || !reName.MatchString(req.Setting))) || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server && !secret) {
 		http.Error(w, "geçersiz istek", http.StatusBadRequest)
 		return
 	}
@@ -294,7 +309,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	var code int
 	switch req.Task {
 	case "":
-		ts, code, err = a.openTaskX(req.Chain, req.Server, req.Package, req.Action, req.Item, req.Rows, req.Cols)
+		ts, code, err = a.openTaskX(req.Chain, req.Server, req.Package, req.Action, req.Item, req.Setting, req.Rows, req.Cols)
 	case "secret":
 		ts, code, err = a.openSecret(req.Server, req.Package, req.Card, req.Rows, req.Cols)
 	case "session":

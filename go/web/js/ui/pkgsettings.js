@@ -20,6 +20,8 @@ const since = iso => { const v = ago(iso); return v === "şimdi" ? v : `${v} ön
 // sunucuda karşılığı olmayan ayar (okuma bildirilmemiş): yalnız uygulama sırasında kullanılan seçenek. Bu platformda okunamayan (notlu) ayar tabloda kalır.
 const isOption = x => x.status === "unreadable" && !x.note;
 
+const flowOf = (x, c) => ((x.flow || []).length ? x.flow : c.flow || []);
+
 // Kartlar: paketin bildirdiği sırayla "setting_cards"; kartı olmayan ayarlar değişken grubuna göre ayrı kart olur.
 export function cardsOf(p) {
   const all = p.settings || [], out = [];
@@ -146,14 +148,15 @@ export function initPkgSettings(hooks) {
     const reads = readsOf(p, c);
     put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Kontrol et: ${esc(a.id)}` : "Kontrol et", "", "data-check",
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
-    const inFlow = a => (c.flow || []).includes(a.id);
+    const ownFlows = rowsApart(c) && c.rows.some(x => (x.flow || []).length); // ayar kendi akışını bildirmiş: adımlar her ayarın altında yazar
+    const inFlow = a => (c.flow || []).includes(a.id) || ownFlows && c.rows.some(x => (x.flow || []).includes(a.id));
     const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : "Uygula");
     const missing = a => ((a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "");
     const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
       return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
     const actBtns = (list, off, why = () => "") => list.map(a => btn(a, list.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a),
       a.destructive || isOff(a.id) ? "dangerbtn" : "primary", isOff(a.id) && off ? `data-off="${esc(off)}"` : "data-chain", missing(a) || why(a))).join("");
-    const flowHtml = list => (list.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : "");
+    const flowHtml = (list, steps = c.flow || []) => (list.some(a => steps.includes(a.id)) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${steps.map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : "");
     if (!rowsApart(c)) {
       const applies = appliesOf(c.rows);
       put($("#set-acts"), saveBtn("", !applies.length) + actBtns(applies) + flowHtml(applies));
@@ -161,13 +164,13 @@ export function initPkgSettings(hooks) {
     }
     for (const x of c.rows.filter(y => !isOption(y))) {
       const el = $$("#set-body .set-field[data-set]").find(f => f.dataset.set === x.id);
-      if (el) put($('[data-live="acts"]', el), rowActs(x, appliesOf([x]), { saveBtn, actBtns }));
+      if (el) put($('[data-live="acts"]', el), rowActs(x, appliesOf([x]), { saveBtn, actBtns, flowHtml: list => (ownFlows ? flowHtml(list, flowOf(x, c)) : "") }));
     }
-    put($("#set-acts"), (c.rows.some(isOption) ? saveBtn("") : "") + flowHtml(appliesOf(c.rows)));
+    put($("#set-acts"), (c.rows.some(isOption) ? saveBtn("") : "") + (ownFlows ? "" : flowHtml(appliesOf(c.rows))));
   }
 
   // tek ayarın düğmeleri. İşaret kaldırılmışsa Kur çıkmaz: Kur sunucudakini kapatmaz, yalnız "Sunucuda kapat" kapatır.
-  function rowActs(x, applies, { saveBtn, actBtns }) {
+  function rowActs(x, applies, { saveBtn, actBtns, flowHtml }) {
     const el = ctlOf(x.var), wantOff = !!el && el.type === "checkbox" && !el.checked;
     const known = !x.stale && (x.actual || []).length === 1 ? x.actual[0] : "", on = (x.actual || [])[0] === "true";
     const k = x.knock ? (appState.srv.knock || {}) : null, noSeq = k && !(k.enabled && k.hasSeq);
@@ -175,7 +178,7 @@ export function initPkgSettings(hooks) {
     const why = a => (isOff(a.id) ? (known === "false" ? "sunucuda zaten kapalı" : "") : noSeq ? "önce vuruş dizisini kaydedin" : "");
     const seq = !k ? "" : `<div class="set-have"><span class="small muted">Vuruş dizisi:</span>${noSeq ? "<b>kayıtlı değil</b>" : `<span class="mono">${esc(k.hint || "kayıtlı")}</span>`}
         <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>`;
-    return `${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>` +
+    return `${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>${flowHtml(list)}` +
       (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: son okumada sunucuda açıktı. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span></div>' : "");
   }
 
@@ -231,11 +234,14 @@ export function initPkgSettings(hooks) {
   }
 
   // Kur / Uygula / Yükselt: kaydedilmemiş değer varsa önce kaydeder (uyarı onayı gerekiyorsa durur), sonra zinciri açar
-  async function chain(action, only) {
+  async function chain(action, only, setting) {
     const mine = cur;
     if (dirty(only).length && !(await save(only))) return;
-    if (cur === mine) hooks.openChain(mine.srv, mine.pkg, action);
+    if (cur === mine) hooks.openChain(mine.srv, mine.pkg, action, setting);
   }
+
+  // ayar kendi akışını bildirmişse kimliği (Kur o akışı koşar), yoksa boş (kartın akışı)
+  const ownFlow = id => ((cardNow(pkgNow())?.rows.find(x => x.id === id)?.flow || []).length ? id : "");
 
   // Sunucuda kapat: istenen değer de "kapalı" olur (yoksa sonraki Kur yeniden açardı), sonra sunucudaki kapatma eylemi terminalde koşar
   function turnOff(action, name) {
@@ -283,7 +289,7 @@ export function initPkgSettings(hooks) {
     const hit = sel => e.target.closest(sel), only = hit("[data-set]")?.querySelector("[data-var]")?.dataset.var;
     if (hit("[data-save]")) save(hit("[data-save]").dataset.save);
     else if (hit("[data-off]")) turnOff(hit("[data-off]").dataset.action, hit("[data-off]").dataset.off);
-    else if (hit("[data-chain]")) chain(hit("[data-chain]").dataset.action, only);
+    else if (hit("[data-chain]")) chain(hit("[data-chain]").dataset.action, only, ownFlow(hit("[data-set]").dataset.set));
     else if (hit("[data-seqset]")) hooks.openKnock(cur.srv);
     else if (hit("[data-seqdrop]")) dropSeq();
   });

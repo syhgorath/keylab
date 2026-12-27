@@ -151,7 +151,7 @@ func TestChainRefusesTerminalStep(t *testing.T) {
 		t.Fatalf("paket geçersiz: %v", errs)
 	}
 	for _, action := range []string{"kayit", "uygula"} { // terminal adımı eylem ya da önkoşul olarak zincire giremez
-		if _, err := ChainPlan(info, action, ""); err == nil || !strings.Contains(err.Error(), "terminal adımı") {
+		if _, err := ChainPlan(info, action, "", ""); err == nil || !strings.Contains(err.Error(), "terminal adımı") {
 			t.Errorf("%s zincirlenmemeli: %v", action, err)
 		}
 	}

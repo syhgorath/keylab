@@ -195,13 +195,13 @@ export function initJobs(hooks) {
      önizleme → eylem → kontrol adımlarını tek koşuda yürütür. */
   const chained = new Set(); // "sunucu|paket|eylem": biten görev zincirse kontrolü zaten koşmuştur
   const starting = new Set(); // açılmakta olan görevler: çift tıklama ikinci istek göndermez
-  async function startDirect(server, pkg, action, chain, item) {
+  async function startDirect(server, pkg, action, chain, item, setting) {
     const key = `${server}|${pkg}|${action}`;
     if (starting.has(key)) return;
     starting.add(key);
     if (chain) chained.add(key); else chained.delete(key);
     let started;
-    try { started = await window.KeyLabTerminal.openTask({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}) }); }
+    try { started = await window.KeyLabTerminal.openTask({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}), ...(setting ? { setting } : {}) }); }
     finally { starting.delete(key); }
     if (!started.ok) { chained.delete(key); toast("Eylem başlatılamadı: " + started.error); return; }
     autoReading.delete(`${server}|${pkg}`); // bekleyen arka plan okuması yeni eylemle çakışmasın; bitince yeniden kurulur
@@ -395,7 +395,7 @@ export function initJobs(hooks) {
   // openRun: paket eylemi terminalde; paket eylemi olmayan tek kullanım paket yükseltmedir (çalıştırma penceresi)
   const openRun = (server, pkg, action, item) => (needsPy(server, pkg, action) ? openAction(server, pkg, action, item) : openRunBase(server, pkg, action, item));
   const openWrite = openAction, openTerm = openAction, openCheck = openAction;
-  const openChain = gated((server, pkg, action) => startDirect(server, pkg, action, true));
+  const openChain = gated((server, pkg, action, setting) => startDirect(server, pkg, action, true, "", setting));
   return {
     openRun, openWrite, openTerm, openChain, openCheck, openSecret, openServerTask, openRemoval, jobBusy, watchJob, closeRun, openJob, adoptJob,
     setMode: m => { runMode = m; },          // openRun'dan sonra çağıran akışlar (silme, görev, yükseltme) kipi belirler
