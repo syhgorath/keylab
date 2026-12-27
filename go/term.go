@@ -206,12 +206,23 @@ func termEnv() []string {
 	return env
 }
 
-func (a *App) auditTerm(event, server, id string) {
+// auditFile: terminal denetim kaydının yolu (durum klasörü yoksa boş).
+func (a *App) auditFile() string {
 	if a.stateDir == "" {
+		return ""
+	}
+	return filepath.Join(a.stateDir, "terminal-audit.log")
+}
+
+func (a *App) auditTerm(event, server, id string) { writeAudit(a.auditFile(), event, server, id) }
+
+// writeAudit, denetim kaydına bir satır ekler (terminal alt süreçleri de kullanır); dosya boşsa hiçbir şey yazmaz.
+func writeAudit(file, event, server, id string) {
+	if file == "" {
 		return
 	}
-	_ = os.MkdirAll(a.stateDir, 0o700)
-	f, err := os.OpenFile(filepath.Join(a.stateDir, "terminal-audit.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	_ = os.MkdirAll(filepath.Dir(file), 0o700)
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return
 	}
@@ -290,7 +301,7 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 	}
 	known := envx.KnownHostsOption()
 	argv := append(append([]string{"-tt", "-o", "ServerAliveInterval=30"}, shared...), known...)
-	wrap := []string{"term-ssh", "-user", s.User, "-host", s.Host, "-port", s.Port}
+	wrap := []string{"term-ssh", "-server", server, "-audit", a.auditFile(), "-user", s.User, "-host", s.Host, "-port", s.Port}
 	if st, err := os.Stat(key); err == nil && st.Mode().IsRegular() {
 		argv = append(argv, "-i", key)
 		wrap = append(wrap, "-key", key)

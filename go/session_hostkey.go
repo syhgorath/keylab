@@ -21,10 +21,14 @@ type hostKeyIO struct {
 	in          *bufio.Reader
 	out, errw   io.Writer
 	interactive bool
+	removed     func(*sshsession.HostKeyChange) // eski kayıt silinince çağrılır (denetim kaydı); nil olabilir
 }
 
-func stdHostKeyIO() hostKeyIO {
-	return hostKeyIO{in: bufio.NewReader(os.Stdin), out: os.Stdout, errw: os.Stderr, interactive: platform.IsTerminal(os.Stdin)}
+// stdHostKeyIO: terminal girdisi/çıktısı; silinen anahtar kaydı audit dosyasına (boşsa yazılmaz) parmak izleriyle geçer.
+func stdHostKeyIO(audit, server string) hostKeyIO {
+	return hostKeyIO{removed: func(ch *sshsession.HostKeyChange) {
+		writeAudit(audit, "hostkey-removed", server, ch.Pattern+" "+strings.Join(ch.OldFPs, ",")+" -> "+ch.NewFP)
+	}, in: bufio.NewReader(os.Stdin), out: os.Stdout, errw: os.Stderr, interactive: platform.IsTerminal(os.Stdin)}
 }
 
 // resolveHostKeyChange, değişmiş anahtarı kullanıcıya anlatır. Eski kayıt silindiyse true döner (çağıran bir kez yeniden dener).
@@ -65,6 +69,9 @@ func resolveHostKeyChange(h hostKeyIO, ch *sshsession.HostKeyChange, known []str
 	if err := sshsession.ForgetHostKey(ch.File, ch.Pattern); err != nil {
 		fmt.Fprintf(h.errw, "   ⛔ Eski kayıt silinemedi: %v\n   Elle: %s\n", err, manual)
 		return false
+	}
+	if h.removed != nil {
+		h.removed(ch)
 	}
 	fmt.Fprintf(h.errw, "   🧹 Eski kayıt silindi (yedek: %s.old). Yeniden bağlanılıyor: anahtarı kabul etmeniz istenecek;\n", ch.File)
 	fmt.Fprintf(h.errw, "      gelen parmak izi %s ile AYNI olmalı.\n\n", ch.NewFP)

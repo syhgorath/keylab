@@ -63,7 +63,7 @@ func (a *App) openSession(server string, rows, cols uint16) (*TermSession, int, 
 	if err := cli.SendKnockWith(kctx, a.knockSecrets(), a.serversDir, server); err != nil {
 		return nil, http.StatusBadGateway, fmt.Errorf("knock gönderilemedi: %v", a.knockErr(err))
 	}
-	return a.startTask(server, "", "session", server+" · oturum", "server:session", taskProgram(selfExe()), []string{"session-open", a.serversDir, server}, a.engineRoot(), rows, cols)
+	return a.startTask(server, "", "session", server+" · oturum", "server:session", taskProgram(selfExe()), []string{"session-open", a.serversDir, server, a.auditFile()}, a.engineRoot(), rows, cols)
 }
 
 // /api/server-session  POST {name, action:"close"} ya da {name, action:"twofa", enabled}

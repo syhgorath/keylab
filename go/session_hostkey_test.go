@@ -255,3 +255,25 @@ Host key verification failed.
 		t.Errorf("genel hata yolu: rc=%d\n%s", rc, errOut)
 	}
 }
+
+// Silinen anahtar kaydı denetim dosyasına parmak izleriyle geçer; "hayır" denirse hiçbir şey yazılmaz.
+func TestHostKeyRemovalIsAudited(t *testing.T) {
+	for _, answer := range []string{"h\n", "e\n"} {
+		w := newHKWorld(t)
+		log := filepath.Join(t.TempDir(), "state", "terminal-audit.log")
+		h, _ := hkIO(answer, true)
+		h.removed = stdHostKeyIO(log, "web1").removed
+		ok := resolveHostKeyChange(h, w.ch, w.known)
+		b, _ := os.ReadFile(log)
+		if !ok && len(b) != 0 {
+			t.Errorf("silinmeden yazıldı: %s", b)
+		}
+		if want := "\thostkey-removed\tweb1\t10.1.10.187 " + w.oldFP + " -> " + w.newFP + "\n"; ok && !strings.HasSuffix(string(b), want) {
+			t.Errorf("denetim satırı yanlış: %q", b)
+		}
+		if ok != (answer == "e\n") {
+			t.Errorf("%q -> %v", answer, ok)
+		}
+	}
+	stdHostKeyIO("", "web1").removed(&sshsession.HostKeyChange{}) // durum klasörü yok: sessizce geçer
+}

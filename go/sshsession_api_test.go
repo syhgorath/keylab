@@ -132,7 +132,7 @@ func TestSessionTask(t *testing.T) {
 	a.tmu.Unlock()
 	endTask(t, ts)
 	waitDone(t, ts, 5*time.Second)
-	if got := strings.TrimSpace(taskOutput(ts)); got != "session-open "+a.serversDir+" s1" || ts.Action != "session" || ts.Pkg != "" {
+	if got := strings.TrimSpace(taskOutput(ts)); got != "session-open "+a.serversDir+" s1 "+a.auditFile() || ts.Action != "session" || ts.Pkg != "" {
 		t.Fatalf("komut: %q (%+v)", got, ts)
 	}
 	t.Setenv(sshsession.EnvDir, "")

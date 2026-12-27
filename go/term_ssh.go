@@ -45,6 +45,8 @@ func termSSHCommand(args []string) int {
 	port := fs.String("port", "22", "port")
 	key := fs.String("key", "", "SSH anahtarı (varsa)")
 	known := fs.String("known", "", "known_hosts dosyası (yoksa ssh'ın varsayılanı)")
+	server := fs.String("server", "", "denetim kaydına yazılacak sunucu adı")
+	audit := fs.String("audit", "", "denetim kaydı dosyası (boşsa yazılmaz)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -84,5 +86,5 @@ func termSSHCommand(args []string) int {
 	detect := func() *sshsession.HostKeyChange {
 		return sshsession.DetectHostKeyChange(*user, *host, *port, *key, knownOpts)
 	}
-	return termSSHFlow(run, detect, stdHostKeyIO(), knownOpts)
+	return termSSHFlow(run, detect, stdHostKeyIO(*audit, *server), knownOpts)
 }
