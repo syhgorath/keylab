@@ -6,6 +6,7 @@ import { appState } from "../state.js";
 import { TAB_LABEL } from "../lib/labels.js";
 import { OS_LABEL, osIcon } from "../lib/icons.js";
 import { chart } from "./lynis.js";
+import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
 import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 
@@ -472,7 +473,7 @@ export function initServer(hooks) {
       </div>`;
     $("#srv-back").addEventListener("click", e => { e.preventDefault(); showView("servers"); });
     $("#srv-iterm").addEventListener("click", () => window.KeyLabTerminal.open(s.name));
-    $("#srv-copy").addEventListener("click", async () => { const r = await json("/api/action", { name: s.name, action: "cmd" }); try { await navigator.clipboard.writeText(r.cmd); toast("Komut kopyalandı"); } catch { prompt("Kopyalayın:", r.cmd); } });
+    $("#srv-copy").addEventListener("click", () => copySsh(s.name));
     $("#srv-addr")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(addr); toast("Adres kopyalandı"); } catch { prompt("Kopyalayın:", addr); } });
     $("#srv-edit").addEventListener("click", () => openEditAddr(s.name));
     $("#srv-more").addEventListener("click", e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openCtx(r.right - 230, r.bottom + 6, s.name); });

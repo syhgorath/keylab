@@ -14,9 +14,9 @@ export async function api(path, body) {
   return r;
 }
 export const json = async (p, b) => (await api(p, b)).json();
-export function toast(t) {
+export function toast(t, ms = 2400) {
   const e = $("#toast"); e.textContent = t; e.style.display = "block";
-  clearTimeout(toast.h); toast.h = setTimeout(() => (e.style.display = "none"), 2400);
+  clearTimeout(toast.h); toast.h = setTimeout(() => (e.style.display = "none"), ms);
 }
 
 /* ---------------- Biçim yardımcıları ---------------- */

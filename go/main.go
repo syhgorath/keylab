@@ -146,12 +146,16 @@ func (s Server) sshCmd() string {
 }
 
 // copyCmd: panoya kopyalanan komut. Knock etkinse önce kendi vuruşunu gönderir (zincirleme), böylece yapıştırıldığı anda geçerli olur.
+// Misafir modda dizi şifreli kasadadır, ayrı süreç okuyamaz: komut yalnız ssh'tır, vuruşu arayüz uygulamadan gönderir (copyKnocks).
 func (a *App) copyCmd(s Server) string {
-	if !s.Knock {
+	if !s.Knock || copyKnocks(s) {
 		return s.sshCmd()
 	}
 	return fmt.Sprintf("%s servers -servers %s knock-send %s && %s", shQuote(selfExe()), shQuote(a.serversDir), shQuote(s.Name), s.sshCmd())
 }
+
+// copyKnocks: kopyalanan komutun vuruşu komutta değil, uygulamadan gönderilir.
+func copyKnocks(s Server) bool { return s.Knock && platform.GuestMode() }
 
 func defaultStateDir() string {
 	if d := envx.Get("STATE_DIR"); d != "" {
