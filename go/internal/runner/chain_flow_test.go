@@ -55,6 +55,7 @@ type flowOpts struct {
 	vars                          string // değer dosyası
 	accepted                      func(bool)
 	noLogin                       bool
+	edit                          []string // pakete ek değişiklik (eski, yeni)
 }
 
 type flowRun struct {
@@ -117,7 +118,7 @@ func runFlow(t *testing.T, o flowOpts) flowRun {
 			`"fresh_login":true`, `"fresh_login":true,"outputs":{"format":"keyvalue-line","prefix":"SSHPOCKET_RESULT demo.onayla","keys":["knock"]}`}
 		os.WriteFile(filepath.Join(tools, "ssh"), []byte("#!/bin/bash\ncase \"$*\" in *mktemp*) cat >/dev/null; printf /tmp/sshpocket-AbCdEfGh ;; esac\nexit 0\n"), 0o755)
 	}
-	pkg, info := flowInfo(t, edit...)
+	pkg, info := flowInfo(t, append(edit, o.edit...)...)
 	plan, err := ChainPlan(info, "uygula", "")
 	if err != nil {
 		t.Fatal(err)
@@ -352,5 +353,36 @@ func TestFlowAsksRiskyValueOnce(t *testing.T) {
 	ec := &ExecCtx{warned: []string{"a"}}
 	if got := ec.unasked([]string{"a"}); len(got) != 1 {
 		t.Error("zincir dışında her koşu sorar")
+	}
+}
+
+// risk_vars: eylem yalnız bildirdiği değişkenlerin riskli değerini sorar; bildirmeyen eylem hepsini sorar.
+func TestRiskVarsLimitTheQuestion(t *testing.T) {
+	warns := []string{"a", "ab", "c"}
+	for _, c := range []struct {
+		info []string
+		want []string
+	}{
+		{nil, warns},
+		{[]string{"action.diger.risk_vars="}, warns},
+		{[]string{"action.u.risk_vars="}, nil},
+		{[]string{"action.u.risk_vars=ab,yok"}, []string{"ab"}},
+	} {
+		if got := RiskVars(c.info, "u", warns); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, istenen %q", c.info, got, c.want)
+		}
+	}
+	// akışta: sıfır soru, sunucu adı onayı yine sorulur
+	none := func(cmd string) string { return cmd + `"risk_vars":[],` }
+	edit := []string{}
+	for _, a := range []string{`"kayit":{`, `"uygula":{`, `"onayla":{`} {
+		edit = append(edit, a, none(a))
+	}
+	r := runFlow(t, flowOpts{pending: "yes", risky: true, vars: "demo_totp=true", answer: "srv", edit: edit})
+	if r.rc != 0 || strings.Contains(r.out, "riskli bir değerde") || !strings.Contains(r.out, "sunucu adını yazın") {
+		t.Errorf("rc=%d\n%s", r.rc, r.out)
+	}
+	if r = runFlow(t, flowOpts{pending: "yes", risky: true, vars: "demo_totp=true", answer: "yanlis", edit: edit}); r.rc == 0 || strings.Contains(strings.Join(r.events, " "), "uygula") {
+		t.Errorf("yanlış ad uygulamayı durdurmalı: %d %v", r.rc, r.events)
 	}
 }

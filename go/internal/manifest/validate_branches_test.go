@@ -123,15 +123,21 @@ func TestValidateActionSet(t *testing.T) {
 // --- requires_vars, onboarding_vars, platform_var ---
 
 func TestValidateRequiresAndOnboardingVars(t *testing.T) {
+	rk := func(v any) func(m mm) { return func(m mm) { vbAct(m, "apply")["risk_vars"] = v } }
 	rv := func(v any) func(m mm) { return func(m mm) { vbAct(m, "apply")["requires_vars"] = v } }
 	ob := func(v any) func(m mm) { return func(m mm) { m["onboarding_vars"] = v } }
 	runVB(t, true, []vbCase{
+		{"risk_vars geçerli", rk([]any{"demo_s", "demo_n"}), []string{"action.apply.risk_vars=demo_s,demo_n"}},
+		{"risk_vars boş liste de bildirilir", rk([]any{}), []string{"action.apply.risk_vars="}},
 		{"requires_vars geçerli", rv([]any{"demo_s", "demo_n"}), []string{"action.apply.requires_vars=demo_s,demo_n"}},
 		{"onboarding_vars geçerli", ob([]any{"demo_s", "demo_mode"}), []string{"onboarding_var=demo_s", "onboarding_var=demo_mode"}},
 		{"platform_var enum", func(m mm) { m["platform_var"] = "demo_mode" }, []string{"platform_var=demo_mode"}},
 		{"platform_var string", func(m mm) { m["platform_var"] = "demo_s" }, []string{"platform_var=demo_s"}},
 	})
 	runVB(t, false, []vbCase{
+		{"risk_vars liste değil", rk("demo_s"), []string{"risk_vars en çok 32"}},
+		{"risk_vars yinelenen", rk([]any{"demo_s", "demo_s"}), []string{"risk_vars en çok 32"}},
+		{"risk_vars tanımsız", rk([]any{"demo_s", "yok_boyle"}), []string{"tanımlı bir değişken adı olmalı (yok_boyle)"}},
 		{"requires_vars boş", rv([]any{}), []string{"requires_vars 1-8"}},
 		{"requires_vars liste değil", rv("demo_s"), []string{"requires_vars 1-8"}},
 		{"requires_vars yinelenen", rv([]any{"demo_s", "demo_s"}), []string{"requires_vars 1-8"}},
