@@ -17,7 +17,7 @@ import (
 
 // Chain: zincirin adımları.
 type Chain struct {
-	Flow   []string // ayar kartının bildirdiği adımlar (`setting_cards[].flow`); doluysa Pre kullanılmaz
+	Flow   []string // ayar kartının ya da ayarın bildirdiği adımlar (`flow`); doluysa Pre kullanılmaz
 	Pre    []string // eylemin önkoşulları (salt okunur; önizleme)
 	Action string   // değiştiren eylem
 	Post   []string // eylemin dokunduğu ayar kartlarının okumaları (kontrol)
@@ -30,6 +30,16 @@ func (c Chain) Steps() []string {
 		return append(append([]string(nil), c.Flow...), c.Post...)
 	}
 	return append(append(append([]string(nil), c.Pre...), c.Action), c.Post...)
+}
+
+// settingFlow: "Kur" bir ayarın kendi düğmesiyse ve ayar bu eylemi içeren bir akış bildiriyorsa (`settings[].flow`) onun adımları, yoksa kartınki.
+func settingFlow(info []string, action, setting string) []string {
+	if setting != "" {
+		if steps := strings.Split(manifest.InfoGet(info, "setting."+setting+".flow"), ","); has(steps, action) {
+			return steps
+		}
+	}
+	return cardFlow(info, action)
 }
 
 // cardFlow: eylem bir kartın uygulama eylemiyse ve o kart bu eylemi içeren bir akış bildiriyorsa akışın adımları.
@@ -57,13 +67,17 @@ func cardFlow(info []string, action string) []string {
 // ChainPlan: zinciri manifestten çıkarır. İki tür vardır: bir ayar kartının uygulama eylemi ("Kur": düğme e/h onayıdır, sonunda kontrol) ve
 // kartı olmayan, önizlemesi (requires) bulunan e/h onaylı eylem ("Önizle ve uygula": e/h terminalde sorulur; yalnız `<kart>_kaldir` eyleminde sonunda o kart okunur). Yıkıcı eylem
 // ancak sunucu adı onayı istiyorsa ve bir karta bağlıysa kabul edilir (o onay terminalde elle verilir).
-func ChainPlan(info []string, action, platform string) (Chain, error) {
+// setting: düğmesine basılan ayar (boş: kartın ortak düğmesi); eylem o ayarın uygulama eylemi olmalıdır.
+func ChainPlan(info []string, action, platform, setting string) (Chain, error) {
 	c := Chain{Action: action}
+	if setting != "" && !has(strings.Split(manifest.InfoGet(info, "setting."+setting+".apply"), ","), action) {
+		return c, fmt.Errorf("'%s' bu eylemle (%s) uygulanan bir ayar değil.", setting, action)
+	}
 	if !Mutating(info, action) {
 		return c, errors.New("Zincir yalnız değişiklik yapan eylem içindir.")
 	}
 	reads, linked := affectedReads(info, action)
-	if flow := cardFlow(info, action); flow != nil {
+	if flow := settingFlow(info, action, setting); flow != nil {
 		for _, step := range flow {
 			if !manifest.ActionOnPlatform(info, step, platform) {
 				return c, fmt.Errorf("Akış adımı '%s' bu sunucunun platformuna uygulanmaz.", step)

@@ -64,7 +64,7 @@ func runTask(t *testing.T, a *App, dir string, chain bool, action string) (argv,
 	for _, n := range []string{"argv", "env", "fd3", "bitti"} {
 		os.Remove(filepath.Join(dir, n))
 	}
-	ts, code, err := a.openTaskX(chain, "web1", "demo", action, "", 24, 80)
+	ts, code, err := a.openTaskX(chain, "web1", "demo", action, "", "", 24, 80)
 	if err != nil {
 		t.Fatalf("%s: %d %v", action, code, err)
 	}
@@ -153,7 +153,7 @@ func TestSecretInputTaskRefusedWithoutSequence(t *testing.T) {
 	env := filepath.Join(a.serversDir, "web1", "server.env")
 	os.WriteFile(env, []byte("IP=127.0.0.1\nUSER=root\nPORT=22\n"), 0o600)
 	refused("Port knocking bu sunucu için kapalı")
-	if ts, code, err := a.openTaskX(false, "web1", "demo", "dizi", "", 24, 80); err == nil || code != http.StatusConflict {
+	if ts, code, err := a.openTaskX(false, "web1", "demo", "dizi", "", "", 24, 80); err == nil || code != http.StatusConflict {
 		if ts != nil {
 			endTask(t, ts)
 		}

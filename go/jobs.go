@@ -191,7 +191,7 @@ func (a *App) authorizeTerm(server, pkg, action, item string) (string, int, erro
 
 // authorizeChain: tek tık zinciri bir ayar kartının uygulama eylemi ya da "Önizle ve uygula" eylemi (ActionInfo.Review) için açılır. Önkoşul (önizleme) zincirin içinde koştuğundan burada
 // aranmaz; yürütücü her adımda bütün kapıları yeniden denetler. Yıkıcı eylemde sunucu adı onayını yürütücü terminalde ister (ChainPlan).
-func (a *App) authorizeChain(server, pkg, action, item string) (int, error) {
+func (a *App) authorizeChain(server, pkg, action, item, setting string) (int, error) {
 	if item != "" {
 		return http.StatusBadRequest, fmt.Errorf("zincir katalog öğesiyle kullanılmaz")
 	}
@@ -203,9 +203,13 @@ func (a *App) authorizeChain(server, pkg, action, item string) (int, error) {
 		if p.ID != pkg {
 			continue
 		}
-		card := false
+		card, own := false, setting == ""
 		for _, x := range p.Settings {
-			card = card || slices.Contains(x.ApplyVia, action)
+			applies := slices.Contains(x.ApplyVia, action)
+			card, own = card || applies, own || applies && x.ID == setting
+		}
+		if !own {
+			return http.StatusConflict, fmt.Errorf("bu eylem o ayarın uygulama eylemi değil")
 		}
 		for _, x := range p.Actions {
 			if x.ID != action {

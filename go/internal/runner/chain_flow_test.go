@@ -119,7 +119,7 @@ func runFlow(t *testing.T, o flowOpts) flowRun {
 		os.WriteFile(filepath.Join(tools, "ssh"), []byte("#!/bin/bash\ncase \"$*\" in *mktemp*) cat >/dev/null; printf /tmp/sshpocket-AbCdEfGh ;; esac\nexit 0\n"), 0o755)
 	}
 	pkg, info := flowInfo(t, append(edit, o.edit...)...)
-	plan, err := ChainPlan(info, "uygula", "")
+	plan, err := ChainPlan(info, "uygula", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,18 +159,18 @@ func runFlow(t *testing.T, o flowOpts) flowRun {
 
 func TestFlowPlan(t *testing.T) {
 	_, info := flowInfo(t)
-	c, err := ChainPlan(info, "uygula", "")
+	c, err := ChainPlan(info, "uygula", "", "")
 	if err != nil || !reflect.DeepEqual(c.Flow, []string{"hazirla", "kayit", "onizle", "uygula", "onayla"}) || !reflect.DeepEqual(c.Post, []string{"durum"}) || c.Ask || c.Pre != nil {
 		t.Fatalf("%+v %v", c, err)
 	}
 	// akıştaki diğer adımlar tek başına akışı başlatmaz
 	for _, a := range []string{"hazirla", "kayit", "onayla"} {
-		if c, err := ChainPlan(info, a, ""); err == nil && c.Flow != nil {
+		if c, err := ChainPlan(info, a, "", ""); err == nil && c.Flow != nil {
 			t.Errorf("%s akış başlatmamalı: %+v", a, c)
 		}
 	}
 	limited := append(append([]string(nil), info...), "action.onayla.platforms=baska")
-	if _, err := ChainPlan(limited, "uygula", "generic"); err == nil || !strings.Contains(err.Error(), "onayla") {
+	if _, err := ChainPlan(limited, "uygula", "generic", ""); err == nil || !strings.Contains(err.Error(), "onayla") {
 		t.Fatalf("platforma uymayan adım: %v", err)
 	}
 }
@@ -384,5 +384,23 @@ func TestRiskVarsLimitTheQuestion(t *testing.T) {
 	}
 	if r = runFlow(t, flowOpts{pending: "yes", risky: true, vars: "demo_totp=true", answer: "yanlis", edit: edit}); r.rc == 0 || strings.Contains(strings.Join(r.events, " "), "uygula") {
 		t.Errorf("yanlış ad uygulamayı durdurmalı: %d %v", r.rc, r.events)
+	}
+}
+
+// Ayar kendi akışını bildirmişse yalnız onun düğmesi o akışı koşar; kartın ortak düğmesi ve akışsız ayar kartınkini.
+func TestChainPlanUsesSettingFlow(t *testing.T) {
+	_, info := flowInfo(t, `"apply_via":["uygula"],`, `"apply_via":["uygula"],"flow":["onizle","uygula","onayla"],`,
+		`"settings":[`, `"settings":[{"id":"baska","card":"erisim","label":"B","var":"demo_totp","description":"d","apply_via":["uygula"],"state":{"action":"durum","key":"totp"}},`)
+	whole := []string{"hazirla", "kayit", "onizle", "uygula", "onayla"}
+	for setting, want := range map[string][]string{"totp": {"onizle", "uygula", "onayla"}, "baska": whole, "": whole} {
+		c, err := ChainPlan(info, "uygula", "", setting)
+		if err != nil || !slices.Equal(c.Flow, want) || !slices.Equal(c.Post, []string{"durum"}) {
+			t.Errorf("%q: %v %v %v", setting, c.Flow, c.Post, err)
+		}
+	}
+	for _, c := range [][2]string{{"uygula", "yok"}, {"hazirla", "totp"}} {
+		if _, err := ChainPlan(info, c[0], "", c[1]); err == nil || !strings.Contains(err.Error(), "uygulanan bir ayar değil") {
+			t.Errorf("%v: %v", c, err)
+		}
 	}
 }

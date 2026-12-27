@@ -34,7 +34,7 @@ func TestOpenChainTask(t *testing.T) {
 		{"yok", "apply", "", "sunucu yok"},
 		{"s1", "apply", "docker", "öğesiyle"},
 	} {
-		if ts, code, err := a.openTaskX(true, c.server, "demo", c.action, c.item, 24, 80); err == nil || ts != nil || code < 400 || !strings.Contains(err.Error(), c.want) {
+		if ts, code, err := a.openTaskX(true, c.server, "demo", c.action, c.item, "", 24, 80); err == nil || ts != nil || code < 400 || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %d %v", c, code, err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestOpenChainTask(t *testing.T) {
 		t.Fatalf("denetim günlüğü: %q", b)
 	}
 	// inceleme zinciri de aynı kapıdan açılır
-	ts2, code, err := a.openTaskX(true, "s1", "demo", "incele", "", 24, 80)
+	ts2, code, err := a.openTaskX(true, "s1", "demo", "incele", "", "", 24, 80)
 	if err != nil {
 		t.Fatalf("incele: %d %v", code, err)
 	}

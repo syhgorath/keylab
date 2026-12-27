@@ -218,7 +218,7 @@ func TestChainRefusesFreshLoginStep(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("paket geçersiz: %v", errs)
 	}
-	if _, err := ChainPlan(info, "onayla", ""); err == nil || !strings.Contains(err.Error(), "yeni giriş ister") {
+	if _, err := ChainPlan(info, "onayla", "", ""); err == nil || !strings.Contains(err.Error(), "yeni giriş ister") {
 		t.Fatalf("zincirlenmemeli: %v", err)
 	}
 }

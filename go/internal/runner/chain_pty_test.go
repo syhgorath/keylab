@@ -48,7 +48,7 @@ if [ "$pb" = preview ]; then : > "$CHAIN_HOLD.basladi"; i=0; while [ ! -f "$CHAI
 		t.Setenv("CHAIN_FAIL", "")
 		t.Setenv("CHAIN_HOLD", hold)
 		pkg, info := chainInfo(t)
-		plan, err := ChainPlan(info, "baska", "")
+		plan, err := ChainPlan(info, "baska", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
