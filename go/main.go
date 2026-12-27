@@ -146,16 +146,18 @@ func (s Server) sshCmd() string {
 }
 
 // copyCmd: panoya kopyalanan komut. Knock etkinse önce kendi vuruşunu gönderir (zincirleme), böylece yapıştırıldığı anda geçerli olur.
-// Misafir modda dizi şifreli kasadadır, ayrı süreç okuyamaz: komut yalnız ssh'tır, vuruşu arayüz uygulamadan gönderir (copyKnocks).
+// Dizi şifreli kasadaysa ayrı süreç okuyamaz: komut yalnız ssh'tır, vuruşu arayüz uygulamadan gönderir (copyKnocks).
 func (a *App) copyCmd(s Server) string {
-	if !s.Knock || copyKnocks(s) {
+	if !s.Knock || a.copyKnocks(s) {
 		return s.sshCmd()
 	}
 	return fmt.Sprintf("%s servers -servers %s knock-send %s && %s", shQuote(selfExe()), shQuote(a.serversDir), shQuote(s.Name), s.sshCmd())
 }
 
 // copyKnocks: kopyalanan komutun vuruşu komutta değil, uygulamadan gönderilir.
-func copyKnocks(s Server) bool { return s.Knock && platform.GuestMode() }
+func (a *App) copyKnocks(s Server) bool {
+	return s.Knock && (platform.GuestMode() || a.vaultM().inUse())
+}
 
 func defaultStateDir() string {
 	if d := envx.Get("STATE_DIR"); d != "" {
@@ -288,13 +290,19 @@ func newApp(ln net.Listener, sd, cd, st string, stale staleReport, traceCleanup,
 	_, _ = rand.Read(bb)
 	app := &App{serversDir: sd, compDir: cd, stateDir: st, token: hex.EncodeToString(tb), bootTok: hex.EncodeToString(bb), host: ln.Addr().String(), up: map[string]bool{}, conn: map[string]string{}, jobs: map[string]*Job{}}
 	app.stale = stale
+	app.ownAgent = agentStop != nil
 	app.loadUISettings()
 	sessionStop, serr := sshsession.Init()
 	if serr != nil {
 		fmt.Fprintln(os.Stderr, "Uyarı: ortak SSH oturumu kapalı (geçici klasör kurulamadı):", serr)
 	}
-	app.addCleanup("sessions", sessionStop) // açık ortak bağlantılar önce kapanır
-	app.addCleanup("agent", agentStop)      // önce özel ajanı kapat, sonra geçici klasörü sil
+	app.addCleanup("sessions", func() { // kasa kilitlenir (yüklediği anahtarlar ajandan çıkar), açık ortak bağlantılar kapanır
+		app.vaultM().lock()
+		if sessionStop != nil {
+			sessionStop()
+		}
+	})
+	app.addCleanup("agent", agentStop) // önce özel ajanı kapat, sonra geçici klasörü sil
 	app.addCleanup("tmp", traceCleanup)
 	return app
 }

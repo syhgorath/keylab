@@ -42,7 +42,14 @@ func (a *App) createServer(name, host, user, port, osID string) (int, error) {
 		}
 		return http.StatusInternalServerError, err
 	}
+	a.vaultM().forget(name) // aynı adla daha önce silinmiş bir sunucudan kasada kayıt kalmış olabilir
 	return 0, nil
+}
+
+// serverGone: sunucunun klasörü artık yok mu.
+func (a *App) serverGone(name string) bool {
+	_, err := os.Lstat(filepath.Join(a.serversDir, name))
+	return os.IsNotExist(err)
 }
 
 // serverTaskCmd: sunucu hazırlık görevinin komutu ve kapıları; görev terminalinde koşar (parola istemleri terminalde).

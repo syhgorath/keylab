@@ -45,6 +45,7 @@ func runCommand(args []string) int {
 	chain := fs.Bool("chain", false, "tek tık zinciri: önizleme → eylem → kontrol; sudo parolası bir kez sorulur")
 	setting := fs.String("setting", "", "zincir: yalnız bu ayarın akışı (kendi akışı yoksa kartınki)")
 	knockFD := fs.Uint("knock-fd", 0, "iç kullanım: knock dizisinin okunacağı devralınmış boru")
+	sudoFD := sudoFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -55,6 +56,11 @@ func runCommand(args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return runner.Refused
 		}
+	}
+	sudo, err := runner.SudoFromPipe(uintptr(*sudoFD))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return runner.Refused
 	}
 	if fs.NArg() != 3 || *servers == "" || *comps == "" {
 		fmt.Fprintln(os.Stderr, "kullanım: keylab run -servers <klasör> -components <klasör> [-state <klasör>] [-set ad=değer]… <paket> <eylem> <sunucu>")
@@ -79,8 +85,13 @@ func runCommand(args []string) int {
 		Chain:         *chain,
 		Setting:       *setting,
 		Secrets:       secrets,
+		Sudo:          sudo,
 	}
 	return cli.Run(fs.Arg(0), fs.Arg(1), fs.Arg(2))
+}
+
+func sudoFlag(fs *flag.FlagSet) *uint {
+	return fs.Uint("sudo-fd", 0, "iç kullanım: kasadaki sudo parolasının okunacağı devralınmış boru")
 }
 
 // secretCommand: keylab secret -servers <klasör> -components <klasör> <paket> <kart> <sunucu>: kartın parolasını panoya kopyalar.
@@ -88,8 +99,14 @@ func secretCommand(args []string) int {
 	fs := flag.NewFlagSet("secret", flag.ContinueOnError)
 	servers := fs.String("servers", "", "sunucular klasörü")
 	comps := fs.String("components", "", "components klasörü")
+	sudoFD := sudoFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	sudo, err := runner.SudoFromPipe(uintptr(*sudoFD))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return runner.Refused
 	}
 	if fs.NArg() != 3 || *servers == "" || *comps == "" {
 		fmt.Fprintln(os.Stderr, "kullanım: keylab secret -servers <klasör> -components <klasör> <paket> <kart> <sunucu>")
@@ -98,7 +115,7 @@ func secretCommand(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	cli := &runner.CLI{ComponentsDir: *comps, LockPath: filepath.Join(filepath.Dir(filepath.Clean(*comps)), "components.lock"), ServersDir: *servers,
-		Ctx: ctx, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+		Ctx: ctx, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Sudo: sudo}
 	return cli.CopySecret(fs.Arg(0), fs.Arg(1), fs.Arg(2), runner.SecretHold)
 }
 

@@ -123,6 +123,26 @@ func TestOptionsOnlyForActiveTarget(t *testing.T) {
 	}
 }
 
+// Kasa kilidi: her bağlantı `stop` alır (açık terminaller kopmaz), `exit` almaz ve yolu kaybolur; durdurulamayan canlı bağlantı kapatılır.
+func TestStopAll(t *testing.T) {
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
+	os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho \"$*\" >> \"$STOP_LOG\"\ncase \"$*\" in *'-O stop'*) exit \"$STOP_RC\" ;; esac\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("STOP_LOG", log)
+	for rc, want := range map[string]int{"0": 0, "1": 2} {
+		t.Setenv("STOP_RC", rc)
+		t.Setenv(EnvDir, shortDir(t))
+		os.Remove(log)
+		staleSocket(t, Path("u", "h", "22"))
+		staleSocket(t, Path("u", "h2", "22"))
+		StopAll()
+		b, _ := os.ReadFile(log)
+		if strings.Count(string(b), "-O stop") != 2 || strings.Count(string(b), "-O exit") != want || Active("u", "h", "22") || Active("u", "h2", "22") {
+			t.Errorf("stop=%s:\n%s", rc, b)
+		}
+	}
+}
+
 func TestInitAndCleanup(t *testing.T) {
 	t.Setenv(EnvDir, "")
 	done, err := Init()

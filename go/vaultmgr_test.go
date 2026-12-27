@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"keylab/internal/platform"
 	"keylab/internal/servers"
 	"keylab/internal/vault"
 	"net/http"
@@ -21,6 +22,10 @@ type vaultFx struct {
 	clock   time.Time
 	added   map[string]string // anahtar yolu → passphrase (ajana eklenenler)
 	cleared int
+	private bool
+	busy    bool
+	closed  int             // ortak oturumlar kaç kez kapatıldı
+	kc      kcFake          // normal modun Keychain'i
 	okPass  map[string]bool // addKey hangi passphrase'i kabul eder
 }
 
@@ -48,6 +53,13 @@ func newVaultFx(t *testing.T) *vaultFx {
 		return nil
 	}
 	m.clearAgent = func() { f.cleared++; f.added = map[string]string{} }
+	f.private, f.kc = true, kcFake{}
+	m.private = func() bool { return f.private }
+	m.ownAgent = m.private
+	m.removeKey = func(key string) { delete(f.added, key) }
+	m.busy = func() bool { return f.busy }
+	m.closeSessions = func() { f.closed++ }
+	m.keychain = func() platform.Secrets { return f.kc }
 	a.vm = m
 	f.a, f.m = a, m
 	return f

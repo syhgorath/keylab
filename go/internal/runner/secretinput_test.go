@@ -74,7 +74,7 @@ func gizliKos(t *testing.T, action, typed, sudoPW, scriptRC string, knock func()
 	state := t.TempDir()
 	var buf bytes.Buffer
 	ec := &ExecCtx{PkgDir: pkg, BinDir: w.bin, Server: "srv", Host: "10.0.0.5", User: "deploy", Port: "22", Key: w.key, Prefix: "SRV", Profile: "ubuntu-26.04",
-		Gates: &Gates{StateDir: state}, KnownHosts: w.known, Stderr: &buf, Stdout: &buf, Ctx: context.Background(), Stdin: strings.NewReader(typed), Knock: knock}
+		Gates: &Gates{StateDir: state}, KnownHosts: w.known, Stderr: &buf, Stdout: &buf, Ctx: context.Background(), Stdin: strings.NewReader(typed), Knock: knock, savedSudo: savedSudoForTest}
 	ec.autoYes = true
 	r := gizliKosu{res: ExecAction(ec, info, "demo", "0.1.0", action)}
 	read := func(n string) string { b, _ := os.ReadFile(p(n)); return string(b) }

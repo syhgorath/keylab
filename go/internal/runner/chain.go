@@ -374,10 +374,28 @@ func resultValue(result []string, key string) string {
 	return ""
 }
 
-// becomePassword: sudo parolasını bu koşuda BİR KEZ sorar (terminalde yankısız). Boş yanıt: sunucu parola istemiyor.
+// becomePassword: sudo parolasını bu koşuda BİR KEZ alır: kasadan geldiyse sunucuda tek başına denenir, kabul edilmezse ya da kasada yoksa
+// terminalde (yankısız) sorulur. Boş yanıt: sunucu parola istemiyor.
 func (ec *ExecCtx) becomePassword() (string, error) {
 	if ec.secretAsked {
 		return ec.secret, nil
+	}
+	if pw := ec.savedSudo; pw != "" {
+		ec.savedSudo = "" // en çok bir kez denenir: art arda yanlış parola hesabı kilitleyebilir
+		rc, _ := ec.trySudo(pw)
+		if err := ec.ctx().Err(); err != nil {
+			return "", errors.New("İptal edildi.")
+		}
+		switch rc {
+		case 0:
+			ec.say("🔑 Sudo parolası şifreli kasadan alındı.\n")
+			ec.secret, ec.secretAsked, ec.sudoProven = pw, true, true
+			return pw, nil
+		case 255:
+			ec.say("⚠️  Kasadaki sudo parolası denenemedi (ssh bağlantısı kurulamadı).\n")
+		default:
+			ec.say("⚠️  Kasadaki sudo parolası sunucuda kabul edilmedi; değiştiyse kasadaki kaydı yenileyin (Ayarlar > Şifreli kasa).\n")
+		}
 	}
 	restore, err := echoOff(ec.Stdin)
 	if err != nil {

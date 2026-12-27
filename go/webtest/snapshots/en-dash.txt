@@ -609,11 +609,13 @@
     <div class="card" hidden="" id="vault-card">
       <div class="card-head">
         <h2 data-i18n="vault_card">
-          "Encrypted passphrase vault"
+          "Encrypted vault"
         <span class="hint" id="vault-state">
       <div class="card-body">
         <div class="hint small muted" data-i18n="vault_card_desc">
-          "SSH key passphrases are kept on this USB in a vault encrypted with a master password (AES-256-GCM). You type the master password at startup; keys are loaded only into this session's private agent and actions do not ask for passphrases. If you forget the master password the vault cannot be opened (no recovery)."
+          "The key passphrase, the knock sequence and, if you want, the sudo password are kept in one file encrypted with a master password (AES-256-GCM). KeyLab asks for the master password at every start and after inactivity. If you forget it the vault cannot be opened (no recovery). Do not put your two-factor setup key or recovery codes here."
+        <div class="hint small muted" data-i18n="vault_kc" hidden="" id="vault-kc">
+          "The vault is optional: without one you keep using the Keychain. Existing Keychain entries are not deleted; they stay on this Mac even while the vault is locked."
         <div hidden="" id="vault-new">
           <div class="field">
             <label data-i18n="vault_pw" for="vault-new-pw">
@@ -628,17 +630,23 @@
               "Create vault"
         <div hidden="" id="vault-open">
           <div class="flabel" data-i18n="vault_stored_h">
-            "Passphrases in the vault"
+            "Stored in the vault"
           <ul class="vault-list" id="vault-stored">
           <div class="frow2">
             <select aria-label="Server" data-i18n-aria="vault_srv" id="vault-srv">
             <input aria-label="Key passphrase" autocomplete="off" class="vault-pp" data-i18n-aria="vault_pp_ph" data-i18n-placeholder="vault_pp_ph" id="vault-pp" placeholder="Key passphrase" spellcheck="false" type="password">
-            <button class="btn sm" data-i18n="vault_add" id="vault-add" type="button">
-              "Add to vault"
           <div class="frow2">
             <input aria-label="Knock sequence (optional): e.g. 7000,8000,9000" autocomplete="off" class="vault-pp" data-1p-ignore="true" data-i18n-aria="vault_knock_ph" data-i18n-placeholder="vault_knock_ph" data-lpignore="true" id="vault-knock" placeholder="Knock sequence (optional): e.g. 7000,8000,9000" spellcheck="false" type="password">
+          <div class="frow2">
+            <input aria-label="Sudo password (optional)" autocomplete="off" class="vault-pp" data-1p-ignore="true" data-i18n-aria="vault_sudo_ph" data-i18n-placeholder="vault_sudo_ph" data-lpignore="true" id="vault-sudo" placeholder="Sudo password (optional)" spellcheck="false" type="password">
           <div class="hint small muted" data-i18n="vault_add_hint">
             "A passphrase is first tested against the key; it is not saved if it is wrong. If you also enter a knock sequence (the server opens its SSH port by port knocking) it is added to the vault too; both are optional."
+          <div class="hint small muted" data-i18n="vault_sudo_hint">
+            "Add the sudo password only for the servers you want; otherwise it is asked in the terminal every time. The stored password only saves you typing it, confirmation questions stay."
+          <div class="hint small vault-warn" hidden="" id="vault-sudo-warn" role="status">
+          <div class="frow2">
+            <button class="btn sm" data-i18n="vault_add" id="vault-add" type="button">
+              "Add to vault"
           <div class="frow2">
             <span class="small muted" id="vault-idle">
             <button class="btn sm" data-i18n="vault_lock_now" id="vault-lock-now" type="button">
@@ -661,6 +669,17 @@
             <div class="frow2">
               <button class="btn sm" data-i18n="vault_chg_go" id="vault-chg-go" type="button">
                 "Change password"
+          <details class="vault-chg">
+            <summary data-i18n="vault_del">
+              "Remove the vault"
+            <div class="hint small muted" id="vault-del-desc">
+            <div class="field">
+              <label data-i18n="vault_pw" for="vault-del-pw">
+                "Master password"
+              <input autocomplete="off" id="vault-del-pw" spellcheck="false" type="password">
+            <div class="frow2">
+              <button class="btn sm dangerbtn" data-i18n="vault_del_go" id="vault-del-go" type="button">
+                "Delete vault"
         <div class="small vault-msg" id="vault-msg" role="status">
     <div class="card" id="appupd-card">
       <div class="card-head">

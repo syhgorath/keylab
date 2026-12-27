@@ -8,11 +8,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +115,14 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item, setting string, r
 		extra = []*os.File{pipe} // çocukta fd 3
 		argv = append([]string{argv[0], argv[1], "-knock-fd", "3"}, argv[2:]...)
 	}
+	rest, sudo, err := a.sudoArg(server, argv[2:], len(extra))
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	if sudo != nil {
+		defer sudo.Close()
+		extra, argv = append(extra, sudo), append(argv[:2:2], rest...)
+	}
 
 	kind := "task:"
 	if chain {
@@ -124,6 +134,20 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item, setting string, r
 		ts.markSecret()
 	}
 	return ts, code, err
+}
+
+// sudoArg: sunucunun sudo parolası kasadaysa boruya koyar ve argümanların başına tanıtıcısını ekler (before: borudan önce verilen dosya sayısı).
+// Kasada yoksa dosya nil'dir ve parola eskisi gibi terminalde sorulur.
+func (a *App) sudoArg(server string, args []string, before int) ([]string, *os.File, error) {
+	pw := a.vaultM().sudoFor(server)
+	if pw == "" {
+		return args, nil, nil
+	}
+	f, err := runner.SecretPipe(pw, "")
+	if err != nil {
+		return nil, nil, errors.New("sudo parolası göreve iletilemedi")
+	}
+	return append([]string{"-sudo-fd", strconv.Itoa(3 + before)}, args...), f, nil
 }
 
 // knockPipe: sunucunun kayıtlı knock dizisini görev sürecine verilecek boruya koyar. Dizi komut satırına ve ortama yazılmaz; misafir modda
@@ -356,6 +380,14 @@ func (a *App) openSecret(server, pkg, card string, rows, cols uint16) (*TermSess
 		return nil, http.StatusInternalServerError, err
 	}
 	root := filepath.Dir(a.compDir)
-	args := []string{"secret", "-servers", a.serversDir, "-components", a.compDir, pkg, card, server}
-	return a.startTask(server, pkg, "secret", pkg+" · parola", "secret:"+pkg+"."+card, taskProgram(exe), args, root, rows, cols)
+	args, sudo, err := a.sudoArg(server, []string{"-servers", a.serversDir, "-components", a.compDir, pkg, card, server}, 0)
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	var extra []*os.File
+	if sudo != nil {
+		defer sudo.Close()
+		extra = []*os.File{sudo}
+	}
+	return a.startTask(server, pkg, "secret", pkg+" · parola", "secret:"+pkg+"."+card, taskProgram(exe), append([]string{"secret"}, args...), root, rows, cols, extra...)
 }

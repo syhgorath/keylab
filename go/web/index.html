@@ -299,26 +299,36 @@
         </div>
       </div>
       <div class="card" id="vault-card" hidden>
-        <div class="card-head"><h2 data-i18n="vault_card">Şifreli passphrase kasası</h2><span class="hint" id="vault-state"></span></div>
+        <div class="card-head"><h2 data-i18n="vault_card">Şifreli kasa</h2><span class="hint" id="vault-state"></span></div>
         <div class="card-body">
-          <div class="hint small muted" data-i18n="vault_card_desc">SSH anahtar passphrase'leri bu USB'de, ana parolayla şifreli bir kasada durur (AES-256-GCM). Açılışta ana parolayı yazarsınız; anahtarlar yalnızca bu oturumun özel ajanına yüklenir, eylemler parola sormaz. Ana parolayı unutursanız kasa açılamaz (kurtarma yolu yok).</div>
+          <div class="hint small muted" data-i18n="vault_card_desc">Anahtar passphrase'i, knock dizisi ve isterseniz sudo parolası ana parolayla şifreli tek dosyada durur (AES-256-GCM). KeyLab her açılışta ve boşta kalınca ana parolayı sorar. Unutursanız kasa açılamaz (kurtarma yolu yok). İki adımlı giriş anahtarını ve kurtarma kodlarını buraya yazmayın.</div>
+          <div class="hint small muted" id="vault-kc" data-i18n="vault_kc" hidden>Kasa isteğe bağlıdır: oluşturmazsanız Keychain ile devam edersiniz. Keychain'de kayıtlı olanlar silinmez; kasa kilitliyken de bu Mac'te durur.</div>
           <div id="vault-new" hidden>
             <div class="field"><label for="vault-new-pw" data-i18n="vault_pw">Ana parola</label><input type="password" id="vault-new-pw" autocomplete="new-password" spellcheck="false"></div>
             <div class="field"><label for="vault-new-pw2" data-i18n="vault_pw2">Ana parola (tekrar)</label><input type="password" id="vault-new-pw2" autocomplete="new-password" spellcheck="false"></div>
             <div class="frow2"><button class="btn primary sm" id="vault-create" type="button" data-i18n="vault_create">Kasa oluştur</button></div>
           </div>
           <div id="vault-open" hidden>
-            <div class="flabel" data-i18n="vault_stored_h">Kasadaki passphrase'ler</div>
+            <div class="flabel" data-i18n="vault_stored_h">Kasadaki kayıtlar</div>
             <ul class="vault-list" id="vault-stored"></ul>
-            <div class="frow2"><select id="vault-srv" aria-label="Sunucu" data-i18n-aria="vault_srv"></select><input type="password" id="vault-pp" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Anahtar passphrase'i" data-i18n-placeholder="vault_pp_ph" aria-label="Anahtar passphrase'i" data-i18n-aria="vault_pp_ph"><button class="btn sm" id="vault-add" type="button" data-i18n="vault_add">Kasaya ekle</button></div>
+            <div class="frow2"><select id="vault-srv" aria-label="Sunucu" data-i18n-aria="vault_srv"></select><input type="password" id="vault-pp" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Anahtar passphrase'i" data-i18n-placeholder="vault_pp_ph" aria-label="Anahtar passphrase'i" data-i18n-aria="vault_pp_ph"></div>
             <div class="frow2"><input type="password" id="vault-knock" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Knock dizisi (isteğe bağlı): ör. 7000,8000,9000" data-i18n-placeholder="vault_knock_ph" aria-label="Knock dizisi" data-i18n-aria="vault_knock_ph" data-lpignore="true" data-1p-ignore="true"></div>
+            <div class="frow2"><input type="password" id="vault-sudo" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Sudo parolası (isteğe bağlı)" data-i18n-placeholder="vault_sudo_ph" aria-label="Sudo parolası (isteğe bağlı)" data-i18n-aria="vault_sudo_ph" data-lpignore="true" data-1p-ignore="true"></div>
             <div class="hint small muted" data-i18n="vault_add_hint">Eklenen passphrase önce anahtarı gerçekten açıyor mu diye denenir; yanlışsa kaydedilmez. Knock dizisini de yazarsanız (sunucu SSH portunu port vuruşuyla açıyorsa) kasaya o da eklenir; ikisi de isteğe bağlıdır.</div>
+            <div class="hint small muted" data-i18n="vault_sudo_hint">Sudo parolasını yalnız istediğiniz sunucu için ekleyin; eklemezseniz her işlemde terminalde sorulur. Kasadaki parola yalnız yazma adımını kaldırır, onay soruları aynen kalır.</div>
+            <div class="hint small vault-warn" id="vault-sudo-warn" role="status" hidden></div>
+            <div class="frow2"><button class="btn sm" id="vault-add" type="button" data-i18n="vault_add">Kasaya ekle</button></div>
             <div class="frow2"><span class="small muted" id="vault-idle"></span><button class="btn sm" id="vault-lock-now" type="button" data-i18n="vault_lock_now">Şimdi kilitle</button></div>
             <details class="vault-chg"><summary data-i18n="vault_chg">Ana parolayı değiştir</summary>
               <div class="field"><label for="vault-old-pw" data-i18n="vault_old">Mevcut ana parola</label><input type="password" id="vault-old-pw" autocomplete="current-password" spellcheck="false"></div>
               <div class="field"><label for="vault-chg-pw" data-i18n="vault_new">Yeni ana parola</label><input type="password" id="vault-chg-pw" autocomplete="new-password" spellcheck="false"></div>
               <div class="field"><label for="vault-chg-pw2" data-i18n="vault_pw2">Ana parola (tekrar)</label><input type="password" id="vault-chg-pw2" autocomplete="new-password" spellcheck="false"></div>
               <div class="frow2"><button class="btn sm" id="vault-chg-go" type="button" data-i18n="vault_chg_go">Parolayı değiştir</button></div>
+            </details>
+            <details class="vault-chg"><summary data-i18n="vault_del">Kasayı kaldır</summary>
+              <div class="hint small muted" id="vault-del-desc"></div>
+              <div class="field"><label for="vault-del-pw" data-i18n="vault_pw">Ana parola</label><input type="password" id="vault-del-pw" autocomplete="off" spellcheck="false"></div>
+              <div class="frow2"><button class="btn sm dangerbtn" id="vault-del-go" type="button" data-i18n="vault_del_go">Kasayı sil</button></div>
             </details>
           </div>
           <div class="small vault-msg" id="vault-msg" role="status"></div>
@@ -662,7 +672,7 @@
   <form class="vault-lock-card" id="vault-lock-form" autocomplete="off">
     <div class="privacy-lock-ico" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></div>
     <h3 id="vault-lock-h" data-i18n="vault_lock_h">KeyLab kilitli</h3>
-    <p class="small muted" data-i18n="vault_lock_sub">Devam etmek için ana parolayı yazın. Anahtar passphrase'leri bu parolayla şifreli kasada durur.</p>
+    <p class="small muted" data-i18n="vault_lock_sub">Devam etmek için ana parolayı yazın. Kayıtlı parolalarınız bu parolayla şifreli kasada durur.</p>
     <div class="field vault-lock-field"><label for="vault-lock-pw" data-i18n="vault_pw">Ana parola</label><input type="password" id="vault-lock-pw" autocomplete="current-password" spellcheck="false"></div>
     <div class="small vault-lock-err" id="vault-lock-err" role="alert"></div>
     <button class="btn primary" id="vault-lock-go" type="submit" data-i18n="vault_unlock">Kilidi aç</button>

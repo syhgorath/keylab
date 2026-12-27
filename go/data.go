@@ -130,7 +130,8 @@ type App struct {
 	updateTargetFn    func() (string, string)    // nil: gerçek .app yolu
 	verifyAppFn       func(string) error         // nil: platform.CodesignVerify
 	relaunchFn        func(string) error         // nil: platform.RelaunchApp
-	vmOnce            sync.Once                  // şifreli passphrase kasası yöneticisi (bkz. vaultmgr.go)
+	ownAgent          bool                       // SSH_AUTH_SOCK KeyLab'ın başlattığı özel ajanı gösteriyor (yalnız o zaman bütünüyle boşaltılabilir)
+	vmOnce            sync.Once                  // şifreli kasa yöneticisi (bkz. vaultmgr.go)
 	vm                *vaultMgr
 	jobs              map[string]*Job
 	bmu               sync.Mutex         // toplu işlem durumu

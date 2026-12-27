@@ -19,6 +19,9 @@ const KeychainService = platform.KeychainService
 // KnockAccount, knock_account.
 func KnockAccount(prefix string) string { return "USBMonitor_" + prefix + "_Knock" }
 
+// SudoAccount: sunucudaki sudo parolasının hesabı. Yalnız şifreli kasada durur (Keychain'e yazılmaz) ve kullanıcı eklemedikçe yoktur.
+func SudoAccount(prefix string) string { return "USBMonitor_" + prefix + "_Sudo" }
+
 // PassphraseAccount, ssh_keychain_account.
 func PassphraseAccount(prefix string) string { return "USBMonitor_" + prefix + "_Passphrase" }
 

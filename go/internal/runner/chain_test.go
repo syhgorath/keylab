@@ -96,7 +96,7 @@ func runTestChain(t *testing.T, action, stdin, fail string) chainRun {
 	var out bytes.Buffer
 	r := chainRun{state: t.TempDir()}
 	ec := &ExecCtx{PkgDir: pkg, BinDir: w.bin, Server: "srv", Host: "10.0.0.5", User: "deploy", Port: "22", Key: w.key, Prefix: "SRV", Profile: "ubuntu-26.04",
-		Gates: &Gates{StateDir: r.state}, KnownHosts: w.known, Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &out, Ctx: context.Background()}
+		Gates: &Gates{StateDir: r.state}, KnownHosts: w.known, Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &out, Ctx: context.Background(), savedSudo: savedSudoForTest}
 	r.rc = ec.runChain(info, "demo", "0.1.0", plan, func(a string, res ExecResult) { r.recorded = append(r.recorded, a) })
 	r.out = out.String()
 	if b, err := os.ReadFile(log); err == nil {

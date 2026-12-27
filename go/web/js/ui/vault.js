@@ -1,8 +1,9 @@
-/* KeyLab — şifreli passphrase kasası arayüzü (API: bkz. vault_api.go; çekirdek: internal/vault).
+/* KeyLab — şifreli kasa arayüzü (API: bkz. vault_api.go; çekirdek: internal/vault).
    - Açılışta kasa dosyası var ve kilitliyse tam ekran GİRİŞ perdesi (#vault-lock): ana parola doğruysa kasadaki passphrase'ler özel ajana yüklenir.
    - Oturum ortasında sunucu 423 verirse (boşta kilit / başka sekmeden kilit) perde yeniden iner; açık pencereler ve çalışan işler yerinde kalır.
    - Üstbilgideki anahtar düğmesi kasayı kilitler; Ayarlar > Kasa kartı: oluştur, passphrase ekle/sil, ana parolayı değiştir.
-   Bu GERÇEK bir kilittir (gizlilik perdesinden [privacy.js] farklı): ana parola olmadan kasadaki passphrase'ler ve ajandaki anahtarlar yoktur.
+   - Misafir (USB) modda Keychain'in yerini tutar; normal modda isteğe bağlıdır (kasa yoksa Keychain).
+   Bu GERÇEK bir kilittir (gizlilik perdesinden [privacy.js] farklı): ana parola olmadan kasadaki kayıtlar ve kasanın ajana yüklediği anahtarlar yoktur.
    Parolalar yalnız istek gövdesinde gider; alanlar her işlemden sonra temizlenir; yanıtlar sır içermez. */
 import { $, t, toast } from "../lib/util.js";
 import { appState } from "../state.js";
@@ -84,32 +85,43 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
     const card = $("#vault-card"); if (!card) return;
     // sunucu sayfası "kasada kayıtlı" rozetini buradan okur; değişince sayfa yeniden çizilsin
     const was = (appState.vaultStored || []).join(","), now = st.available && st.unlocked ? (st.stored || []) : [];
-    appState.vaultStored = now; if (now.join(",") !== was) window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
+    appState.vaultStored = now; appState.vaultKnock = st.available && st.unlocked ? (st.knock || []) : [];
+    if (now.join(",") !== was) window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
     card.hidden = !st.available;
     $("#vault-lock-btn").hidden = !(st.available && st.unlocked);
     if (!st.available) return;
     $("#vault-new").hidden = st.exists;
     $("#vault-open").hidden = !(st.exists && st.unlocked);
+    $("#vault-kc").hidden = !!st.private || st.exists;
     $("#vault-state").textContent = !st.exists ? t("vault_s_none", "kasa yok") : st.unlocked ? t("vault_s_open", "açık") : t("vault_s_locked", "kilitli");
     if (!(st.exists && st.unlocked)) return;
     const ul = $("#vault-stored"); ul.textContent = "";
     // kasadaki kayıtlar: sunucu başına passphrase ve/ya da knock dizisi (değerler asla gösterilmez)
-    const names = [...new Set([...(st.stored || []), ...(st.knock || [])])].sort();
+    const names = [...new Set([...(st.stored || []), ...(st.knock || []), ...(st.sudo || [])])].sort();
     for (const n of names) {
       const li = document.createElement("li");
       const nm = document.createElement("span"); nm.className = "mono"; nm.textContent = n;
       const tags = document.createElement("span"); tags.className = "small muted";
-      tags.textContent = [(st.stored || []).includes(n) ? t("vault_tag_pp", "passphrase") : "", (st.knock || []).includes(n) ? t("vault_tag_knock", "knock") : ""].filter(Boolean).join(" + ");
+      tags.textContent = [(st.stored || []).includes(n) ? t("vault_tag_pp", "passphrase") : "", (st.knock || []).includes(n) ? t("vault_tag_knock", "knock") : "", (st.sudo || []).includes(n) ? t("vault_tag_sudo", "sudo") : ""].filter(Boolean).join(" + ");
       const acts = document.createElement("span"); acts.className = "vault-acts";
       if ((st.stored || []).includes(n)) { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.textContent = t("vault_rm", "Sil"); b.dataset.srv = n; acts.append(b); }
       if ((st.knock || []).includes(n)) { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.textContent = t("vault_rm_knock", "Knock'u sil"); b.dataset.knockRm = n; acts.append(b); }
+      if ((st.sudo || []).includes(n)) { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.textContent = t("vault_rm_sudo", "Sudo'yu sil"); b.dataset.sudoRm = n; acts.append(b); }
       li.append(nm, tags, acts); ul.append(li);
     }
-    if (!names.length) { const li = document.createElement("li"); li.className = "muted small"; li.textContent = t("vault_none_stored", "Henüz passphrase eklenmedi."); ul.append(li); }
+    if (!names.length) { const li = document.createElement("li"); li.className = "muted small"; li.textContent = t("vault_none_stored", "Henüz kayıt eklenmedi."); ul.append(li); }
     const sel = $("#vault-srv"); const keep = sel.value; sel.textContent = "";
     for (const s of getServers()) { const o = document.createElement("option"); o.value = s.name || s; o.textContent = s.name || s; sel.append(o); }
     if (keep) sel.value = keep;
+    warnSudo();
+    $("#vault-del-desc").textContent = st.private ? t("vault_del_desc_usb", "Kasa dosyası silinir ve geri getirilemez. Kasada knock dizisi varsa silinmez: önce dizileri not edip kasadan silin.") : t("vault_del_desc", "Kasa dosyası silinir ve geri getirilemez. Knock dizileri önce Keychain'e taşınır; passphrase ve sudo parolaları taşınmaz, yeniden sorulur.");
     $("#vault-idle").textContent = st.idleMin > 0 ? fmt(t("vault_idle_n", "{n} dk işlem yapılmazsa kilitlenir"), { n: st.idleMin }) : t("vault_idle_off", "otomatik kilit kapalı");
+  }
+  // sudo parolası yazılırken: sunucuda iki adımlı giriş işaretli değilse uyarı (eklemeyi engellemez)
+  function warnSudo() {
+    const el = $("#vault-sudo-warn"), s = $("#vault-srv").value;
+    el.hidden = !($("#vault-sudo").value && (st.no2fa || []).includes(s));
+    el.textContent = el.hidden ? "" : "⚠ " + fmt(t("vault_sudo_warn", "{s}: iki adımlı giriş işaretli değil. Kasa açıkken bu bilgisayarı ele geçiren biri sunucuda hem oturum hem root yetkisi alır. Önce iki adımlı girişi kurmanız önerilir."), { s });
   }
   const msg = (text, bad) => { const el = $("#vault-msg"); el.textContent = text || ""; el.classList.toggle("bad", !!bad); };
   const errText = r => r.status === 401 ? t("vault_wrong", "Ana parola yanlış.") : r.status === 429 ? fmt(t("vault_wait", "Çok fazla yanlış deneme; {n} sn bekleyin."), { n: r.data.retryAfter || 1 }) : (r.data.error || t("vault_err", "İşlem başarısız."));
@@ -128,13 +140,13 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
     const r = await post("/api/vault/create", { password: a });
     $("#vault-new-pw").value = ""; $("#vault-new-pw2").value = "";
     if (!r.ok) { msg(errText(r), true); return; }
-    msg(t("vault_created", "Kasa oluşturuldu ve açık. Anahtar passphrase'lerini aşağıdan ekleyin."), false); await refresh();
+    msg(t("vault_created", "Kasa oluşturuldu ve açık. Kayıtlarınızı aşağıdan ekleyin."), false); await refresh();
   }
   // Kasaya ekle: passphrase ve/ya da knock dizisi (ikisi de isteğe bağlı, biri gerekli). Passphrase önce gerçek ssh-add ile doğrulanır; knock dizisi
   // mevcut Port knocking yoluyla (POST /api/knock) kasaya yazılır ve protokol/bekleme mevcut ayarla korunur.
   async function add() {
-    const server = $("#vault-srv").value, pp = $("#vault-pp").value, kn = $("#vault-knock").value.trim();
-    if (!server || (!pp && !kn)) { msg(t("vault_need", "Sunucu ile passphrase ve/ya da knock dizisi gerekli."), true); return; }
+    const server = $("#vault-srv").value, pp = $("#vault-pp").value, kn = $("#vault-knock").value.trim(), su = $("#vault-sudo").value;
+    if (!server || (!pp && !kn && !su)) { msg(t("vault_need", "Sunucu ile passphrase, knock dizisi ya da sudo parolasından en az biri gerekli."), true); return; }
     if (kn && !knockSeqOK(kn)) { msg(t("vault_knock_bad", "Knock dizisi 1-10 port olmalı: virgülle ayrılmış, her biri 1-65535, boşluksuz (örnek: 7000,8000,9000)."), true); return; }
     const done = [];
     if (pp) {
@@ -151,6 +163,12 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
       if (!r.ok) { msg((done.length ? done.join("; ") + " — " : "") + t("vault_knock_err", "knock dizisi kaydedilemedi") + ": " + (r.data.error || r.status), true); await refresh(); return; }
       done.push(t("vault_done_knock", "knock dizisi eklendi"));
     }
+    if (su) {
+      const r = await post("/api/vault/sudo", { server, sudo: su });
+      $("#vault-sudo").value = "";
+      if (!r.ok) { msg((done.length ? done.join("; ") + " — " : "") + errText(r), true); await refresh(); return; }
+      done.push(t("vault_done_sudo", "sudo parolası eklendi (ilk işlemde sunucuda denenir)"));
+    }
     msg(`${server}: ${done.join("; ")}.`, false); await refresh();
     window.dispatchEvent(new CustomEvent("keylab:vaultstate")); // sunucu sayfasındaki knock satırı güncellensin
   }
@@ -163,6 +181,19 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
     const r = await post("/api/knock", { name: server, action: "disable" });
     if (!r.ok) { msg(r.data.error || String(r.status), true); return; }
     msg(fmt(t("vault_knock_removed", "{s}: knock dizisi kasadan silindi; KeyLab artık vuruş göndermez."), { s: server }), false); await refresh();
+    window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
+  }
+  async function removeSudo(server) {
+    const r = await post("/api/vault/sudo/delete", { server });
+    if (!r.ok) { msg(errText(r), true); return; }
+    msg(fmt(t("vault_sudo_removed", "{s}: sudo parolası kasadan silindi; artık terminalde sorulur."), { s: server }), false); await refresh();
+  }
+  async function destroy() {
+    const password = $("#vault-del-pw").value; if (!password) return;
+    const r = await post("/api/vault/destroy", { password });
+    $("#vault-del-pw").value = "";
+    if (!r.ok) { msg(errText(r), true); return; }
+    msg(t("vault_deleted", "Kasa silindi."), false); await refresh();
     window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
   }
   async function change() {
@@ -182,10 +213,13 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
   $("#vault-create").addEventListener("click", create);
   $("#vault-add").addEventListener("click", add);
   $("#vault-chg-go").addEventListener("click", change);
+  $("#vault-del-go").addEventListener("click", destroy);
+  $("#vault-sudo").addEventListener("input", warnSudo);
+  $("#vault-srv").addEventListener("change", warnSudo);
   window.addEventListener("keylab:homeloaded", paint); // sunucu listesi (home) kasa durumundan sonra yüklenebilir
   $("#vault-stored").addEventListener("click", e => {
-    const b = e.target.closest("button[data-srv]"), k = e.target.closest("button[data-knock-rm]");
-    if (b) remove(b.dataset.srv); else if (k) removeKnock(k.dataset.knockRm);
+    const b = e.target.closest("button[data-srv]"), k = e.target.closest("button[data-knock-rm]"), u = e.target.closest("button[data-sudo-rm]");
+    if (u) removeSudo(u.dataset.sudoRm); else if (b) remove(b.dataset.srv); else if (k) removeKnock(k.dataset.knockRm);
   });
   // gerçek kullanıcı girdisi (fare/klavye) boşta sayacını sıfırlar; en çok 30 sn'de bir bildirilir. Arka plan yoklamaları (GET) sayılmaz.
   let lastBeat = 0;

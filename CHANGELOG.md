@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Şifreli kasa artık normal modda da var** (Ayarlar > Şifreli kasa; isteğe bağlı, kasa oluşturmayan Keychain ile devam eder): KeyLab açılışta ana parolayı sorar. Normal modda kilitlenince yalnız kasanın yüklediği anahtarlar ajandan çıkar. **Kasayı kaldır** knock dizilerini önce Keychain'e taşır.
+- **Sudo parolası kasada saklanabilir** (sunucu başına, varsayılan kapalı): paket eylemlerinde ve "Parolayı kopyala"da parola yazılmaz; onay soruları aynen kalır. Parola sunucuda bir kez denenir, kabul edilmezse terminalde sorulur. İki adımlı girişi işaretli olmayan sunucuda uyarı çıkar. Betikle çalışan paketlerin sudo istemi eskisi gibi terminaldedir.
+- **Kasa kilitlenince ortak SSH oturumları da kapanır:** açık terminaller kopmaz; çalışan görev varsa bitmesi beklenir. Kilit açılınca iki adımlı giriş yeniden istenir.
+- Silinen sunucunun kasadaki kayıtları da silinir; aynı adla açılan yeni sunucu eski parolayı devralmaz.
 - **Hardening konu kartları** (paket `setting_cards[].icon`, `actions.*.ask_after_preview`): her konu kendi kartında; erişimi kesebilecek ayarın uyarısı kartta ve pencerede hep açık. Uygulama paketin tamamını uyguladığını söyler ve önizlemeden sonra e/h sorar.
 - **Geri alma şeridi:** sunucuda geri alma sayacı çalışırken sayfanın üstünde kalan süre, **Onayla** ve **Şimdi geri al** durur; süre dolunca kendiliğinden kaybolur.
 - **Erişim koruması kurulum listesinde** (paket `setting_cards[].catalog`): iki adımlı giriş ve port knocking kartı uygulamaların yanında Kurulu / Kurulmadı rozetiyle durur; Hardening sayfasında tek satırlık durumu kalır.

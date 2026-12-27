@@ -76,7 +76,7 @@ test("kasa+knock: yalnız knock dizisi yazılırsa passphrase istenmez; /api/kno
 
 test("kasa+knock: geçersiz dizi istek göndermez; boş (ikisi de yok) uyarır; passphrase+knock birlikte sırayla gider, knock hata verirse mesajda iki sonuç", async () => {
   const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => vaultSt(), "/api/vault/passphrase": () => ({ ok: true }), "/api/knock": (u, o) => (o.method === "POST" ? { status: 409, body: "misafir modda knock dizisi şifreli kasada tutulur" } : { enabled: false, hasSeq: false, proto: "tcp", delay: "300" }) }) });
-  h.$("#vault-srv").value = "web1"; await h.click("#vault-add"); assert.match(h.$("#vault-msg").textContent, /passphrase ve\/ya da knock dizisi gerekli/); assert.equal(h.calls.filter(c => c.method === "POST").length, 0);
+  h.$("#vault-srv").value = "web1"; await h.click("#vault-add"); assert.match(h.$("#vault-msg").textContent, /en az biri gerekli/); assert.equal(h.calls.filter(c => c.method === "POST").length, 0);
   h.$("#vault-knock").value = "70,abc"; await h.click("#vault-add"); assert.match(h.$("#vault-msg").textContent, /1-10 port olmalı/); assert.equal(h.calls.filter(c => c.method === "POST").length, 0);
   h.$("#vault-pp").value = "gizli"; h.$("#vault-knock").value = "7001,7002"; await h.click("#vault-add"); await h.settle();
   assert.deepEqual(ppPosts(h).map(b => b.server), ["web1"]); assert.equal(knockPosts(h).length, 1);

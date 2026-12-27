@@ -55,6 +55,8 @@ type ExecCtx struct {
 	autoYes     bool   // bu adımın e/h onayı düğmeyle verildi
 	secret      string // sudo parolası: yalnız bellekte
 	secretAsked bool
+	savedSudo   string   // kasadaki parola, henüz denenmedi (bkz. becomePassword)
+	sudoProven  bool     // secret sunucuda denendi ve kabul edildi
 	warned      []string // bu zincirde onaylanmış riskli değişkenler
 }
 
@@ -430,9 +432,9 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 		return ec.refuse("Çalıştırılacak program bulunamadı: " + prog), sdir
 	}
 	argv[0] = filepath.Join(ec.BinDir, prog)
-	// zincirde parola bir kez sorulur ve Ansible'a boruyla verilir (parola istenmiyorsa bayrak kaldırılır)
+	// zincirde ya da parola kasadaysa: bir kez alınır ve Ansible'a boruyla verilir (parola istenmiyorsa bayrak kaldırılır)
 	var secretPipe *os.File
-	if ec.chain {
+	if ec.chain || ec.savedSudo != "" {
 		for i := 1; i < len(argv); i++ {
 			if argv[i] != "--ask-become-pass" && argv[i] != "-K" {
 				continue

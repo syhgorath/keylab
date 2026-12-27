@@ -1579,7 +1579,7 @@ body.dock-open{padding-bottom:276px}
 .quit-done-card h4{margin:14px 0 4px;font-size:13px;text-align:left}
 .quit-list{margin:0;padding-left:18px;text-align:left;font-size:13px}
 .quit-list li{margin:2px 0}
-/* şifreli passphrase kasası (js/ui/vault.js) */
+/* şifreli kasa (js/ui/vault.js) */
 .vault-lock{position:fixed;inset:0;z-index:10000;background:var(--bg,#0b0e14);display:flex;align-items:center;justify-content:center;padding:20px}
 .vault-lock[hidden]{display:none}
 .vault-lock-card{max-width:420px;width:100%;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:32px;box-shadow:var(--shadow-2);display:flex;flex-direction:column;align-items:center;gap:10px}
@@ -1591,6 +1591,9 @@ body.dock-open{padding-bottom:276px}
 .vault-list li{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .vault-pp{flex:1;min-width:160px}
 .vault-chg{margin-top:10px}
+#vault-open .flabel{width:auto}
+.vault-warn{color:var(--warn,#b7791f)}
+.vault-warn[hidden]{display:none}
 .vault-msg{min-height:1.3em;margin-top:8px}
 .vault-msg.bad{color:var(--danger,#e5484d)}
 
