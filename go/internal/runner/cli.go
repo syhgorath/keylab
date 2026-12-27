@@ -12,9 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"keylab/internal/envx"
 	"keylab/internal/manifest"
 	"keylab/internal/platform"
 	"keylab/internal/servers"
+	"keylab/internal/sshsession"
 	"keylab/internal/trust"
 )
 
@@ -267,7 +269,11 @@ func (c *CLI) Run(id, action, server string) int {
 	profile, sshErr, derr := DetectProfile(ip, port, user, key)
 	if derr != nil {
 		say("Sunucunun işletim sistemi algılanamadı (ssh).\n")
-		if hint := SSHHint([]byte(sshErr)); hint != "" {
+		// yalnız KeyLab'ın kullandığı kayıt dosyası: başka dosyayı gösteren uyarı kısa ipucuna düşer
+		if ch := sshsession.HostKeyChangeFrom(sshErr, ip, port); ch != nil && sshsession.SameFile(ch.File, sshsession.KnownHostsFile(envx.KnownHostsOption())) {
+			ch.Explain(errw)
+			fmt.Fprintln(errw, sshsession.HostKeyNextStep)
+		} else if hint := SSHHint([]byte(sshErr)); hint != "" {
 			say("  ↳ %s\n", hint)
 		}
 		return Refused

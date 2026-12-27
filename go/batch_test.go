@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"keylab/internal/sshsession"
 )
 
 // batchApp: 3 geçerli sunucu (s1..s3) + salt okunur "durum", yazan "kur" ve sudo'lu "tara" eylemli paket.
@@ -358,5 +360,22 @@ func TestBatchParallelCancel(t *testing.T) {
 	got := states(waitBatch(t, a))
 	if got != "s1=cancelled s2=cancelled s3=cancelled s4=cancelled" {
 		t.Errorf("iptalde çalışan ve sıradakiler iptal olmalı: %s", got)
+	}
+}
+
+// Satırdaki neden: eylem hiç başlamadıysa ve sebep değişmiş sunucu anahtarıysa bu yazılır; başlamış eylemin çıktısına bakılmaz.
+func TestBatchReasonChangedHostKey(t *testing.T) {
+	needScript(t)
+	a := batchApp(t)
+	fakeJob(t, `case $s in s1) echo "`+sshsession.HostKeyChangedTitle+`"; exit 190 ;; s2) echo "`+sshsession.HostKeyChangedTitle+`"; exit 2 ;; esac; exit 190`)
+	if _, _, err := a.startBatch("demo", "durum", []string{"s1", "s2", "s3"}, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	b := waitBatch(t, a)
+	if got := states(b); got != "s1=fail s2=fail s3=fail" {
+		t.Fatal(got)
+	}
+	if !strings.Contains(b.Items[0].Reason, "SSH anahtarı değişmiş") || b.Items[1].Reason != "çıkış kodu 2" || b.Items[2].Reason != "çıkış kodu 190" {
+		t.Fatalf("%q %q %q", b.Items[0].Reason, b.Items[1].Reason, b.Items[2].Reason)
 	}
 }

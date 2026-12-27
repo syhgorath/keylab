@@ -27,6 +27,7 @@ case " $* " in
 *" -O check "*) [ -S "$path" ]; exit $? ;;
 *" -O stop "*|*" -O exit "*) [ -n "$FRESH_KEEP" ] || unlink "$path"; exit 0 ;;
 esac
+case " $* " in *" PreferredAuthentications=none "*) [ -n "$FRESH_WARN" ] && printf '%s\n' "$FRESH_WARN" >&2; exit 255 ;; esac # değişmiş anahtar yoklaması
 n=$(cat "$FRESH_COUNT" 2>/dev/null); n=$(( ${n:-0} + 1 )); echo $n > "$FRESH_COUNT"
 [ "$n" -le "${FRESH_FAILS:-0}" ] && exit 255
 exec python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$path"

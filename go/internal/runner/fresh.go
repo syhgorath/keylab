@@ -62,6 +62,16 @@ func (c *CLI) freshLogin(user, host, port, key string, knock func() error) (func
 			break
 		}
 		_ = os.Remove(path)
+		// Değişmiş anahtarda yeniden denemek boşunadır: beklemeden anlatılır ve bırakılır.
+		if ctx.Err() == nil {
+			if ch := sshsession.DetectHostKeyChange(user, host, port, key, envx.KnownHostsOption()); ch != nil {
+				ch.Explain(c.Stderr)
+				say("%s\n", sshsession.HostKeyNextStep)
+				sshsession.Discard(user, host, port)
+				cleanup()
+				return nil, errors.New("Yeni giriş yapılamadı: sunucunun SSH anahtarı değişmiş; adım çalıştırılmadı. Eski oturum (açıksa) duruyor.")
+			}
+		}
 		if i >= freshAttempts || ctx.Err() != nil {
 			sshsession.Discard(user, host, port)
 			cleanup()

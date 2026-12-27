@@ -94,6 +94,19 @@ test("toplu işlem: seçim → başlat → ilerleme → bitti", async () => {
   assert.deepEqual(h.errors, []); h.close();
 });
 
+test("toplu işlem: değişmiş SSH anahtarı satırda yazar ve İngilizcede çevrilir", async () => {
+  const batch = { id: "b1", package: "utility", action: "durum", parallel: 1, done: false, cancelled: false, items: [
+    { server: "web1", state: "fail", reason: "sunucunun SSH anahtarı değişmiş; ayrıntı için satıra tıklayın", job: "j1", exit: 190 },
+    { server: "db1", state: "fail", reason: "çıkış kodu 2", job: "j2", exit: 2 }] };
+  const h = await boot({ hash: "#v=servers", overrides: { "/api/home": mixedHome, "/api/batch": () => ({ batch }) } });
+  await h.click("#batch-open"); h.timers.run(1000); await h.settle();
+  const reasons = () => h.$$("#batch-rows .imp-main .small").map(e => e.textContent);
+  assert.deepEqual(reasons(), batch.items.map(i => i.reason));
+  h.win.KeyLabI18n.setLang("en"); h.win.KeyLabI18n.translateTree();
+  assert.deepEqual(reasons(), ["the server's SSH key has changed; click the row for details", "exit code 2"]);
+  assert.deepEqual(h.errors, []); h.close();
+});
+
 test("toplu işlem: paralellik Ayarlar sınırını aşamaz (alan max'ı sınırdır)", async () => {
   const h = await boot({ hash: "#v=servers", overrides: { "/api/home": mixedHome, "/api/ui-settings": { maxJobs: 2, min: 1, max: 16, default: 4 }, "/api/batch/options": { options: [{ package: "utility", action: "durum", ok: 3, total: 3 }], total: 3 } } });
   await h.click("#batch-open");
