@@ -32,6 +32,7 @@ const chainPkg = `{
   "saat_ayarla":{"cmd":"ansible-playbook playbooks/saat_ayarla.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
   "saat_adim":{"cmd":"ansible-playbook playbooks/saat_adim.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
   "serbest_ayarla":{"cmd":"ansible-playbook playbooks/serbest_ayarla.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
+  "hepsi":{"cmd":"ansible-playbook playbooks/hepsi.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","ask_after_preview":true,"warnings":["w"]},
   "baska":{"cmd":"ansible-playbook playbooks/baska.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
   "onizlemesiz":{"cmd":"ansible-playbook playbooks/o.yml","effects":["changes-config"],"confirm":"yes-no","warnings":["w"]},
   "adli":{"cmd":"ansible-playbook playbooks/a.yml","effects":["changes-config"],"requires":["preview"],"confirm":"type-server-name","warnings":["w"]},
@@ -46,7 +47,7 @@ const chainPkg = `{
   {"id":"serbest","label":"serbest","var":"demo_serbest","description":"d","apply_via":["apply"],"state":{"action":"serbest_oku","key":"zone"}},
   {"id":"kaynak","card":"saat","label":"kaynak","var":"demo_saat","description":"d","apply_via":["saat_ayarla"],"state":{"action":"saat_oku","key":"zone"}},
   {"id":"adim","card":"saat","label":"adim","var":"demo_adim","description":"d","apply_via":["saat_adim"],"state":{"action":"saat_kardes","key":"zone"}},
-  {"id":"serbest2","label":"serbest2","var":"demo_serbest2","description":"d","apply_via":["serbest_ayarla"],"state":{"action":"baska_serbest_oku","key":"zone"}}
+  {"id":"serbest2","label":"serbest2","var":"demo_serbest2","description":"d","apply_via":["serbest_ayarla","hepsi"],"state":{"action":"baska_serbest_oku","key":"zone"}}
  ]}`
 
 // sahte ansible: koşan playbook'u, argümanları ve (varsa) fd 3'ten okunan parolayı kaydeder
@@ -213,6 +214,23 @@ func TestChainRunsAllStepsWithOnePassword(t *testing.T) {
 		if strings.Contains(strings.SplitN(c, "|", 3)[2], pw) || strings.Contains(c, "--ask-become-pass") {
 			t.Errorf("komut satırı: %s", c)
 		}
+	}
+}
+
+// ask_after_preview: ayar kartının uygulama eylemi olsa bile düğme onay sayılmaz.
+func TestCardActionStillAsksWhenDeclared(t *testing.T) {
+	_, info := chainInfo(t)
+	if c, err := ChainPlan(info, "hepsi", "", ""); err != nil || !c.Ask {
+		t.Errorf("plan sormalı: %+v %v", c, err)
+	}
+	for _, answer := range []string{"h\n", "\n", ""} {
+		if r := runTestChain(t, "hepsi", "x\n"+answer, ""); r.rc != Refused || strings.Contains(r.out, "adim hepsi calisti") {
+			t.Errorf("%q: onaysız uygulandı: rc=%d\n%s", answer, r.rc, r.out)
+		}
+	}
+	r := runTestChain(t, "hepsi", "x\ne\n", "")
+	if names, _ := r.ran(); r.rc != 0 || !slices.Contains(names, "hepsi") || strings.Contains(r.out, "düğmesiyle") || strings.Index(r.out, "adim preview calisti") > strings.Index(r.out, "Devam edilsin mi?") {
+		t.Errorf("e ile, önizlemeden sonra uygulanmalı: rc=%d %v\n%s", r.rc, names, r.out)
 	}
 }
 

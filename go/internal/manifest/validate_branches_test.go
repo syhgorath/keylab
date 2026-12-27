@@ -123,10 +123,17 @@ func TestValidateActionSet(t *testing.T) {
 // --- requires_vars, onboarding_vars, platform_var ---
 
 func TestValidateRequiresAndOnboardingVars(t *testing.T) {
+	ask := func(v any, confirm string, req []any) func(m mm) {
+		return func(m mm) {
+			a := vbAct(m, "apply")
+			a["ask_after_preview"], a["confirm"], a["requires"] = v, confirm, req
+		}
+	}
 	rk := func(v any) func(m mm) { return func(m mm) { vbAct(m, "apply")["risk_vars"] = v } }
 	rv := func(v any) func(m mm) { return func(m mm) { vbAct(m, "apply")["requires_vars"] = v } }
 	ob := func(v any) func(m mm) { return func(m mm) { m["onboarding_vars"] = v } }
 	runVB(t, true, []vbCase{
+		{"ask_after_preview", ask(true, "yes-no", []any{"preview"}), []string{"action.apply.ask_after_preview=yes"}},
 		{"risk_vars geçerli", rk([]any{"demo_s", "demo_n"}), []string{"action.apply.risk_vars=demo_s,demo_n"}},
 		{"risk_vars boş liste de bildirilir", rk([]any{}), []string{"action.apply.risk_vars="}},
 		{"requires_vars geçerli", rv([]any{"demo_s", "demo_n"}), []string{"action.apply.requires_vars=demo_s,demo_n"}},
@@ -135,6 +142,9 @@ func TestValidateRequiresAndOnboardingVars(t *testing.T) {
 		{"platform_var string", func(m mm) { m["platform_var"] = "demo_s" }, []string{"platform_var=demo_s"}},
 	})
 	runVB(t, false, []vbCase{
+		{"ask_after_preview metin", ask("evet", "yes-no", []any{"preview"}), []string{"ask_after_preview true ya da false olmalı"}},
+		{"ask_after_preview önizlemesiz", ask(true, "yes-no", nil), []string{"ask_after_preview için confirm: yes-no ve önizleme"}},
+		{"ask_after_preview sunucu adıyla", ask(true, "type-server-name", []any{"preview"}), []string{"ask_after_preview için confirm: yes-no ve önizleme"}},
 		{"risk_vars liste değil", rk("demo_s"), []string{"risk_vars en çok 32"}},
 		{"risk_vars yinelenen", rk([]any{"demo_s", "demo_s"}), []string{"risk_vars en çok 32"}},
 		{"risk_vars tanımsız", rk([]any{"demo_s", "yok_boyle"}), []string{"tanımlı bir değişken adı olmalı (yok_boyle)"}},

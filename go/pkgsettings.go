@@ -50,6 +50,7 @@ type settingCardDecl struct {
 	Description string   `json:"description"`
 	Flow        []string `json:"flow"`
 	Catalog     bool     `json:"catalog"`
+	Icon        string   `json:"icon"`
 	Secret      *struct {
 		Label string `json:"label"`
 	} `json:"secret"`
@@ -74,7 +75,8 @@ type SettingCard struct {
 	Note        string       `json:"note,omitempty"` // sağlık bilgisi neden yok
 	Stale       bool         `json:"stale,omitempty"`
 	Health      []HealthItem `json:"health,omitempty"`
-	Secret      string       `json:"secret,omitempty"`  // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
+	Secret      string       `json:"secret,omitempty"` // "Parolayı kopyala" düğmesinin adı (dosya yolu arayüze gitmez)
+	Icon        string       `json:"icon,omitempty"`
 	Catalog     bool         `json:"catalog,omitempty"` // kurulum listesinde (uygulama kataloğu) görünür
 	Flow        []string     `json:"flow,omitempty"`    // "Kur" düğmesinin sırayla koştuğu adımlar
 }
@@ -108,7 +110,7 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 		if !reName.MatchString(d.ID) || len(out) >= 10 {
 			continue
 		}
-		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description, Catalog: d.Catalog}
+		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description, Catalog: d.Catalog, Icon: d.Icon}
 		c.Flow = knownFlow(d.Flow, byID)
 		if d.Secret != nil {
 			c.Secret = d.Secret.Label

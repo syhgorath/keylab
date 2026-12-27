@@ -27,7 +27,7 @@ export function cardsOf(p) {
   const all = p.settings || [], out = [];
   for (const c of p.settingCards || []) {
     const rows = all.filter(x => x.card === c.id);
-    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "", flow: c.flow || [], catalog: !!c.catalog });
+    if (rows.length) out.push({ id: c.id, label: c.label || c.id, description: c.description || "", rows, readAction: c.readAction || "", health: c.health || [], note: c.note || "", stale: !!c.stale, secret: c.secret || "", flow: c.flow || [], catalog: !!c.catalog, icon: c.icon || "" });
   }
   const known = new Set(out.map(c => c.id));
   for (const x of all) {
@@ -39,6 +39,9 @@ export function cardsOf(p) {
   }
   return out;
 }
+
+// erişimi kesebilecek ayarı olan kart bunu pencere açılmadan da söyler
+const cuts = c => (c.rows.some(x => (x.risk || []).includes("access-loss")) ? '<span class="badge danger">erişimi kesebilir</span>' : "");
 
 function cardBadge(c) {
   const rows = c.rows, n = st => rows.filter(x => x.status === st).length;
@@ -77,7 +80,7 @@ export function initPkgSettings(hooks) {
     // kurulu uygulamada kaldırma: paketin `<kart>_kaldir` eylemi (önizlemeli, e/h terminalde); onay düğmeyle verilmez
     const rm = a && a.st === "on" && (p.actions || []).find(x => x.id === c.id + "_kaldir" && x.review);
     return `<div class="card app-card set-app" data-setcard="${esc(c.id)}" data-st="${a ? a.st : "settings"}">
-      <div class="app-top"><div class="app-ico" aria-hidden="true">${a ? a.icon : "⚙️"}</div><div class="app-titles"><div class="app-title"><span>${esc(c.label)}</span><span class="set-badges">${a ? a.badge : ""}${cardBadge(c)}</span></div><p class="app-desc">${esc(c.description)}</p></div></div>
+      <div class="app-top"><div class="app-ico" aria-hidden="true">${a ? a.icon : esc(c.icon || "⚙️")}</div><div class="app-titles"><div class="app-title"><span>${esc(c.label)}</span><span class="set-badges">${a ? a.badge : ""}${cardBadge(c)}${cuts(c)}</span></div><p class="app-desc">${esc(c.description)}</p></div></div>
       ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div></div></div>`;
   }).join("");
 
@@ -85,12 +88,12 @@ export function initPkgSettings(hooks) {
   const guestState = c => {
     const seen = c.rows.filter(x => x.bool).map(x => (x.actual || [])[0]);
     const st = seen.includes("true") ? "on" : seen.includes("false") ? "off" : "?";
-    return { st, icon: "🔐", badge: st === "on" ? '<span class="badge ok">✔ Kurulu</span>' : st === "off" ? '<span class="badge plain">Kurulmadı</span>' : '<span class="badge plain">durum okunmadı</span>' };
+    return { st, icon: esc(c.icon || "🔐"), badge: st === "on" ? '<span class="badge ok">✔ Kurulu</span>' : st === "off" ? '<span class="badge plain">Kurulmadı</span>' : '<span class="badge plain">durum okunmadı</span>' };
   };
   const guests = p => cardsOf(p).filter(c => c.catalog).map(c => ({ c, app: guestState(c) }));
   const guestCards = p => { const g = guests(p); return { states: g.map(x => x.app.st), html: cards(p, Object.fromEntries(g.map(x => [x.c.id, x.app])), c => c.catalog) }; };
   // kartı kurulum listesine taşınan paketin kendi sayfasında tek satırlık durum kalır
-  const guestLine = p => guests(p).map(({ c }) => `<div class="card set-line" data-setline="${esc(c.id)}"><span aria-hidden="true">🔐</span><b>${esc(c.label)}</b>
+  const guestLine = p => guests(p).map(({ c }) => `<div class="card set-line" data-setline="${esc(c.id)}"><span aria-hidden="true">${esc(c.icon || "🔐")}</span><b>${esc(c.label)}</b>
       ${c.rows.filter(x => x.bool).map(x => { const v = (x.actual || [])[0]; return `<span class="small"><span class="muted">${esc(x.label)}:</span> <b>${v === "true" ? "açık" : v === "false" ? "kapalı" : "okunmadı"}</b>${x.stale ? ' <span class="badge warn">güncel olmayabilir</span>' : ""}</span>`; }).join("")}
       <span class="grow"></span><button class="btn sm" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div>`).join("");
 
@@ -118,15 +121,18 @@ export function initPkgSettings(hooks) {
     const name = `<span class="set-name" title="${esc(x.var)}">${esc(x.label)}</span>`;
     if (!x.description && !x.riskNote) return name;
     return `<details class="set-info"><summary title="Açıklamayı göster">${name}<span class="set-i" aria-hidden="true">ⓘ</span></summary>
-      <div class="small muted">${x.description ? `<div>${esc(x.description)}</div>` : ""}${x.riskNote ? `<div>${esc(x.riskNote)}</div>` : ""}</div></details>`;
+      <div class="small muted">${x.description ? `<div>${esc(x.description)}</div>` : ""}${x.riskNote && !(x.risk || []).includes("access-loss") ? `<div>${esc(x.riskNote)}</div>` : ""}</div></details>`;
   }
+
+  // erişimi kesebilen ayarın notu açılır açıklamada saklanmaz
+  const cutNote = x => (x.riskNote && (x.risk || []).includes("access-loss") ? `<div class="small set-warn set-cut">⚠ ${esc(x.riskNote)}</div>` : "");
 
   function paintBody(c) {
     const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption);
     $("#set-body").innerHTML = (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
         <div class="set-fhead">${nameHtml(x)}${risks(x)}<span class="grow"></span><span data-live="state"></span></div>
-        ${control(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
-      (opts.length ? `<div class="set-field set-optbox"><div class="small muted">Uygulama seçenekleri:</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${control(x)}${nameHtml(x)}${risks(x)}</div>`).join("")}</div>` : "");
+        ${control(x)}${cutNote(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
+      (opts.length ? `<div class="set-field set-optbox${fields.length ? "" : " set-solo"}"><div class="small muted">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${fields.length ? control(x) + nameHtml(x) + risks(x) : `<div class="set-fhead">${nameHtml(x)}${risks(x)}</div>${control(x)}`}${cutNote(x)}</div>`).join("")}</div>` : "");
     $$("#set-body [data-var]").forEach(el => {
       let last = ctlValue(el); // "input"tan sonra kutudan çıkınca gelen aynı değerli "change" hiçbir şeyi değiştirmez
       const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };
@@ -163,7 +169,7 @@ export function initPkgSettings(hooks) {
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
     const ownFlows = rowsApart(c) && c.rows.some(x => (x.flow || []).length); // ayar kendi akışını bildirmiş: adımlar her ayarın altında yazar
     const inFlow = a => (c.flow || []).includes(a.id) || ownFlows && c.rows.some(x => (x.flow || []).includes(a.id));
-    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : "Uygula");
+    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : a.askAfter ? "Önizle ve hepsini uygula" : "Uygula");
     const missing = a => ((a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "");
     const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
       return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
@@ -172,7 +178,10 @@ export function initPkgSettings(hooks) {
     const flowHtml = (list, steps = c.flow || []) => (list.some(a => steps.includes(a.id)) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${steps.map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : "");
     if (!rowsApart(c)) {
       const applies = appliesOf(c.rows);
-      put($("#set-acts"), saveBtn("", !applies.length) + actBtns(applies) + flowHtml(applies));
+      // düğmeyi kapalı tutan zorunlu değer, ayarın adı ve kartıyla yazılır (değişken adı düğmenin ipucunda kalır)
+      const needs = uniq(applies.flatMap(a => a.missingVars || [])).map(v => { const o = cardsOf(p).find(k => k.rows.some(x => x.var === v)); return o ? `${o.rows.find(x => x.var === v).label} (${o.label} kartı)` : v; });
+      put($("#set-acts"), saveBtn("", !applies.length) + actBtns(applies) + flowHtml(applies) + (applies.some(a => a.askAfter) ? `<div class="small muted" data-whole>Yalnız bu kartı değil, ${esc(p.name || p.id)} paketinin bütün ayarlarını uygular. Önizlemeden sonra terminalde sorar.</div>` : "") +
+        (needs.length ? `<div class="small set-warn" data-needs>Önce doldurun: ${needs.map(esc).join(", ")}</div>` : ""));
       return;
     }
     for (const x of c.rows.filter(y => !isOption(y))) {

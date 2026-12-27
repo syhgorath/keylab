@@ -26,11 +26,12 @@ const (
 	setSumLabel  = 30
 	setSumUnit   = 8
 	setValLabels = 20
+	setIconMax   = 4 // tek emoji (birleşik emojiler birkaç kod noktasıdır)
 )
 
 var (
 	setFields     = []string{"id", "label", "var", "description", "risk", "risk_note", "apply_via", "state", "card", "value_labels", "flow"}
-	setCardFields = []string{"id", "label", "description", "summary", "secret", "flow", "catalog"}
+	setCardFields = []string{"id", "label", "description", "summary", "secret", "flow", "catalog", "icon"}
 	setSumFields  = []string{"action", "items"}
 	setItemFields = []string{"key", "label", "ok", "max_abs", "unit"}
 	setStateKeys  = []string{"action", "key", "keys", "compare", "source", "strip_prefix", "absent", "ignore", "not_applicable"}
@@ -402,6 +403,9 @@ func validateSettingCards(v *validator, d *obj, actions *obj) (map[string]bool, 
 		}
 		if co.has("summary") {
 			out = append(out, validateCardSummary(v, w+".summary", id, co.get("summary"), actions)...)
+		}
+		if co.has("icon") {
+			v.textOK(co.get("icon"), w+".icon", setIconMax)
 		}
 		if co.has("catalog") {
 			if _, ok := co.get("catalog").(bool); !ok {

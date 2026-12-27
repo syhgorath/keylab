@@ -33,15 +33,16 @@ type ActionInfo struct {
 	Destructive  bool              `json:"destructive"`
 	Prereqs      []Prereq          `json:"prereqs,omitempty"`
 	PrereqsOK    bool              `json:"prereqsOk"`
-	Terminal     bool              `json:"terminal"`          // sudo parolası gerektiren salt okunur eylem: macOS Terminal'de çalıştırılabilir
-	Runnable     bool              `json:"runnable"`          // arayüzden çalıştırılabilir mi (şimdilik yalnızca salt okunur, sudo'suz, onaysız, önkoşulsuz)
-	Reason       string            `json:"reason,omitempty"`  // çalıştırılamıyorsa nedeni
-	Review       bool              `json:"review,omitempty"`  // "Önizle ve uygula": önizleme → terminalde e/h → eylem tek koşuda
-	OutKeys      []string          `json:"outKeys,omitempty"` // bildirilen sonuç anahtarları (outputs.keys)
-	Live         bool              `json:"live,omitempty"`    // manifest `terminal: true`: yalnız görev terminalinde; çıktısı kaydedilmez
-	WhenVar      string            `json:"whenVar,omitempty"` // manifest `when_var`: akışta yalnız bu değişken true iken koşar
-	SecretInput  string            `json:"-"`                 // manifest `secret_input`: gizli değeri uygulama süreci boruyla verir
-	Fresh        bool              `json:"fresh,omitempty"`   // manifest `fresh_login: true`: yeni girişle koşar (giriş soruları görev terminalinde)
+	Terminal     bool              `json:"terminal"`           // sudo parolası gerektiren salt okunur eylem: macOS Terminal'de çalıştırılabilir
+	Runnable     bool              `json:"runnable"`           // arayüzden çalıştırılabilir mi (şimdilik yalnızca salt okunur, sudo'suz, onaysız, önkoşulsuz)
+	Reason       string            `json:"reason,omitempty"`   // çalıştırılamıyorsa nedeni
+	Review       bool              `json:"review,omitempty"`   // "Önizle ve uygula": önizleme → terminalde e/h → eylem tek koşuda
+	AskAfter     bool              `json:"askAfter,omitempty"` // manifest `ask_after_preview`: karttan koşulsa da önizlemeden sonra sorulur
+	OutKeys      []string          `json:"outKeys,omitempty"`  // bildirilen sonuç anahtarları (outputs.keys)
+	Live         bool              `json:"live,omitempty"`     // manifest `terminal: true`: yalnız görev terminalinde; çıktısı kaydedilmez
+	WhenVar      string            `json:"whenVar,omitempty"`  // manifest `when_var`: akışta yalnız bu değişken true iken koşar
+	SecretInput  string            `json:"-"`                  // manifest `secret_input`: gizli değeri uygulama süreci boruyla verir
+	Fresh        bool              `json:"fresh,omitempty"`    // manifest `fresh_login: true`: yeni girişle koşar (giriş soruları görev terminalinde)
 	LastTime     string            `json:"lastTime,omitempty"`
 	LastResult   string            `json:"lastResult,omitempty"`
 	Keys         map[string]string `json:"keys,omitempty"`
@@ -96,6 +97,7 @@ type PackageInfo struct {
 	// Settings: "settings" bildiren pakette istenen ↔ sunucuda okunan değer (bkz. pkgsettings.go)
 	Settings     []SettingInfo `json:"settings,omitempty"`
 	SettingCards []SettingCard `json:"settingCards,omitempty"`
+	Rollback     *RollbackInfo `json:"rollback,omitempty"` // çalışan geri alma sayacı (bkz. rollback.go)
 }
 
 // cleanItems: component.json'dan gelen "items"ı güvenli sınırlara indirir (kimlikler reName, metinler kısaltılır, listeler sınırlanır).
@@ -243,6 +245,7 @@ type actionDecl struct {
 	FreshLogin   bool     `json:"fresh_login"`
 	SecretInput  string   `json:"secret_input"`
 	WhenVar      string   `json:"when_var"`
+	AskAfter     bool     `json:"ask_after_preview"`
 	RequiresSudo bool     `json:"requires_sudo"`
 	Confirm      string   `json:"confirm"`
 	Requires     []string `json:"requires"`
@@ -297,6 +300,7 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 		}
 		return info.Actions[i].ID < info.Actions[j].ID
 	})
+	info.Rollback = rollbackInfo(info.Actions, time.Now())
 	if itemOverride == "" && len(c.Settings) > 0 {
 		groups, types := map[string]string{}, map[string]string{}
 		for _, v := range c.Vars {
@@ -410,7 +414,7 @@ func (c *packageDecl) cardActions() map[string]bool {
 	m := map[string]bool{}
 	for _, x := range c.Settings {
 		for _, a := range x.ApplyVia {
-			m[a] = true
+			m[a] = !c.Actions[a].AskAfter // sorusu kalan eylem listede de "Önizle ve uygula" düğmesini korur
 		}
 	}
 	return m
@@ -451,7 +455,7 @@ func (c *packageDecl) actionInfo(id string, x actionDecl, s Server, sdir string,
 		}
 	}
 	ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
-	ai.Live, ai.Fresh, ai.SecretInput, ai.WhenVar = x.Terminal, x.FreshLogin, x.SecretInput, x.WhenVar
+	ai.Live, ai.Fresh, ai.SecretInput, ai.WhenVar, ai.AskAfter = x.Terminal, x.FreshLogin, x.SecretInput, x.WhenVar, x.AskAfter
 	if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
 		ai.Runnable, ai.Terminal = false, true
 	}

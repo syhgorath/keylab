@@ -8,6 +8,7 @@ import { OS_LABEL, osIcon } from "../lib/icons.js";
 import { chart } from "./lynis.js";
 import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
+import { initRollback } from "./rollback.js";
 import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
@@ -197,6 +198,8 @@ export function initServer(hooks) {
   const openKnock = knock.open;
   // paket ayar kartları ve ayar penceresi (js/ui/pkgsettings.js)
   const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
+
+  const rollback = initRollback({ openAction: openWrite });
 
   /* ---------------- Paket sayfası (Hardening / Utility / Kurulum) ---------------- */
   let actFilter = "all";
@@ -461,7 +464,7 @@ export function initServer(hooks) {
 
   function renderServer() {
     if (!appState.srv) return;
-    pkgSettings.refresh();
+    pkgSettings.refresh(); rollback.render();
     const s = appState.srv.server;
     const stCls = !s.valid ? "warn" : !s.checked ? "plain" : s.up ? "ok" : s.knock || s.conn === "refused" ? "warn" : "danger";
     const addr = s.valid ? `${s.user}@${s.host}:${s.port}` : "";
