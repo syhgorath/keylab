@@ -23,14 +23,14 @@ export function initKnock({ openDlg, closeDlg, reloadServer }) {
     const kept = k.prevKept ? `<div class="notice warn sj-da12f2" id="kn-prev"><span class="ico" aria-hidden="true">⚠</span><div>${esc(t("kn_prev", "Dizi değişti. Yenisi sunucuda onaylanana dek eskisi de saklanır; bağlanırken önce yeni, port açılmazsa eski dizi denenir. Onaydan sonra eski dizi kendiliğinden silinir."))} <button class="btn sm" id="kn-forget" type="button">${esc(t("kn_forget", "Eski diziyi şimdi sil"))}</button></div></div>` : "";
     openDlg({
       title: "Port knocking", sub: name,
-      body: `${state}${kept}<p class="small muted sj-249d01">SSH portu kapalıyken, sunucu yöneticisinin belirlediği port sırasına "vurarak" açtırma yöntemi. Sunucuda knock kurulumu yönetici tarafından yapılmış olmalıdır.</p>
+      body: `${state}${kept}<p class="small muted sj-249d01">SSH portu kapalıyken, sunucu yöneticisinin belirlediği port sırasına "vurarak" açtırma yöntemi. ${esc(t("kn_where_setup", "Burası yalnız KeyLab'ın göndereceği diziyi saklar; sunucuda knock'u kurmaz ve kapatmaz. Sunucudaki kurulum paket ayarlarından (Erişim koruması) ya da yönetici tarafından yapılır."))}</p>
         <div class="field"><label for="kn-seq">Dizi (port sırası)</label><input id="kn-seq" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="${k.hasSeq ? "•••••• kayıtlı dizi korunur" : "ör. 7000,8000,9000"}" inputmode="numeric"><div class="hint" id="kn-hint">${k.hasSeq ? "Değiştirmek için yeni diziyi tam olarak yazın. Boş bırakırsanız kayıtlı dizi korunur ve yalnızca protokol ile bekleme güncellenir." : "Sunucu yöneticisinin verdiği PORT SIRASI: virgülle, boşluksuz, en çok 10 port. Adım numarasını değil, portları yazın."}</div>
 </div>
         <div class="small sj-fe7b49"><label class="sj-8286c2"><input type="checkbox" id="kn-show"> Yazdıklarımı göster</label></div>
         <div class="row-flex sj-9d2d06">
           <div class="field sj-116966"><label for="kn-proto">Protokol</label><select class="sj-f4596f" id="kn-proto"><option value="tcp">tcp</option><option value="udp">udp</option></select></div>
           <div class="field sj-116966"><label for="kn-delay">Vuruşlar arası bekleme (ms)</label><input class="sj-607468" id="kn-delay" type="number" min="0" max="5000" step="50"></div></div>
-        ${k.enabled ? `<div class="row-flex sj-bf0907">${k.hasSeq ? '<button class="btn sm" id="kn-send" type="button">Knock\'u şimdi gönder</button>' : ""}<button class="btn sm dangerbtn" id="kn-off" type="button">Knock\'u kapat ve kaydı sil</button></div>` : ""}`,
+        ${k.enabled ? `<div class="row-flex sj-bf0907">${k.hasSeq ? '<button class="btn sm" id="kn-send" type="button">Knock\'u şimdi gönder</button>' : ""}<button class="btn sm dangerbtn" id="kn-off" type="button">${esc(t("kn_drop", "KeyLab'daki diziyi sil"))}</button></div>` : ""}`,
       ok: "Kaydet",
       onOk: async () => {
         const seq = $("#kn-seq").value.trim(), delay = $("#kn-delay").value.trim();
@@ -57,11 +57,16 @@ export function initKnock({ openDlg, closeDlg, reloadServer }) {
       try { await json("/api/knock", { name, action: "forget-prev" }); } catch (er) { $("#dlg-err").textContent = "✖ " + er.message; return; }
       $("#kn-prev").remove(); toast(t("kn_forgot", "Eski dizi silindi"));
     });
-    let sure = false;
+    let sure = false, force = false; // force: sunucu hâlâ knock istiyor (409); ancak uyarıdan sonraki tıklamayla
     $("#kn-off")?.addEventListener("click", async e => {
       if (!sure) { sure = true; e.target.textContent = "Emin misiniz? Tekrar tıklayın"; return; }
-      try { await json("/api/knock", { name, action: "disable" }); } catch (er) { $("#dlg-err").textContent = "✖ " + er.message; return; }
-      closeDlg(); toast("Knock kapatıldı"); await reloadServer();
+      try { await json("/api/knock", { name, action: "disable", ...(force ? { force } : {}) }); }
+      catch (er) {
+        $("#dlg-err").textContent = "✖ " + er.message;
+        if (er.status === 409) { force = true; e.target.textContent = t("kn_drop_force", "Sunucuda kapalı, yine de sil"); }
+        return;
+      }
+      closeDlg(); toast(t("kn_dropped", "Dizi silindi; KeyLab artık vuruş göndermez")); await reloadServer();
     });
     setTimeout(() => seq.focus(), 50);
   }

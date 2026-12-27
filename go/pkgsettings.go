@@ -186,6 +186,8 @@ type SettingInfo struct {
 	Note        string            `json:"note,omitempty"`
 	ReadTime    string            `json:"readTime,omitempty"`
 	Stale       bool              `json:"stale,omitempty"` // okumadan sonra değiştiren bir eylem çalıştı
+	Bool        bool              `json:"bool,omitempty"`  // aç/kapa değişkeni; Desired ve Actual tanınan yazımda "true"/"false" olur
+	Knock       bool              `json:"knock,omitempty"` // KeyLab'da kayıtlı vuruş dizisiyle çalışan ayar (secret_input adımı bu değişkene bağlı)
 }
 
 var reNotResultChar = regexp.MustCompile(`[^A-Za-z0-9_.:+-]`)
@@ -205,6 +207,25 @@ func splitList(s, sep string) []string {
 		if x = strings.TrimSpace(x); x != "" {
 			out = append(out, x)
 		}
+	}
+	return out
+}
+
+// boolWord: aç/kapa ayarının sunucu ve değer dosyası yazımları (yes/no, evet/hayir, on/off) tek biçime iner; tanınmayan değer olduğu gibi kalır.
+func boolWord(s string) string {
+	switch strings.ToLower(s) {
+	case "true", "yes", "on", "evet":
+		return "true"
+	case "false", "no", "off", "hayir":
+		return "false"
+	}
+	return s
+}
+
+func boolWords(l []string) []string {
+	out := make([]string, 0, len(l))
+	for _, s := range l {
+		out = append(out, boolWord(s))
 	}
 	return out
 }
@@ -237,6 +258,7 @@ func settingMatches(compare string, desired, actual, prefixes []string) bool {
 type settingEnv struct {
 	p        Package
 	groups   map[string]string
+	types    map[string]string // değişken türleri
 	actions  []ActionInfo
 	byID     map[string]ActionInfo
 	versions map[string]string // eylem -> son kaydın paket sürümü
@@ -245,7 +267,7 @@ type settingEnv struct {
 }
 
 // settingInfos: bildirimdeki ayarları bu sunucu için değerlendirir. actions: aynı paketin hesaplanmış eylem bilgileri.
-func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups map[string]string, actions []ActionInfo) []SettingInfo {
+func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups, types map[string]string, actions []ActionInfo) []SettingInfo {
 	if len(decls) == 0 {
 		return nil
 	}
@@ -258,7 +280,7 @@ func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups map[
 	}
 	valuesPath := filepath.Join(a.serversDir, s.Name, p.ID+".vars")
 	effective, verr := manifest.EffectiveVars(filepath.Join(a.compDir, p.ID, p.Version, "component.json"), valuesPath, nil, names...)
-	env := settingEnv{p: p, groups: groups, actions: actions, byID: map[string]ActionInfo{}, desired: effective, verr: verr,
+	env := settingEnv{p: p, groups: groups, types: types, actions: actions, byID: map[string]ActionInfo{}, desired: effective, verr: verr,
 		versions: lastVersions(filepath.Join(a.stateDir, p.ID, s.Name, "results"))}
 	for _, ai := range actions {
 		env.byID[ai.ID] = ai
@@ -280,6 +302,11 @@ func (env *settingEnv) settingInfo(d settingDecl) SettingInfo {
 	if info.ApplyVia == nil {
 		info.ApplyVia = []string{}
 	}
+	info.Bool = env.types[d.Var] == "bool"
+	if info.Bool {
+		info.Desired = boolWords(info.Desired)
+	}
+	info.Knock = slices.ContainsFunc(env.actions, func(x ActionInfo) bool { return x.SecretInput == "knock_sequence" && x.WhenVar == d.Var })
 	readable := false
 	var read ActionInfo
 	if d.State != nil {
@@ -368,6 +395,9 @@ func (env *settingEnv) compareWithServer(info *SettingInfo, d settingDecl, read 
 	info.Stale = read.LastTime != "" && changedAfter(env.actions, read.LastTime)
 	rs := readActual(d.State, read)
 	info.Actual = rs.actual
+	if info.Bool {
+		info.Actual = boolWords(info.Actual)
+	}
 	switch {
 	case read.LastTime == "":
 		info.Status, info.Note = setUnknown, "henüz okunmadı"

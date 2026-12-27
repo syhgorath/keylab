@@ -116,7 +116,7 @@ func (a *App) serverHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sunucu yok", http.StatusNotFound)
 		return
 	}
-	ki, _ := (&cli.Servers{Dir: a.serversDir}).KnockStatus(name) // dizinin değeri yok; yalnızca "bu Mac'te kayıtlı mı"
+	ki, _ := (&cli.Servers{Dir: a.serversDir, Keychain: a.knockSecrets()}).KnockStatus(name) // dizinin değeri yok; yalnızca "kayıtlı mı" (misafir modda şifreli kasada)
 	writeJSON(w, map[string]any{"server": s, "packages": a.packageInfos(s), "knock": ki, "prep": a.prepState(s), "session": a.sessionStateOf(name)})
 }
 

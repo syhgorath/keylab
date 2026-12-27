@@ -1,6 +1,7 @@
 /* KeyLab — Paket ayar kartları ve ayar penceresi (#setmodal): component.json "settings" / "setting_cards" bildirimi.
    Kart yalnız durum özetini gösterir; "Ayarlar" penceresi istenen değeri düzenler (Kaydet yalnız bu bilgisayardaki .vars dosyasını yazar) ve altında
    sunucudan SON OKUNAN değeri gösterir. Durumu arka uç hesaplar (pkgsettings.go).
+   Kapatma eylemi olan kartta (`…_disable` / `…_kapat`) düğmeler ortak değildir: her ayar kendi Kaydet / Kur / Sunucuda kapat düğmelerini taşır (rowActs).
    Tek tık: "Kontrol et" okumayı, "Kur" / "Uygula" / "Yükselt" önizleme → eylem → kontrol zincirini doğrudan gömülü terminalde açar (ayrı onay penceresi
    yok; parola ve gereken onaylar terminalde yazılır; jobs.js). Terminal açıkken bu pencere gizlenir, kapanınca geri gelir. Testler: go/webtest/ayar_kart.test.js */
 import { $, $$, esc, json, toast, ago, localTime } from "../lib/util.js";
@@ -9,8 +10,10 @@ import { appState } from "../state.js";
 const ST = { match: ["ok", "✔ uyumlu"], drift: ["warn", "⚠ sapma"], unknown: ["plain", "bilinmiyor"], absent: ["plain", "sunucuda yok"], unmanaged: ["plain", "yönetilmiyor"], unreadable: ["plain", "okunamaz"], na: ["plain", "uygulanmaz"] };
 const RISK = { "access-loss": ["danger", "erişimi kesebilir"], "restarts-service": ["warn", "servisi yeniden başlatır"], "time-jump": ["warn", "saati sıçratır"], "data-loss": ["danger", "veriyi etkiler"] };
 const uniq = l => [...new Set(l)];
+const isOff = id => /_(disable|kapat)$/.test(id);
+const ONOFF = { true: "açık", false: "kapalı" };
 // seçenek değerinin yanında paketin açıklaması ("agdan — ağdaki herkes"); değer değişmez
-const valueText = (x, v) => (x.valueLabels && Object.hasOwn(x.valueLabels, v) ? `${v} — ${x.valueLabels[v]}` : v);
+const valueText = (x, v) => (x.bool && Object.hasOwn(ONOFF, v) ? ONOFF[v] : x.valueLabels && Object.hasOwn(x.valueLabels, v) ? `${v} — ${x.valueLabels[v]}` : v);
 const chips = list => list.map(v => `<span class="chip">${esc(v)}</span>`).join("") || '<span class="muted">—</span>';
 const risks = x => (x.risk || []).filter(r => RISK[r]).map(r => `<span class="badge ${RISK[r][0]}" title="${esc(x.riskNote || "")}">${RISK[r][1]}</span>`).join("");
 const since = iso => { const v = ago(iso); return v === "şimdi" ? v : `${v} önce`; };
@@ -83,7 +86,9 @@ export function initPkgSettings(hooks) {
   const valueOf = v => String((v.set ? v.value : v.default) ?? "");
   const ctlValue = el => (el.type === "checkbox" ? String(el.checked) : el.value.trim());
   const ctlBase = el => { const v = varOf(el.dataset.var); return el.type === "checkbox" ? String(valueOf(v).toLowerCase() === "true") : valueOf(v); };
-  const dirty = () => $$("#set-body [data-var]").filter(el => ctlValue(el) !== ctlBase(el));
+  const dirty = only => $$("#set-body [data-var]").filter(el => (!only || el.dataset.var === only) && ctlValue(el) !== ctlBase(el));
+  const ctlOf = name => $$("#set-body [data-var]").find(el => el.dataset.var === name);
+  const rowsApart = c => c.rows.some(x => !isOption(x) && (x.applyVia || []).some(isOff));
 
   function control(x) {
     const v = varOf(x.var);
@@ -105,11 +110,11 @@ export function initPkgSettings(hooks) {
     const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption);
     $("#set-body").innerHTML = (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
         <div class="set-fhead">${nameHtml(x)}${risks(x)}<span class="grow"></span><span data-live="state"></span></div>
-        ${control(x)}<div data-live="have"></div></div>`).join("") +
+        ${control(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
       (opts.length ? `<div class="set-field set-optbox"><div class="small muted">Uygulama seçenekleri:</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${control(x)}${nameHtml(x)}${risks(x)}</div>`).join("")}</div>` : "");
     $$("#set-body [data-var]").forEach(el => {
       let last = ctlValue(el); // "input"tan sonra kutudan çıkınca gelen aynı değerli "change" hiçbir şeyi değiştirmez
-      const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; say("", ""); paintLive(); };
+      const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };
       el.addEventListener("input", on); el.addEventListener("change", on);
     });
   }
@@ -133,28 +138,52 @@ export function initPkgSettings(hooks) {
       put($('[data-live="state"]', el), `<span class="badge ${cls}">${label}</span>`);
       put($('[data-live="have"]', el), `<div class="set-have"><span class="small muted">Sunucuda:</span>${chips((have || []).map(v => valueText(x, v)))}</div>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ""}`);
     }
-    const changed = dirty().length > 0;
     const byId = id => p.actions.find(a => a.id === id);
-    const managed = c.rows.some(x => x.status !== "unmanaged" && (x.desired || []).length);
-    const applies = managed ? uniq(c.rows.flatMap(x => x.applyVia || [])).map(byId).filter(a => a && a.applicable) : [];
+    const managed = rows => rows.some(x => x.status !== "unmanaged" && (x.desired || []).length);
+    const appliesOf = rows => (managed(rows) ? uniq(rows.flatMap(x => x.applyVia || [])).map(byId).filter(a => a && a.applicable) : []);
     const btn = (a, text, cls, attr, why) => (why ? `<button class="btn sm" disabled title="${esc(why)}">${text}</button>`
       : `<button class="btn sm ${cls}" ${attr} data-action="${esc(a.id)}" title="${esc(a.id)}">${text}</button>`);
     const reads = readsOf(p, c);
     put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Kontrol et: ${esc(a.id)}` : "Kontrol et", "", "data-check",
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
     const inFlow = a => (c.flow || []).includes(a.id);
-    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : /_(disable|kapat)$/.test(a.id) ? "Devre dışı bırak" : "Uygula");
-    put($("#set-acts"), `<button class="btn sm${applies.length ? "" : " primary"}" data-save${changed ? "" : " disabled"}>${cur.ack.size ? "Onayla ve kaydet" : "Kaydet"}</button>` +
-      applies.map(a => btn(a, applies.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a), a.destructive ? "dangerbtn" : "primary", "data-chain",
-        (a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "")).join("") +
-      (applies.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : ""));
+    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : "Uygula");
+    const missing = a => ((a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "");
+    const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
+      return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
+    const actBtns = (list, off, why = () => "") => list.map(a => btn(a, list.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a),
+      a.destructive || isOff(a.id) ? "dangerbtn" : "primary", isOff(a.id) && off ? `data-off="${esc(off)}"` : "data-chain", missing(a) || why(a))).join("");
+    const flowHtml = list => (list.some(inFlow) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${(c.flow || []).map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : "");
+    if (!rowsApart(c)) {
+      const applies = appliesOf(c.rows);
+      put($("#set-acts"), saveBtn("", !applies.length) + actBtns(applies) + flowHtml(applies));
+      return;
+    }
+    for (const x of c.rows.filter(y => !isOption(y))) {
+      const el = $$("#set-body .set-field[data-set]").find(f => f.dataset.set === x.id);
+      if (el) put($('[data-live="acts"]', el), rowActs(x, appliesOf([x]), { saveBtn, actBtns }));
+    }
+    put($("#set-acts"), (c.rows.some(isOption) ? saveBtn("") : "") + flowHtml(appliesOf(c.rows)));
+  }
+
+  // tek ayarın düğmeleri. İşaret kaldırılmışsa Kur çıkmaz: Kur sunucudakini kapatmaz, yalnız "Sunucuda kapat" kapatır.
+  function rowActs(x, applies, { saveBtn, actBtns }) {
+    const el = ctlOf(x.var), wantOff = !!el && el.type === "checkbox" && !el.checked;
+    const known = !x.stale && (x.actual || []).length === 1 ? x.actual[0] : "", on = (x.actual || [])[0] === "true";
+    const k = x.knock ? (appState.srv.knock || {}) : null, noSeq = k && !(k.enabled && k.hasSeq);
+    const list = applies.filter(a => isOff(a.id) || !wantOff);
+    const why = a => (isOff(a.id) ? (known === "false" ? "sunucuda zaten kapalı" : "") : noSeq ? "önce vuruş dizisini kaydedin" : "");
+    const seq = !k ? "" : `<div class="set-have"><span class="small muted">Vuruş dizisi:</span>${noSeq ? "<b>kayıtlı değil</b>" : `<span class="mono">${esc(k.hint || "kayıtlı")}</span>`}
+        <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>`;
+    return `${seq}<div class="app-btns set-racts">${saveBtn(x.var)}${actBtns(list, x.var, why)}</div>` +
+      (wantOff && on ? '<div class="small set-warn"><span>İşareti kaldırmak sunucudakini kapatmaz: sunucuda hâlâ açık. Kapatmak için</span> <b>Sunucuda kapat</b> <span>düğmesine basın.</span></div>' : "");
   }
 
   const say = (cls, text) => { const m = $("#set-msg"); m.className = "small " + cls; m.textContent = text; };
   const loadVars = async () => (await json(`/api/vars?server=${encodeURIComponent(cur.srv)}&package=${encodeURIComponent(cur.pkg)}`)).vars || [];
 
   async function open(pkg, card) {
-    cur = { srv: appState.srvName, pkg, card, vars: [], ack: new Set(), closeAsked: false };
+    cur = { srv: appState.srvName, pkg, card, vars: [], ack: new Set(), closeAsked: false, dropAsked: false };
     const c = cardNow(pkgNow());
     if (!c) { cur = null; return; }
     $("#set-title").textContent = c.label; $("#set-sub").textContent = `Sunucu: ${cur.srv}`;
@@ -167,9 +196,10 @@ export function initPkgSettings(hooks) {
   }
 
   // Kaydet: değişen değerleri sırayla yazar. Boş bırakılan değer satırı siler (paket varsayılanı). Uyarı eşiği (409 needAck) ikinci tıklamayla onaylanır.
-  async function save() {
+  // only: yalnız o ayar; diğer kutularda yazılmış ama kaydedilmemiş değer yerinde kalır.
+  async function save(only) {
     const mine = cur;
-    for (const el of dirty()) {
+    for (const el of dirty(only)) {
       const name = el.dataset.var, value = ctlValue(el), v = varOf(name);
       const action = value === "" ? "unset" : "set";
       if (action === "unset" && !v.set) { el.value = valueOf(v); continue; }
@@ -191,15 +221,37 @@ export function initPkgSettings(hooks) {
     try { const vars = await loadVars(); if (cur !== mine) return; cur.vars = vars; await hooks.reload(); } catch (e) { /* sonraki yenilemede toparlanır */ }
     if (cur !== mine) return;
     const c = cardNow(pkgNow());
-    if (c) { paintBody(c); paintLive(); say("ok", "✔ Kaydedildi. Sunucuya yazmak için Kur / Uygula."); }
+    if (c) {
+      const kept = dirty().map(el => [el.dataset.var, el.type === "checkbox" ? el.checked : el.value]);
+      paintBody(c);
+      for (const [name, v] of kept) { const el = ctlOf(name); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } }
+      paintLive(); say("ok", "✔ Kaydedildi. Sunucu değişmedi" + (rowsApart(c) ? "." : ": yazmak için Kur / Uygula."));
+    }
     return true;
   }
 
   // Kur / Uygula / Yükselt: kaydedilmemiş değer varsa önce kaydeder (uyarı onayı gerekiyorsa durur), sonra zinciri açar
-  async function chain(action) {
+  async function chain(action, only) {
     const mine = cur;
-    if (dirty().length && !(await save())) return;
+    if (dirty(only).length && !(await save(only))) return;
     if (cur === mine) hooks.openChain(mine.srv, mine.pkg, action);
+  }
+
+  // Sunucuda kapat: istenen değer de "kapalı" olur (yoksa sonraki Kur yeniden açardı), sonra sunucudaki kapatma eylemi terminalde koşar
+  function turnOff(action, name) {
+    const el = ctlOf(name);
+    if (el && el.type === "checkbox" && el.checked) { el.checked = false; cur.ack.clear(); paintLive(); }
+    return chain(action, name);
+  }
+
+  async function dropSeq() {
+    const mine = cur;
+    if (!cur.dropAsked) { cur.dropAsked = true; paintLive(); return; }
+    cur.dropAsked = false;
+    try { await json("/api/knock", { name: cur.srv, action: "disable" }); }
+    catch (e) { if (cur === mine) { say("err", "✖ " + e.message); paintLive(); } return; }
+    await hooks.reload();
+    if (cur === mine) { paintLive(); say("ok", "✔ Dizi silindi; KeyLab artık vuruş göndermez."); }
   }
 
   const forceClose = () => { cur = null; modal.classList.remove("open", "behind"); };
@@ -223,8 +275,17 @@ export function initPkgSettings(hooks) {
   });
   $("#set-acts").addEventListener("click", e => {
     if (!cur) return;
-    const b = e.target.closest("[data-chain]");
-    if (e.target.closest("[data-save]")) save(); else if (b) chain(b.dataset.action);
+    const b = e.target.closest("[data-chain]"), s = e.target.closest("[data-save]");
+    if (s) save(s.dataset.save); else if (b) chain(b.dataset.action);
+  });
+  $("#set-body").addEventListener("click", e => {
+    if (!cur) return;
+    const hit = sel => e.target.closest(sel), only = hit("[data-set]")?.querySelector("[data-var]")?.dataset.var;
+    if (hit("[data-save]")) save(hit("[data-save]").dataset.save);
+    else if (hit("[data-off]")) turnOff(hit("[data-off]").dataset.action, hit("[data-off]").dataset.off);
+    else if (hit("[data-chain]")) chain(hit("[data-chain]").dataset.action, only);
+    else if (hit("[data-seqset]")) hooks.openKnock(cur.srv);
+    else if (hit("[data-seqdrop]")) dropSeq();
   });
   // başka bir pencere (onay, terminal, Python denetimi…) açıkken bu pencere gizlenir: iki pencere üst üste binmez
   const others = $$(".modal-back").filter(m => m !== modal);
