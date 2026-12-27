@@ -13,6 +13,7 @@ import { initServer } from "./js/ui/server.js";
 import { initSettings } from "./js/ui/settings.js";
 import { initDialog } from "./js/ui/dialog.js";
 import { initQuit } from "./js/ui/quit.js";
+import { copySsh } from "./js/ui/copyssh.js";
 import { initVault } from "./js/ui/vault.js";
 import { initTrustedMac } from "./js/ui/trustedmac.js";
 import { initMonitor } from "./js/ui/monitor.js";
@@ -353,7 +354,7 @@ import { appState } from "./js/state.js";
   // sunucu eylemleri: bağlam menüsü ve Sunucular sayfasındaki kart düğmeleri (Terminal, Kopya, Yönet) aynı işleve gider
   const pickServer = async (a, name) => {
     try {
-      if (a === "copy") { const r = await json("/api/action", { name, action: "cmd" }); try { await navigator.clipboard.writeText(r.cmd); toast("Komut kopyalandı"); } catch { prompt("Kopyalayın:", r.cmd); } }
+      if (a === "copy") { await copySsh(name); }
       else if (a === "term") window.KeyLabTerminal.open(name); // gömülü terminal (macOS Terminal.app yolu kaldırıldı)
       else if (a === "refresh") { await load(); toast("Yenilendi"); }
       else if (a === "logs") goLogs(name);

@@ -95,6 +95,26 @@ test("bağlam menüsü: eylemler (yenile, günlükler, komutu kopyala) menüyü 
   assert.deepEqual(h.errors, []); h.close();
 });
 
+test("komutu kopyala, misafir modda knock: önce kopyalar, sonra KeyLab vurur; mesaj vurduktan SONRA 'yapıştırın' der", async () => {
+  const sent = b => b.filter(c => c.path === "/api/knock").map(c => c.body);
+  let done; const h = await boot({ overrides: { "/api/home": mixedHome, "/api/action": { cmd: "ssh root@10.0.0.1", knock: true }, "/api/knock": () => new Promise(r => { done = () => r({ ok: true }); }) } });
+  await ctxOpen(h); await h.click('#ctx button[data-ctx="copy"]');
+  assert.deepEqual(sent(h.calls), [{ name: "web1", action: "send" }]); assert.deepEqual(h.win.__clip, ["ssh root@10.0.0.1"]);
+  assert.equal(h.$("#toast").textContent, "Knock gönderiliyor…");
+  done(); await h.settle(); assert.match(h.$("#toast").textContent, /Knock vuruldu.*şimdi terminale yapıştırın/); assert.equal(h.$("#toast").style.display, "block");
+  assert.deepEqual(h.errors, []); h.close();
+  const e = await boot({ overrides: { "/api/home": mixedHome, "/api/action": { cmd: "ssh x", knock: true }, "/api/knock": { status: 409, body: "dizi kasada yok" } } });
+  await ctxOpen(e); await e.click('#ctx button[data-ctx="copy"]'); assert.match(e.$("#toast").textContent, /✖ Knock gönderilemedi.*dizi kasada yok/); e.close();
+});
+
+test("komutu kopyala: pano yoksa vuruştan sonra komut elle kopyalanır", async () => {
+  const h = await boot({ overrides: { "/api/home": mixedHome, "/api/action": { cmd: "ssh x", knock: true }, "/api/knock": { ok: true } } });
+  Object.defineProperty(h.win.navigator, "clipboard", { value: { writeText: async () => { throw new Error("x"); } }, configurable: true });
+  const asked = []; h.win.prompt = globalThis.prompt = (m, v) => asked.push([m, v, h.calls.some(c => c.path === "/api/knock")]);
+  await ctxOpen(h); await h.click('#ctx button[data-ctx="copy"]');
+  assert.equal(asked.length, 1); assert.match(asked[0][0], /Knock vuruldu/); assert.deepEqual(asked[0].slice(1), ["ssh x", true]); h.close();
+});
+
 test("bağlam menüsü: eylem hatası bildirim olarak gösterilir (menü yine kapanır)", async () => {
   const h = await boot({ overrides: { "/api/home": mixedHome, "/api/action": { status: 500, body: "boom" } } });
   await ctxOpen(h); await h.click('#ctx button[data-ctx="copy"]');

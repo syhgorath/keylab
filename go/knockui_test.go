@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"keylab/internal/platform"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,5 +58,26 @@ func TestCopyCmd(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, s.sshCmd()) {
 		t.Errorf("komut ssh komutuyla bitmeli: %q", got)
+	}
+}
+
+// Misafir modda dizi kasadadır: kopyalanan komut knock-send içermez, vuruşu arayüzün göndermesi istenir (knock: true).
+func TestCopyCmdGuestLeavesKnockToTheApp(t *testing.T) {
+	for _, c := range []struct{ guest, knock, app bool }{{true, true, true}, {true, false, false}, {false, true, false}} {
+		platform.SetGuestMode(c.guest)
+		t.Cleanup(func() { platform.SetGuestMode(false) })
+		a, _ := knockServer(t, c.knock)
+		w := httptest.NewRecorder()
+		a.actionHandler(w, httptest.NewRequest("POST", "/api/action", strings.NewReader(`{"name":"kn","action":"cmd"}`)))
+		var r struct {
+			Cmd   string
+			Knock bool
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		if r.Knock != c.app || strings.Contains(r.Cmd, "knock-send") != (c.knock && !c.guest) || !strings.HasSuffix(r.Cmd, "u@192.0.2.9") {
+			t.Errorf("%+v: %+v", c, r)
+		}
 	}
 }
