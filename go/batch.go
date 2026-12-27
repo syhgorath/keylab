@@ -13,6 +13,7 @@ package main
 //   - Sınırlar: en çok maxBatchServers sunucu, sunucu başına batchJobTimeout.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,9 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"keylab/internal/runner"
+	"keylab/internal/sshsession"
 )
 
 const (
@@ -256,7 +260,7 @@ func (a *App) runBatchItem(b *Batch, it *BatchItem) {
 			case canceled:
 				a.batchSet(b, it, "cancelled", "iptal edildi", j.ID, exit)
 			default:
-				a.batchSet(b, it, "fail", fmt.Sprintf("çıkış kodu %d", exit), j.ID, exit)
+				a.batchSet(b, it, "fail", a.batchFailReason(j, exit), j.ID, exit)
 				failed()
 			}
 			return
@@ -269,6 +273,18 @@ func (a *App) runBatchItem(b *Batch, it *BatchItem) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// batchFailReason: satırda görünen neden. Motor eylemi hiç başlatmadıysa (Refused) ve sebep değişmiş sunucu anahtarıysa bunu söyler;
+// başlamış bir eylemin çıktısına (sunucudan gelir) bakılmaz.
+func (a *App) batchFailReason(j *Job, exit int) string {
+	a.jmu.Lock()
+	changed := exit == runner.Refused && bytes.Contains(j.buf, []byte(sshsession.HostKeyChangedTitle))
+	a.jmu.Unlock()
+	if changed {
+		return "sunucunun SSH anahtarı değişmiş; ayrıntı için satıra tıklayın"
+	}
+	return fmt.Sprintf("çıkış kodu %d", exit)
 }
 
 func (a *App) batchSnapshot() *Batch {

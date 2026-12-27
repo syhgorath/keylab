@@ -33,18 +33,8 @@ func stdHostKeyIO(audit, server string) hostKeyIO {
 
 // resolveHostKeyChange, değişmiş anahtarı kullanıcıya anlatır. Eski kayıt silindiyse true döner (çağıran bir kez yeniden dener).
 func resolveHostKeyChange(h hostKeyIO, ch *sshsession.HostKeyChange, known []string) bool {
-	old := "(dosyada bulunamadı)"
-	if len(ch.OldFPs) > 0 {
-		old = strings.Join(ch.OldFPs, ", ")
-	}
 	manual := "ssh-keygen -R " + shQuote(ch.Pattern) + " -f " + shQuote(ch.File)
-	fmt.Fprintf(h.errw, "\n⚠️  Sunucunun SSH anahtarı değişmiş görünüyor (%s).\n", ch.Pattern)
-	fmt.Fprintf(h.errw, "   Kayıtlı (eski):  %s\n", old)
-	fmt.Fprintf(h.errw, "   Şimdi gelen:     %s  (%s)\n", ch.NewFP, ch.KeyType)
-	fmt.Fprintf(h.errw, "   Kayıt: %s (satır %d)\n", ch.File, ch.Line)
-	fmt.Fprintln(h.errw, "   Sebep zararsız olabilir (sunucu yeniden kuruldu, adres başka bir sanal makineye geçti), ama aynı uyarı")
-	fmt.Fprintln(h.errw, "   ortadaki adam saldırısında da çıkar. Güvenmeden önce SUNUCUNUN KONSOLUNDA gelen parmak izini doğrulayın:")
-	fmt.Fprintln(h.errw, "     ssh-keygen -lf /etc/ssh/ssh_host_"+strings.ToLower(ch.KeyType)+"_key.pub")
+	ch.Explain(h.errw)
 
 	reason := ""
 	switch {

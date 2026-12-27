@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +35,27 @@ var (
 	reNewFP   = regexp.MustCompile(`(?s)fingerprint for the (\S+) key sent by the remote host is\s+(SHA256:[A-Za-z0-9+/=]+)`)
 	reFP      = regexp.MustCompile(`SHA256:[A-Za-z0-9+/=]+`)
 )
+
+// HostKeyChangedTitle, değişmiş anahtar anlatımının başlığıdır; toplu işlem, işin çıktısında sebebi bununla tanır.
+const HostKeyChangedTitle = "Sunucunun SSH anahtarı değişmiş görünüyor"
+
+// Explain, durumu kullanıcıya anlatır: iki parmak izi yan yana, kayıt yeri ve sunucunun konsolunda doğrulama komutu. Hiçbir şey silmez.
+func (ch *HostKeyChange) Explain(w io.Writer) {
+	old := "(dosyada bulunamadı)"
+	if len(ch.OldFPs) > 0 {
+		old = strings.Join(ch.OldFPs, ", ")
+	}
+	fmt.Fprintf(w, "\n⚠️  %s (%s).\n", HostKeyChangedTitle, ch.Pattern)
+	fmt.Fprintf(w, "   Kayıtlı (eski):  %s\n", old)
+	fmt.Fprintf(w, "   Şimdi gelen:     %s  (%s)\n", ch.NewFP, ch.KeyType)
+	fmt.Fprintf(w, "   Kayıt: %s (satır %d)\n", ch.File, ch.Line)
+	fmt.Fprintln(w, "   Sebep zararsız olabilir (sunucu yeniden kuruldu, adres başka bir sanal makineye geçti), ama aynı uyarı")
+	fmt.Fprintln(w, "   ortadaki adam saldırısında da çıkar. Güvenmeden önce SUNUCUNUN KONSOLUNDA gelen parmak izini doğrulayın:")
+	fmt.Fprintln(w, "     ssh-keygen -lf /etc/ssh/ssh_host_"+strings.ToLower(ch.KeyType)+"_key.pub")
+}
+
+// HostKeyNextStep, soru sorulamayan yerlerde (paket eylemi, toplu işlem, yeni giriş) anlatımın sonuna eklenir.
+const HostKeyNextStep = "   Burada kayıt silinmedi. Doğruladıysanız KeyLab'da bu sunucunun sayfasında \"Terminal'de bağlan\"a basın; eski kaydın silinmesi orada sorulur."
 
 // ParseHostKeyWarning, ssh'ın değişmiş-anahtar uyarısını ayrıştırır. Uyarı tam (başlık, kayıt satırı ve yeni parmak izi) değilse ok=false.
 func ParseHostKeyWarning(stderr string) (file string, line int, keyType, newFP string, ok bool) {
@@ -117,7 +140,12 @@ var Probe = func(args []string) string {
 // DetectHostKeyChange, başarısız bir bağlantıdan sonra çağrılır: etkileşimsiz tek bir yoklama yapar. Sebep değişmiş anahtar değilse
 // (ağ, knock, kimlik doğrulama...) nil döner.
 func DetectHostKeyChange(user, host, port, key string, knownHosts []string) *HostKeyChange {
-	file, line, kt, nfp, ok := ParseHostKeyWarning(Probe(ProbeArgs(user, host, port, key, knownHosts)))
+	return HostKeyChangeFrom(Probe(ProbeArgs(user, host, port, key, knownHosts)), host, port)
+}
+
+// HostKeyChangeFrom, eldeki ssh hata çıktısından (yeniden bağlanmadan) aynı bilgiyi çıkarır; sebep değişmiş anahtar değilse nil.
+func HostKeyChangeFrom(stderr, host, port string) *HostKeyChange {
+	file, line, kt, nfp, ok := ParseHostKeyWarning(stderr)
 	if !ok {
 		return nil
 	}

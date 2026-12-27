@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Sunucunun SSH anahtarı değiştiyse paket eylemleri, toplu işlem ve yeni giriş adımı da bunu açıklar:** eski ve yeni parmak izi, konsolda doğrulama komutu ve sonraki adım görünür; burada kayıt silinmez. Toplu işlemde sebep satırda yazar. Yeni giriş adımı bu durumda bekleyip yeniden denemez.
 - Sunucunun değişen SSH anahtarında eski kayıt silinince `terminal-audit.log` dosyasına yazılır (sunucu, eski ve yeni parmak izi).
 - Terminal penceresi giriş bitmeden "bağlı" yazmıyor; "terminal açık" yazıyor.
 - **Şifreli kasa artık normal modda da var** (Ayarlar > Şifreli kasa; isteğe bağlı, kasa oluşturmayan Keychain ile devam eder): KeyLab açılışta ana parolayı sorar. Normal modda kilitlenince yalnız kasanın yüklediği anahtarlar ajandan çıkar. **Kasayı kaldır** knock dizilerini önce Keychain'e taşır.
