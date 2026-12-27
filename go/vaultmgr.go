@@ -60,7 +60,8 @@ type vaultMgr struct {
 	addKey     func(keyPath, passphrase string) error // ssh-add ile özel ajana ekler (testte değiştirilir)
 	clearAgent func()                                 // özel ajandaki anahtarları siler (testte değiştirilir)
 
-	private       func() bool             // ajan KeyLab'ın özel ajanı mı (misafir mod); değilse kullanıcının ajanıdır ve yalnız loaded silinir
+	private       func() bool             // misafir mod: Keychain yok, kasa onun yerini tutar
+	ownAgent      func() bool             // ajan KeyLab'ın başlattığı özel ajan mı; değilse kullanıcının ajanıdır ve yalnız loaded silinir
 	removeKey     func(path string)       // anahtarı ajandan çıkarır (testte değiştirilir)
 	loaded        map[string]bool         // kasanın ajana yüklediği anahtar dosyaları
 	busy          func() bool             // çalışan görev ya da iş var mı
@@ -82,7 +83,7 @@ func newVaultMgr(a *App) *vaultMgr {
 	m := &vaultMgr{
 		path: filepath.Join(a.stateDir, vaultFile), serversDir: a.serversDir, tmpDir: os.TempDir(),
 		enabled: vaultSupported, now: a.now, idleAfter: 15 * time.Minute,
-		private: platform.GuestMode, loaded: map[string]bool{}, busy: a.anythingRunning, closeSessions: sshsession.StopAll, keychain: platform.Default,
+		private: platform.GuestMode, ownAgent: func() bool { return a.ownAgent }, loaded: map[string]bool{}, busy: a.anythingRunning, closeSessions: sshsession.StopAll, keychain: platform.Default,
 	}
 	if s := os.Getenv("KEYLAB_VAULT_IDLE_MIN"); s != "" { // 0: kapalı
 		var n int
@@ -262,7 +263,7 @@ func (m *vaultMgr) lockLocked() {
 		m.closePending = true
 		m.closeSessionsLocked()
 	}
-	if m.private() {
+	if m.ownAgent() {
 		m.clearAgent()
 	} else {
 		for k := range m.loaded { // kullanıcının kendi ajanı: başka anahtarlara dokunulmaz

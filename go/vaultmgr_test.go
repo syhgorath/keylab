@@ -55,6 +55,7 @@ func newVaultFx(t *testing.T) *vaultFx {
 	m.clearAgent = func() { f.cleared++; f.added = map[string]string{} }
 	f.private, f.kc = true, kcFake{}
 	m.private = func() bool { return f.private }
+	m.ownAgent = m.private
 	m.removeKey = func(key string) { delete(f.added, key) }
 	m.busy = func() bool { return f.busy }
 	m.closeSessions = func() { f.closed++ }

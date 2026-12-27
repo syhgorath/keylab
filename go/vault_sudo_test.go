@@ -260,3 +260,19 @@ func TestKnockStoreInNormalModeWithVault(t *testing.T) {
 		t.Fatalf("kilitliyken yazılamaz ve eskisi silinmez: %v", err)
 	}
 }
+
+// Misafir mod elle açılmış ama özel ajan yoksa (KEYLAB_GUEST=1) ajan kullanıcınındır: kilit ve kapanış onu boşaltmaz.
+func TestVaultLockNeverClearsForeignAgent(t *testing.T) {
+	platform.SetGuestMode(true)
+	t.Cleanup(func() { platform.SetGuestMode(false) })
+	for _, own := range []bool{false, true} {
+		a := testApp()
+		a.ownAgent = own
+		n := 0
+		a.vaultM().clearAgent = func() { n++ }
+		a.vaultM().lock()
+		if (n == 1) != own {
+			t.Errorf("özel ajan=%v: -D %d kez", own, n)
+		}
+	}
+}

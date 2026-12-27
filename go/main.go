@@ -290,6 +290,7 @@ func newApp(ln net.Listener, sd, cd, st string, stale staleReport, traceCleanup,
 	_, _ = rand.Read(bb)
 	app := &App{serversDir: sd, compDir: cd, stateDir: st, token: hex.EncodeToString(tb), bootTok: hex.EncodeToString(bb), host: ln.Addr().String(), up: map[string]bool{}, conn: map[string]string{}, jobs: map[string]*Job{}}
 	app.stale = stale
+	app.ownAgent = agentStop != nil
 	app.loadUISettings()
 	sessionStop, serr := sshsession.Init()
 	if serr != nil {
