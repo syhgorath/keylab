@@ -10,10 +10,14 @@ const base = (guest, o = {}) => ({ "/api/home": () => fixture("home"), "/api/abo
 const rows = h => h.$$("#srv-body .prep-row").map(r => r.querySelector(".prep-title").textContent.replace(/\s+/g, " ").trim());
 const count = h => h.$("#srv-body .prep-count").textContent;
 
+const vcell = (h, k) => h.$(`#vault-rows tr[data-s="web1"] td[data-k="${k}"]`);
+const vact = async (h, k, a) => { vcell(h, k).querySelector(`[data-act="${a}"]`).click(); await h.settle(); };
+const write = async (h, k, v) => { await vact(h, k, "input"); const f = vcell(h, k).querySelector("form"); f.querySelector("input").value = v; f.dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); };
+
 test("moda duyarlı: Keychain modunda (misafir değil) 'Keychain parolası' adımı ve knock düğmesi var, kasa yönlendirmesi yok", async () => {
   const h = await boot({ hash: "#s=web1", overrides: base(false) });
   assert.ok(rows(h).includes("Keychain parolası")); assert.ok(!rows(h).some(r => /şifreli kasa/.test(r)));
-  assert.ok(h.$('#srv-body [data-task="knock"]'), "knock düğmesi var"); assert.equal(h.$("#srv-body [data-go-settings]"), null); // (Keychain düğmesi yalnız anahtarı olan sunucuda çıkar)
+  assert.ok(h.$('#srv-body [data-task="knock"]'), "knock düğmesi var"); assert.equal(h.$("#srv-body [data-go-vault]"), null); // (Keychain düğmesi yalnız anahtarı olan sunucuda çıkar)
   assert.match(h.$("#srv-body .prep-count").title, /Keychain parolası/); assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -26,11 +30,11 @@ test("moda duyarlı: misafir modda 'Keychain parolası' yerine 'Passphrase (şif
   assert.match(h.$("#srv-body .prep-count").title, /şifreli kasadaki passphrase/); assert.deepEqual(h.errors, []); h.close();
 });
 
-test("moda duyarlı: 'Kasaya git' Ayarlar'ı açar; kasada kayıtlı sunucuda rozet çıkar ve adım hazır sayılır", async () => {
+test("moda duyarlı: 'Kasaya git' kasa penceresini açar; kasada kayıtlı sunucuda rozet çıkar ve adım hazır sayılır", async () => {
   const h = await boot({ hash: "#s=web1", overrides: base(true, { "/api/vault": () => ({ available: true, exists: true, unlocked: true, retryAfter: 0, idleMin: 15, stored: ["web1"] }) }) });
   const row = h.$$("#srv-body .prep-row").find(x => /şifreli kasa\)/.test(x.querySelector(".prep-title").textContent));
   assert.match(row.querySelector(".prep-badge").textContent, /kasada kayıtlı/);
-  await h.click("#srv-body [data-go-settings]"); assert.equal(h.$(".view:not([hidden])").id, "view-settings"); assert.deepEqual(h.errors, []); h.close();
+  await h.click("#srv-body [data-go-vault]"); assert.ok(h.$("#vault-modal").classList.contains("open")); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("moda duyarlı: kasada kayıt yokken rozet yok; sayfa açıldıktan SONRA gelen kasa durumu/guest bayrağı sayfayı yeniden çizer", async () => {
@@ -39,7 +43,7 @@ test("moda duyarlı: kasada kayıt yokken rozet yok; sayfa açıldıktan SONRA g
   const row = () => h.$$("#srv-body .prep-row").find(x => /şifreli kasa\)/.test(x.querySelector(".prep-title").textContent));
   assert.equal(row().querySelector(".prep-badge"), null, "kasada kayıt yok: rozet yok");
   // kasa durumu sayfa açıkken değişirse ('keylab:vaultstate' olayı) sunucu sayfası yeniden çizilir: passphrase eklenince rozet kendiliğinden çıkar
-  h.$("#vault-srv").value = "web1"; h.$("#vault-pp").value = "gizli"; await h.click("#vault-add"); await h.settle();
+  await h.click("#vault-btn"); await write(h, "pp", "gizli");
   assert.match(row().querySelector(".prep-badge").textContent, /kasada kayıtlı/, "passphrase kasaya eklenince sunucu sayfası kendiliğinden güncellenir");
   assert.deepEqual(h.errors, []); h.close();
 });
@@ -47,7 +51,7 @@ test("moda duyarlı: kasada kayıt yokken rozet yok; sayfa açıldıktan SONRA g
 test("moda duyarlı: İngilizce arayüzde misafir metinleri çevrilir", async () => {
   const h = await boot({ hash: "#s=web1", lang: "en", overrides: base(true) });
   const r = rows(h); assert.ok(r.includes("Passphrase (encrypted vault)"), r.join("|")); assert.match(h.$("#srv-body .prep-list").textContent, /Keychain is not used/);
-  assert.equal(h.$("#srv-body [data-go-settings]").textContent, "Go to the vault"); h.close();
+  assert.equal(h.$("#srv-body [data-go-vault]").textContent, "Go to the vault"); h.close();
 });
 
 test("eski oturum: önceki kapanış düzgün değilse temizlenenler açılışta bir kez bildirilir; temizlenen yoksa bildirim çıkmaz", async () => {
@@ -64,31 +68,30 @@ const vaultSt = (o = {}) => ({ available: true, exists: true, unlocked: true, re
 const knockPosts = h => h.calls.filter(c => c.method === "POST" && c.path === "/api/knock").map(c => c.body);
 const ppPosts = h => h.calls.filter(c => c.method === "POST" && c.path === "/api/vault/passphrase").map(c => c.body);
 
-test("kasa+knock: yalnız knock dizisi yazılırsa passphrase istenmez; /api/knock'a mevcut protokol/bekleme ile kaydedilir; liste 'knock' etiketi ve 'Knock'u sil' gösterir", async () => {
+test("kasa+knock: dizi hücreden mevcut protokol/bekleme ile kaydedilir; hücre yalnız sunucunun verdiği ipucunu gösterir, dizi sayfada kalmaz", async () => {
   let st = vaultSt();
-  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => st, "/api/knock": (u, o) => (o.method === "POST" ? (st = vaultSt({ knock: [o.body.name] }), { ok: true }) : { enabled: false, hasSeq: false, proto: "udp", delay: "500" }) }) });
-  h.$("#vault-srv").value = "web1"; h.$("#vault-knock").value = "7001,7002,7003"; await h.click("#vault-add"); await h.settle();
-  assert.deepEqual(ppPosts(h), [], "passphrase istenmedi"); assert.deepEqual(knockPosts(h), [{ name: "web1", action: "save", proto: "udp", delay: "500", seq: "7001,7002,7003" }]);
-  assert.equal(h.$("#vault-knock").value, "", "dizi alanı temizlendi"); assert.match(h.$("#vault-msg").textContent, /web1: knock dizisi eklendi\./);
-  const li = h.$$("#vault-stored li")[0]; assert.match(li.textContent, /web1/); assert.match(li.textContent, /knock/); assert.ok(li.querySelector("button[data-knock-rm]")); assert.equal(li.querySelector("button[data-srv]"), null);
+  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => st, "/api/knock": (u, o) => (o.method === "POST" ? (st = vaultSt({ knock: [o.body.name] }), { ok: true }) : { enabled: false, hasSeq: false, proto: "udp", delay: "500", hint: "7••1, 7••2" }) }) });
+  await h.click("#vault-btn"); await write(h, "knock", " 7001,7002 ");
+  assert.deepEqual(ppPosts(h), []); assert.deepEqual(knockPosts(h), [{ name: "web1", action: "save", proto: "udp", delay: "500", seq: "7001,7002" }]);
+  assert.match(h.$("#vault-msg").textContent, /web1: knock dizisi eklendi\./); assert.equal(vcell(h, "knock").textContent, "7••1, 7••2"); assert.ok(!h.doc.body.innerHTML.includes("7001,7002"));
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("kasa+knock: geçersiz dizi istek göndermez; boş (ikisi de yok) uyarır; passphrase+knock birlikte sırayla gider, knock hata verirse mesajda iki sonuç", async () => {
-  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => vaultSt(), "/api/vault/passphrase": () => ({ ok: true }), "/api/knock": (u, o) => (o.method === "POST" ? { status: 409, body: "misafir modda knock dizisi şifreli kasada tutulur" } : { enabled: false, hasSeq: false, proto: "tcp", delay: "300" }) }) });
-  h.$("#vault-srv").value = "web1"; await h.click("#vault-add"); assert.match(h.$("#vault-msg").textContent, /en az biri gerekli/); assert.equal(h.calls.filter(c => c.method === "POST").length, 0);
-  h.$("#vault-knock").value = "70,abc"; await h.click("#vault-add"); assert.match(h.$("#vault-msg").textContent, /1-10 port olmalı/); assert.equal(h.calls.filter(c => c.method === "POST").length, 0);
-  h.$("#vault-pp").value = "gizli"; h.$("#vault-knock").value = "7001,7002"; await h.click("#vault-add"); await h.settle();
-  assert.deepEqual(ppPosts(h).map(b => b.server), ["web1"]); assert.equal(knockPosts(h).length, 1);
-  assert.match(h.$("#vault-msg").textContent, /passphrase eklendi ve anahtar ajana yüklendi — knock dizisi kaydedilemedi: misafir modda knock dizisi şifreli kasada tutulur/); assert.ok(h.$("#vault-msg").classList.contains("bad"));
+test("kasa+knock: geçersiz dizi istek göndermez; sunucu reddederse nedeni gösterilir", async () => {
+  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => vaultSt(), "/api/knock": (u, o) => (o.method === "POST" ? { status: 409, body: "misafir modda knock dizisi şifreli kasada tutulur" } : { enabled: false, hasSeq: false, proto: "tcp", delay: "300" }) }) });
+  await h.click("#vault-btn"); await write(h, "knock", "70,abc"); assert.match(h.$("#vault-msg").textContent, /1-10 port olmalı/); assert.equal(knockPosts(h).length, 0);
+  await vact(h, "knock", "cancel"); await write(h, "knock", "7001,7002"); assert.equal(knockPosts(h).length, 1);
+  assert.match(h.$("#vault-msg").textContent, /web1: misafir modda knock dizisi şifreli kasada tutulur/); assert.ok(h.$("#vault-msg").classList.contains("bad"));
   h.close();
 });
 
-test("kasa+knock: 'Knock'u sil' /api/knock disable gönderir ve listeden kalkar", async () => {
-  let st = vaultSt({ knock: ["web1"] });
-  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => st, "/api/knock": (u, o) => (o.method === "POST" ? (st = vaultSt(), { ok: true }) : { enabled: true, hasSeq: true, proto: "tcp", delay: "300" }) }) });
-  await h.click("#vault-stored button[data-knock-rm]"); await h.settle();
-  assert.deepEqual(knockPosts(h), [{ name: "web1", action: "disable" }]); assert.match(h.$("#vault-msg").textContent, /knock dizisi kasadan silindi/); assert.equal(h.$("#vault-stored button[data-knock-rm]"), null);
+test("kasa+knock: Sil /api/knock disable gönderir (force olmadan); sunucu hâlâ knock istiyorsa kayıt kalır ve neden yazar", async () => {
+  let st = vaultSt({ knock: ["web1"] }), on = true;
+  const h = await boot({ hash: "", overrides: base(true, { "/api/vault": () => st, "/api/knock": (u, o) => (o.method !== "POST" ? { enabled: true, hasSeq: true, proto: "tcp", delay: "300" } : on ? { status: 409, body: "sunucu hâlâ vuruş istiyor" } : (st = vaultSt(), { ok: true })) }) });
+  const rm = async () => { await vact(h, "knock", "menu"); await vact(h, "knock", "rm"); await vact(h, "knock", "rm"); };
+  await h.click("#vault-btn"); assert.equal(vcell(h, "knock").textContent, "••••••••", "ipucu yoksa nokta");
+  await rm(); assert.match(h.$("#vault-msg").textContent, /hâlâ vuruş istiyor/); assert.match(vcell(h, "knock").textContent, /••/);
+  on = false; await rm(); assert.deepEqual(knockPosts(h), Array(2).fill({ name: "web1", action: "disable" })); assert.match(h.$("#vault-msg").textContent, /knock dizisi kasadan silindi/); assert.match(vcell(h, "knock").textContent, /Ekle/);
   assert.deepEqual(h.errors, []); h.close();
 });
 
