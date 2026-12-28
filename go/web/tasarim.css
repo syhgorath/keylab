@@ -208,6 +208,8 @@ a{color:var(--accent)}
 .app{
   display:grid;
   grid-template-columns:220px minmax(0,1fr) 320px;
+  --bar-h:66px; /* üst çubuğun yüksekliği; js/look.js gerçek değeri yazar (dar pencerede çubuk iki satıra çıkabilir) */
+  --dock-h:40px; /* body alt boşluğuyla aynı */
   grid-template-rows:auto 1fr;
   grid-template-areas:
     "brand topbar topbar"
@@ -229,6 +231,12 @@ a{color:var(--accent)}
     display:block;
   }
   .brandbar,.topbar,.sidebar,.aside{border:0}
+}
+/* Kaydırınca marka, üst çubuk ve sol menü yerinde kalır (dar ekranda düzen tek sütundur, yalnız üst çubuk yapışır) */
+@media (min-width:761px){
+  .brandbar{position:sticky;top:0;z-index:20}
+  .sidebar{position:sticky;top:var(--bar-h);align-self:start;height:calc(100vh - var(--bar-h) - var(--dock-h));overflow-y:auto}
+  body.dock-open .app{--dock-h:276px}
 }
 
 /* ---------- Marka ---------- */
@@ -255,7 +263,7 @@ a{color:var(--accent)}
   position:sticky;top:0;z-index:20;
 }
 .search{
-  flex:1;max-width:360px;display:flex;align-items:center;gap:8px;
+  flex:1;min-width:0;max-width:360px;display:flex;align-items:center;gap:8px;
   background:var(--surface);border:1px solid var(--border);
   border-radius:var(--radius-pill);padding:7px 12px;
 }
@@ -1052,7 +1060,7 @@ details.na summary{cursor:pointer;color:var(--muted);padding:10px 16px;font-size
 .app.v-wide{grid-template-areas:"brand topbar topbar" "nav main main"}
 .app.v-server{grid-template-columns:220px 252px minmax(0,1fr);grid-template-areas:"brand topbar topbar" "nav tree main"}
 .srvtree{grid-area:tree;background:var(--surface);border-right:1px solid var(--border);min-width:0}
-.tree-in{position:sticky;top:0;max-height:100vh;display:flex;flex-direction:column}
+.tree-in{position:sticky;top:var(--bar-h);max-height:calc(100vh - var(--bar-h) - var(--dock-h));display:flex;flex-direction:column}
 .srvtree[hidden]{display:none}
 .tree-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 14px 8px}
 .tree-title{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -1086,11 +1094,11 @@ details.na summary{cursor:pointer;color:var(--muted);padding:10px 16px;font-size
 /* KeyLab: sunucu menüsü (sekmeler) ve ağaç araması pocketui görünümünde */
 .tree-search input{width:100%;padding:7px 12px;font-size:12.5px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-pill);color:var(--text)}
 .tree-search input:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus)}
-#srv-tabs{position:sticky;top:0;z-index:20;margin:0 calc(var(--sp-5) * -1) 4px;padding:6px var(--sp-5) 0;background:color-mix(in oklab,var(--bg) 82%,transparent);backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);border-bottom:1px solid var(--border)}
+#srv-tabs{position:sticky;top:var(--bar-h);z-index:10;margin:0 calc(var(--sp-5) * -1) 4px;padding:6px var(--sp-5) 0;background:color-mix(in oklab,var(--bg) 82%,transparent);backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);border-bottom:1px solid var(--border)}
 #srv-tabs button{padding:9px 16px;font-size:13px;color:var(--muted)}
 #srv-tabs button:hover{color:var(--text)}
 #srv-tabs button[aria-selected="true"]{background:color-mix(in oklab,var(--accent-weak) 55%,transparent)}
-@media (max-width:760px){#srv-tabs{margin-inline:calc(var(--sp-4) * -1);padding-inline:var(--sp-4)}}
+@media (max-width:760px){#srv-tabs{position:static;margin-inline:calc(var(--sp-4) * -1);padding-inline:var(--sp-4)}}
 
 /* ---- Gömülü terminal ---- */
 .term-modal{width:min(1040px,96vw);max-width:1040px}

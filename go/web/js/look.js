@@ -21,6 +21,14 @@
       apply();
     }));
     apply();
+    watchBar();
+  }
+
+  // Sol menü, sunucu listesi ve sekmeler üst çubuğun ALTINA yapışır; çubuk dar pencerede iki satıra çıkabildiği için yüksekliği ölçülür
+  function watchBar() {
+    const app = document.querySelector(".app"), bar = document.querySelector(".topbar");
+    if (!app || !bar || !window.ResizeObserver) return; // tasarim.css'teki değer kalır
+    new ResizeObserver(() => app.style.setProperty("--bar-h", bar.offsetHeight + "px")).observe(bar);
   }
 
   window.KeyLabLook = { init, get: () => cur };
