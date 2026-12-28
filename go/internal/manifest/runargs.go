@@ -157,6 +157,10 @@ func BuildArgv(info []string, action, inv, alias, varsFile string) (argv []strin
 		switch arg {
 		case "-i", "--inventory", "--limit", "-l", "-e", "--extra-vars":
 			continue
+		case "--ask-become-pass", "-K": // bütün eylemlere yazılmış olsa da yalnız sudo isteyen eylemde: yoksa arka plan okuması parola bekleyip asılır
+			if ActionGet(info, action, "sudo") != "yes" {
+				continue
+			}
 		}
 		if val != "" {
 			if strings.HasPrefix(val, "<") && strings.HasSuffix(val, ">") {
