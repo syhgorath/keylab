@@ -90,6 +90,7 @@ export function initVault({ getServers = () => [], reloadPage = () => location.r
     // sunucu sayfası "kasada kayıtlı" rozetini buradan okur; değişince sayfa yeniden çizilsin
     const was = (appState.vaultStored || []).join(","), now = st.available && st.unlocked ? (st.stored || []) : [];
     appState.vaultStored = now; appState.vaultKnock = st.available && st.unlocked ? (st.knock || []) : [];
+    window.dispatchEvent(new CustomEvent("keylab:vaultsudo", { detail: st.available && st.unlocked ? (st.sudo || []) : [] })); // terminal: "Kasadan gönder" düğmesi
     if (now.join(",") !== was) window.dispatchEvent(new CustomEvent("keylab:vaultstate"));
     card.hidden = !st.available;
     $("#vault-btn").hidden = !st.available;

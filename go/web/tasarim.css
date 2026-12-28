@@ -1556,6 +1556,8 @@ body.dock-open{padding-bottom:276px}
 .term-modal:not(.maximized) .term-host{height:min(62vh,560px);flex:none}
 .term-modal .term-search{margin:0;padding:8px 14px;background:#161b22;border-top:1px solid #30363d}
 .term-modal .term-search input[type="search"]{background:#0d1117;border-color:#30363d;color:#e6edf3}
+.term-sudo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:#161b22;border-bottom:1px solid #30363d;color:#c9d1d9}
+.term-sudo[hidden]{display:none}
 .term-modal .term-quick{margin:0;padding:8px 14px;background:#0d1117;border-top:1px solid #21262d}
 .term-modal .term-quick-chip{background:#161b22;border-color:#30363d;color:#c9d1d9}
 .term-modal .term-quick-chip:hover{border-color:#58a6ff;color:#79c0ff}

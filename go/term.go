@@ -70,6 +70,9 @@ type TermSession struct {
 	drained chan struct{}
 	// secret: çıktısı saklanmaması gereken görev (terminal adımı): bitince halka tamponu, izleyene bir kez ulaştıktan sonra silinir
 	secret bool
+	// sudoUser: ssh oturumunun kullanıcısı (boş: istem izlenmez); sudoAsk: son satır sudo istemi ve henüz bir şey yazılmadı (bkz. term_sudo.go)
+	sudoUser string
+	sudoAsk  bool
 	// slave: ebeveyndeki slave ucu; süreç bitip çıktısı okunana dek AÇIK tutulur (macOS son kapanışta okunmamış çıktıyı atar)
 	slave *os.File
 }
@@ -108,6 +111,7 @@ func (s *TermSession) readLoop() {
 			s.lastActive = time.Now()
 			s.ring = appendRing(s.ring, chunk, ringMax)
 			s.broadcast(termEvent{Kind: "data", Data: base64.StdEncoding.EncodeToString(chunk)})
+			s.setAskLocked(s.sudoUser != "" && sudoPrompt(s.ring, s.sudoUser))
 			s.mu.Unlock()
 		}
 		if err != nil {
@@ -316,7 +320,7 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
-	ts.Server = server
+	ts.Server, ts.sudoUser = server, s.User
 	a.tmu.Lock()
 	a.terms[ts.ID] = ts
 	a.tmu.Unlock()
@@ -436,11 +440,18 @@ func (s *TermSession) write(data []byte) (bool, error) {
 		return false, nil
 	}
 	s.lastActive = time.Now()
+	if len(data) > 0 {
+		s.setAskLocked(false) // kullanıcı elle yazmaya başladı: kasadaki parola yazılanın ardına eklenmesin
+	}
 	s.mu.Unlock()
+	return true, s.writePTY(data)
+}
+
+func (s *TermSession) writePTY(data []byte) error {
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
 	_, err := s.ptmx.Write(data)
-	return true, err
+	return err
 }
 
 // HTTP uç noktaları
@@ -495,6 +506,9 @@ func (a *App) termStreamHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer ts.unsubscribe(ch)
+	ts.mu.Lock()
+	ask := ts.sudoAsk
+	ts.mu.Unlock()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -507,6 +521,10 @@ func (a *App) termStreamHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "event: exit\ndata: %d\n\n", exitCode)
 		flusher.Flush()
 		return
+	}
+	if ask { // sayfa yenilendi: istem hâlâ bekliyor
+		fmt.Fprintf(w, "event: sudo\ndata: %s\n\n", askData(true))
+		flusher.Flush()
 	}
 	ping := time.NewTicker(15 * time.Second)
 	defer ping.Stop()

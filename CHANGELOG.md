@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Terminalde sudo parolasını kasadan gönder:** gömülü terminalde `sudo` parola sorunca, o sunucunun sudo parolası kasadaysa terminalin üstünde bir düğme çıkar. Parola tarayıcıya gelmeden doğrudan açık SSH oturumuna yazılır. Kendiliğinden gönderilmez, her soru için bir kez basılır.
 - **Kasa penceresi:** üst çubuktaki anahtar düğmesi şifreli kasayı küçük bir pencerede açar. Bütün sunucular listelenir; passphrase, knock dizisi ve sudo parolası hücreden eklenir, değiştirilir ya da silinir. Kayıtlı passphrase ve parola hep aynı sayıda noktayla, knock dizisi yalnız her portun ilk ve son rakamıyla görünür. Ayarlar'da ana parolayı değiştirme ve kasayı kaldırma kaldı.
 - **Kilitle ve çık menüsü:** kasayı kilitle, ekranı gizle, klavye kısayolları ve çıkış üst çubukta tek düğmenin altında toplandı; her birinin ne yaptığı altında yazar.
 - **Sunucunun SSH anahtarı değiştiyse paket eylemleri, toplu işlem ve yeni giriş adımı da bunu açıklar:** eski ve yeni parmak izi, konsolda doğrulama komutu ve sonraki adım görünür; burada kayıt silinmez. Toplu işlemde sebep satırda yazar. Yeni giriş adımı bu durumda bekleyip yeniden denemez.

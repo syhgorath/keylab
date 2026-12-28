@@ -69,8 +69,23 @@
     if (active && active.fit) { try { active.fit.fit(); } catch {} } // ResizeObserver de yeniden boyutlar; hemen sığdır
   }
 
+  /* ---- sudo parolasını kasadan gönder: istemi arka uç tanır ("sudo" olayı); parola buraya hiç gelmez, tıklama yalnız "gönder" der ---- */
+  let vaultSudo = []; // sudo parolası kasada olan sunucular (kasa açıkken; adlar, değer değil)
+  function renderSudo() {
+    const s = active, on = !!(s && s.ask && !s.closed && vaultSudo.includes(s.server)), box = $("#term-sudo");
+    $("#term-sudo-go").textContent = on ? tr("term_sudo_go", "🔑 {s}: sudo parolasını kasadan gönder").split("{s}").join(s.server) : "";
+    if (box.hidden === on) box.hidden = !on; // terminal kalan yere ResizeObserver ile sığar
+  }
+  async function sendSudo() {
+    const s = active; if (!s || !s.ask) return;
+    s.ask = false; renderSudo(); // istem başına bir kez
+    try { const r = await post("/api/term/sudo", { id: s.id }); if (!r.ok && s === active) setNote("✖ " + (await r.text()).trim()); else if (s === active) setNote(s.note || ""); }
+    catch { if (s === active) setNote(tr("term_input_fail", "Girdi iletilemedi: oturum kapanmış olabilir.")); }
+    if (s === active) s.term.focus();
+  }
+
   function renderBars() {
-    renderState();
+    renderState(); renderSudo();
     const tabs = $("#term-tabs"), dock = $("#term-dock");
     // her sunucunun terminalleri KENDİ pencere sekmelerinde: pencere yalnız etkin oturumun sunucusundakileri gösterir (+ aynı sunucuda yeni terminal);
     // alt çubuk tüm oturumları gösterir ve başka sunucunun çipi o sunucunun penceresini açar
@@ -199,6 +214,7 @@
       try { s.term.write(b64ToBytes(ev.data)); } catch {}
       if (s !== active || !modalOpen()) { if (!s.unread) { s.unread = true; renderBars(); } }
     });
+    es.addEventListener("sudo", ev => { s.ask = ev.data === "1"; if (s === active) renderSudo(); });
     es.addEventListener("exit", ev => {
       s.closed = true; es.close();
       const code = String(parseInt(ev.data, 10) || 0); // yalnız sayı
@@ -371,6 +387,8 @@
     else if (e.target.closest("[data-term-close-all]") && active) closeServerWindow(active.server);
   });
   window.addEventListener("keylab:langchange", () => renderBars());
+  window.addEventListener("keylab:vaultsudo", e => { vaultSudo = e.detail || []; renderSudo(); });
+  $("#term-sudo-go").addEventListener("click", sendSudo);
   initSearchUi();
   initQuick();
   adopt();
