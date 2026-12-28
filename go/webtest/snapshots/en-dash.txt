@@ -601,7 +601,7 @@
         <span class="hint" id="tm-state">
       <div class="card-body">
         <div class="hint small muted" data-i18n="tm_desc">
-          "When running from a USB stick, KeyLab defaults to guest mode: this computer's Keychain and ssh-agent are not used and no traces are left. Only on YOUR OWN trusted Mac can you turn this on: passphrases stay in the Keychain and keys load into the agent in one go. The marker is written to this computer, not the USB stick; if the stick is plugged into another computer, guest mode stays in effect. The encrypted vault exists only in guest mode."
+          "When running from a USB stick, KeyLab defaults to guest mode: this computer's Keychain and ssh-agent are not used and no traces are left. Only on YOUR OWN trusted Mac can you turn this on: passphrases stay in the Keychain and keys load into the agent in one go. The marker is written to this computer, not the USB stick; if the stick is plugged into another computer, guest mode stays in effect."
         <div class="small" id="tm-active">
         <div class="frow2">
           <button aria-pressed="false" class="btn sm" id="tm-toggle" type="button">
@@ -616,41 +616,10 @@
           "The key passphrase, the knock sequence and, if you want, the sudo password are kept in one file encrypted with a master password (AES-256-GCM). KeyLab asks for the master password at every start and after inactivity. If you forget it the vault cannot be opened (no recovery). Do not put your two-factor setup key or recovery codes here."
         <div class="hint small muted" data-i18n="vault_kc" hidden="" id="vault-kc">
           "The vault is optional: without one you keep using the Keychain. Existing Keychain entries are not deleted; they stay on this Mac even while the vault is locked."
-        <div hidden="" id="vault-new">
-          <div class="field">
-            <label data-i18n="vault_pw" for="vault-new-pw">
-              "Master password"
-            <input autocomplete="new-password" id="vault-new-pw" spellcheck="false" type="password">
-          <div class="field">
-            <label data-i18n="vault_pw2" for="vault-new-pw2">
-              "Master password (again)"
-            <input autocomplete="new-password" id="vault-new-pw2" spellcheck="false" type="password">
-          <div class="frow2">
-            <button class="btn primary sm" data-i18n="vault_create" id="vault-create" type="button">
-              "Create vault"
+        <div class="frow2">
+          <button class="btn primary sm" data-i18n="vault_go" id="vault-go" type="button">
+            "Open the vault window"
         <div hidden="" id="vault-open">
-          <div class="flabel" data-i18n="vault_stored_h">
-            "Stored in the vault"
-          <ul class="vault-list" id="vault-stored">
-          <div class="frow2">
-            <select aria-label="Server" data-i18n-aria="vault_srv" id="vault-srv">
-            <input aria-label="Key passphrase" autocomplete="off" class="vault-pp" data-i18n-aria="vault_pp_ph" data-i18n-placeholder="vault_pp_ph" id="vault-pp" placeholder="Key passphrase" spellcheck="false" type="password">
-          <div class="frow2">
-            <input aria-label="Knock sequence (optional): e.g. 7000,8000,9000" autocomplete="off" class="vault-pp" data-1p-ignore="true" data-i18n-aria="vault_knock_ph" data-i18n-placeholder="vault_knock_ph" data-lpignore="true" id="vault-knock" placeholder="Knock sequence (optional): e.g. 7000,8000,9000" spellcheck="false" type="password">
-          <div class="frow2">
-            <input aria-label="Sudo password (optional)" autocomplete="off" class="vault-pp" data-1p-ignore="true" data-i18n-aria="vault_sudo_ph" data-i18n-placeholder="vault_sudo_ph" data-lpignore="true" id="vault-sudo" placeholder="Sudo password (optional)" spellcheck="false" type="password">
-          <div class="hint small muted" data-i18n="vault_add_hint">
-            "A passphrase is first tested against the key; it is not saved if it is wrong. If you also enter a knock sequence (the server opens its SSH port by port knocking) it is added to the vault too; both are optional."
-          <div class="hint small muted" data-i18n="vault_sudo_hint">
-            "Add the sudo password only for the servers you want; otherwise it is asked in the terminal every time. The stored password only saves you typing it, confirmation questions stay."
-          <div class="hint small vault-warn" hidden="" id="vault-sudo-warn" role="status">
-          <div class="frow2">
-            <button class="btn sm" data-i18n="vault_add" id="vault-add" type="button">
-              "Add to vault"
-          <div class="frow2">
-            <span class="small muted" id="vault-idle">
-            <button class="btn sm" data-i18n="vault_lock_now" id="vault-lock-now" type="button">
-              "Lock now"
           <details class="vault-chg">
             <summary data-i18n="vault_chg">
               "Change master password"
@@ -680,7 +649,7 @@
             <div class="frow2">
               <button class="btn sm dangerbtn" data-i18n="vault_del_go" id="vault-del-go" type="button">
                 "Delete vault"
-        <div class="small vault-msg" id="vault-msg" role="status">
+        <div class="small vault-msg" id="vault-set-msg" role="status">
     <div class="card" id="appupd-card">
       <div class="card-head">
         <h2 data-i18n="upd_card">

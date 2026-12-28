@@ -88,7 +88,7 @@ test("sunucu sayfası: 'SSH komutu' ve adres rozeti panoya kopyalar; pano yoksa 
 
 test("sunucu sayfası: '⋯' menüsü bağlam menüsünü açar", async () => {
   const h = await boot({ hash: "#s=web1", overrides: srv() });
-  await h.click("#srv-more"); const m = h.$("#ctxmenu, .ctxmenu, [role=menu]"); assert.ok(m, "bağlam menüsü"); assert.ok(m.classList.contains("open") || !m.hidden);
+  await h.click("#srv-more"); const m = h.$("#ctx"); assert.ok(m, "bağlam menüsü"); assert.ok(m.classList.contains("open") || !m.hidden);
   assert.match(m.textContent, /Yeniden adlandır/); h.close();
 });
 

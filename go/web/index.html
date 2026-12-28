@@ -29,11 +29,9 @@
     <button class="icon-btn" id="lang-btn" type="button" aria-label="Dil / Language" title="Dil / Language"><span id="lang-cur" class="mono sx-15ab33">TR</span></button>
     <button class="icon-btn" id="theme-btn" aria-label="Tema: otomatik" title="Tema: otomatik (tıklayınca değişir)"><span id="theme-ico" aria-hidden="true">◐</span></button>
     <button class="job-pill" id="appupd-badge" type="button" hidden title="Yeni sürüm var: sürüm notları ve güncelleme için tıklayın" data-i18n-title="upd_badge_title"></button>
-    <button class="icon-btn" id="vault-lock-btn" type="button" hidden aria-label="Kasayı kilitle" title="Kasayı kilitle (ana parola olmadan açılmaz)" data-i18n-title="vault_lock_title_btn" data-i18n-aria="vault_lock_title_btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button>
-    <button class="icon-btn" id="lock-btn" type="button" aria-label="Ekranı gizle (L)" title="Ekranı gizle (L)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
     <button class="icon-btn" id="evidence-btn" type="button" hidden aria-label="Hata bildir" title="Hata bildir (Evidence) — ⌃⌥B"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 6V4M8 10H4M20 10h-4M8 15H5M19 15h-3M9 5 7 3M15 5l2-2"/></svg></button>
-    <button class="icon-btn" id="shortcuts-btn" type="button" aria-label="Klavye kısayolları (?)" title="Klavye kısayolları (?)"><span class="mono sx-d17f9e" aria-hidden="true">?</span></button>
-    <button class="icon-btn" id="quit-btn" type="button" aria-label="Çıkış" title="Çıkış (terminalleri kapatır; USB'den çalışıyorsa USB'yi çıkarır)" data-i18n-title="quit_btn_title" data-i18n-aria="quit_btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
+    <button class="icon-btn" id="vault-btn" type="button" hidden aria-haspopup="dialog" aria-label="Şifreli kasa" title="Şifreli kasa" data-i18n-title="vault_card" data-i18n-aria="vault_card"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></button>
+    <button class="icon-btn" id="sys-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="sys-menu" aria-label="Kilitle ve çık" title="Kilitle ve çık" data-i18n-title="sys_btn" data-i18n-aria="sys_btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
   </header>
 
   <nav class="sidebar" aria-label="Ana gezinme">
@@ -292,7 +290,7 @@
       <div class="card" id="tm-card" hidden>
         <div class="card-head"><h2 data-i18n="tm_card">Bu Mac'te Keychain</h2><span class="hint" id="tm-state"></span></div>
         <div class="card-body">
-          <div class="hint small muted" data-i18n="tm_desc">USB'den çalışırken varsayılan misafir moddur: bu bilgisayarın Keychain'i ve ssh-agent'ı kullanılmaz, iz kalmaz. Yalnızca KENDİ, güvendiğiniz Mac'inizde bunu açabilirsiniz: passphrase Keychain'de durur ve anahtarlar tek tıkla ajana girer. İşaret USB'ye değil bu bilgisayara yazılır; USB başka bir bilgisayara takılınca misafir mod geçerli kalır. Şifreli kasa yalnız misafir modda vardır.</div>
+          <div class="hint small muted" data-i18n="tm_desc">USB'den çalışırken varsayılan misafir moddur: bu bilgisayarın Keychain'i ve ssh-agent'ı kullanılmaz, iz kalmaz. Yalnızca KENDİ, güvendiğiniz Mac'inizde bunu açabilirsiniz: passphrase Keychain'de durur ve anahtarlar tek tıkla ajana girer. İşaret USB'ye değil bu bilgisayara yazılır; USB başka bir bilgisayara takılınca misafir mod geçerli kalır.</div>
           <div class="small" id="tm-active"></div>
           <div class="frow2"><button class="btn sm" id="tm-toggle" type="button" aria-pressed="false"></button></div>
           <div class="small muted" id="tm-pending" role="status" hidden></div>
@@ -303,22 +301,8 @@
         <div class="card-body">
           <div class="hint small muted" data-i18n="vault_card_desc">Anahtar passphrase'i, knock dizisi ve isterseniz sudo parolası ana parolayla şifreli tek dosyada durur (AES-256-GCM). KeyLab her açılışta ve boşta kalınca ana parolayı sorar. Unutursanız kasa açılamaz (kurtarma yolu yok). İki adımlı giriş anahtarını ve kurtarma kodlarını buraya yazmayın.</div>
           <div class="hint small muted" id="vault-kc" data-i18n="vault_kc" hidden>Kasa isteğe bağlıdır: oluşturmazsanız Keychain ile devam edersiniz. Keychain'de kayıtlı olanlar silinmez; kasa kilitliyken de bu Mac'te durur.</div>
-          <div id="vault-new" hidden>
-            <div class="field"><label for="vault-new-pw" data-i18n="vault_pw">Ana parola</label><input type="password" id="vault-new-pw" autocomplete="new-password" spellcheck="false"></div>
-            <div class="field"><label for="vault-new-pw2" data-i18n="vault_pw2">Ana parola (tekrar)</label><input type="password" id="vault-new-pw2" autocomplete="new-password" spellcheck="false"></div>
-            <div class="frow2"><button class="btn primary sm" id="vault-create" type="button" data-i18n="vault_create">Kasa oluştur</button></div>
-          </div>
+          <div class="frow2"><button class="btn primary sm" id="vault-go" type="button" data-i18n="vault_go">Kasa penceresini aç</button></div>
           <div id="vault-open" hidden>
-            <div class="flabel" data-i18n="vault_stored_h">Kasadaki kayıtlar</div>
-            <ul class="vault-list" id="vault-stored"></ul>
-            <div class="frow2"><select id="vault-srv" aria-label="Sunucu" data-i18n-aria="vault_srv"></select><input type="password" id="vault-pp" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Anahtar passphrase'i" data-i18n-placeholder="vault_pp_ph" aria-label="Anahtar passphrase'i" data-i18n-aria="vault_pp_ph"></div>
-            <div class="frow2"><input type="password" id="vault-knock" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Knock dizisi (isteğe bağlı): ör. 7000,8000,9000" data-i18n-placeholder="vault_knock_ph" aria-label="Knock dizisi" data-i18n-aria="vault_knock_ph" data-lpignore="true" data-1p-ignore="true"></div>
-            <div class="frow2"><input type="password" id="vault-sudo" class="vault-pp" autocomplete="off" spellcheck="false" placeholder="Sudo parolası (isteğe bağlı)" data-i18n-placeholder="vault_sudo_ph" aria-label="Sudo parolası (isteğe bağlı)" data-i18n-aria="vault_sudo_ph" data-lpignore="true" data-1p-ignore="true"></div>
-            <div class="hint small muted" data-i18n="vault_add_hint">Eklenen passphrase önce anahtarı gerçekten açıyor mu diye denenir; yanlışsa kaydedilmez. Knock dizisini de yazarsanız (sunucu SSH portunu port vuruşuyla açıyorsa) kasaya o da eklenir; ikisi de isteğe bağlıdır.</div>
-            <div class="hint small muted" data-i18n="vault_sudo_hint">Sudo parolasını yalnız istediğiniz sunucu için ekleyin; eklemezseniz her işlemde terminalde sorulur. Kasadaki parola yalnız yazma adımını kaldırır, onay soruları aynen kalır.</div>
-            <div class="hint small vault-warn" id="vault-sudo-warn" role="status" hidden></div>
-            <div class="frow2"><button class="btn sm" id="vault-add" type="button" data-i18n="vault_add">Kasaya ekle</button></div>
-            <div class="frow2"><span class="small muted" id="vault-idle"></span><button class="btn sm" id="vault-lock-now" type="button" data-i18n="vault_lock_now">Şimdi kilitle</button></div>
             <details class="vault-chg"><summary data-i18n="vault_chg">Ana parolayı değiştir</summary>
               <div class="field"><label for="vault-old-pw" data-i18n="vault_old">Mevcut ana parola</label><input type="password" id="vault-old-pw" autocomplete="current-password" spellcheck="false"></div>
               <div class="field"><label for="vault-chg-pw" data-i18n="vault_new">Yeni ana parola</label><input type="password" id="vault-chg-pw" autocomplete="new-password" spellcheck="false"></div>
@@ -331,7 +315,7 @@
               <div class="frow2"><button class="btn sm dangerbtn" id="vault-del-go" type="button" data-i18n="vault_del_go">Kasayı sil</button></div>
             </details>
           </div>
-          <div class="small vault-msg" id="vault-msg" role="status"></div>
+          <div class="small vault-msg" id="vault-set-msg" role="status"></div>
         </div>
       </div>
       <div class="card" id="appupd-card">
@@ -437,6 +421,14 @@
       </div>
     </div>
   </aside>
+</div>
+
+<div class="ctx sys-menu" id="sys-menu" role="menu" aria-label="Kilitle ve çık" data-i18n-aria="sys_btn">
+  <button role="menuitem" id="vault-lock-btn" type="button" hidden><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span><span data-i18n="sys_vault">Kasayı kilitle</span><small data-i18n="sys_vault_d">Açmak için ana parola gerekir</small></span></button>
+  <button role="menuitem" id="lock-btn" type="button"><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/></svg></span><span><span data-i18n="sys_hide">Ekranı gizle</span><small data-i18n="sys_hide_d">Yalnız ekranı örter, parola sormaz</small></span><kbd>L</kbd></button>
+  <button role="menuitem" id="shortcuts-btn" type="button"><span class="ico mono" aria-hidden="true">?</span><span data-i18n="sys_keys">Klavye kısayolları</span><kbd>?</kbd></button>
+  <hr>
+  <button role="menuitem" id="quit-btn" type="button"><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></span><span><span data-i18n="sys_quit">Çıkış yap</span><small data-i18n="sys_quit_d">Terminalleri kapatır, KeyLab'ı durdurur</small></span></button>
 </div>
 
 <div class="ctx" id="ctx" role="menu" aria-label="Sunucu bağlam menüsü">
@@ -665,6 +657,38 @@
     <p class="small muted" id="privacy-lock-sub"></p>
     <p class="small muted">Bu bir gizlilik perdesidir, parola kilidi değil.</p>
     <button class="btn primary" id="privacy-unlock" type="button">Ekranı göster</button>
+  </div>
+</div>
+
+<div class="modal-back" id="vault-modal" role="dialog" aria-modal="true" aria-labelledby="vault-modal-h">
+  <div class="modal vault-modal">
+    <div class="modal-head">
+      <div><h3 id="vault-modal-h" data-i18n="vault_card">Şifreli kasa</h3><div class="sub" id="vault-idle"></div></div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="vault-x" type="button" aria-label="Kapat" data-i18n-aria="vault_close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div id="vault-new" class="vault-new" hidden>
+        <p class="small muted" data-i18n="vault_new_d">Kayıtlarınız bu parolayla şifrelenir. Unutursanız kasa açılamaz, kurtarma yolu yoktur.</p>
+        <div class="field"><label for="vault-new-pw" data-i18n="vault_pw">Ana parola</label><input type="password" id="vault-new-pw" autocomplete="new-password" spellcheck="false"></div>
+        <div class="field"><label for="vault-new-pw2" data-i18n="vault_pw2">Ana parola (tekrar)</label><input type="password" id="vault-new-pw2" autocomplete="new-password" spellcheck="false"></div>
+        <div class="frow2"><button class="btn primary sm" id="vault-create" type="button" data-i18n="vault_create">Kasa oluştur</button></div>
+      </div>
+      <div id="vault-entries" hidden>
+        <div class="vault-scroll"><table class="vault-table">
+          <thead><tr><th scope="col" data-i18n="vault_srv">Sunucu</th><th scope="col" data-i18n="vault_c_pp">Passphrase</th><th scope="col" data-i18n="vault_c_knock">Knock dizisi</th><th scope="col" data-i18n="vault_c_sudo">Sudo parolası</th></tr></thead>
+          <tbody id="vault-rows"></tbody>
+        </table></div>
+        <div class="hint small vault-warn" id="vault-sudo-warn" role="status" hidden></div>
+        <p class="small muted vault-foot" data-i18n="vault_foot">Hepsi isteğe bağlıdır; eklemediğiniz passphrase ve sudo parolası terminalde sorulur. Kayıtlı değerler gösterilmez, nokta sayısı gerçek uzunluk değildir.</p>
+        <p class="small muted vault-foot" id="vault-foot-kc" data-i18n="vault_foot_kc" hidden>Keychain'de kayıtlı olanlar burada görünmez.</p>
+      </div>
+      <div class="small vault-msg" id="vault-msg" role="status"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="vault-settings" type="button" data-i18n="vault_settings">Kasa ayarları</button>
+      <button class="btn" id="vault-lock-now" type="button" data-i18n="vault_lock_now">Şimdi kilitle</button>
+    </div>
   </div>
 </div>
 

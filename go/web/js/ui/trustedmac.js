@@ -2,7 +2,7 @@
    Taşınabilir (USB) kullanımda varsayılan misafir mod: özel ssh-agent, Keychain yok. Güvendiğiniz kendi Mac'inizde bu işaret açılırsa bir sonraki
    açılıştan itibaren bu bilgisayarın Keychain'i ve ssh-agent'ı kullanılır (passphrase Keychain'de durur, "tak diye girer"). İşaret USB'de değil BU
    bilgisayarda tutulur: USB başka bir bilgisayara takılınca o bilgisayar güvenilir sayılmaz. Karar açılışta verildiği için değişiklik yeniden
-   başlatınca geçerli olur. Şifreli kasa yalnız misafir modda vardır (kasa kartı Keychain modunda kendiliğinden gizlenir). */
+   başlatınca geçerli olur. */
 import { $, t, toast } from "../lib/util.js";
 
 const hdr = { "X-Requested-With": "sshpocket" };

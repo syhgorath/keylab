@@ -15,6 +15,7 @@ import { initDialog } from "./js/ui/dialog.js";
 import { initQuit } from "./js/ui/quit.js";
 import { copySsh } from "./js/ui/copyssh.js";
 import { initVault } from "./js/ui/vault.js";
+import { initSysMenu } from "./js/ui/sysmenu.js";
 import { initTrustedMac } from "./js/ui/trustedmac.js";
 import { initMonitor } from "./js/ui/monitor.js";
 import { initUpdate } from "./js/ui/update.js";
@@ -310,7 +311,7 @@ import { appState } from "./js/state.js";
 
   /* ---------------- Ortak iletişim penceresi (js/ui/dialog.js) + yeniden adlandırma/silme (js/ui/serverops.js) ---------------- */
   const { dlg, openDlg, closeDlg } = initDialog();
-  initQuit({ openDlg, closeDlg });
+  initQuit({ openDlg, closeDlg }); initSysMenu();
   pyGate = initPython({ openDlg, closeDlg }); // paket eylemi öncesi Python denetimi
   const upd = initUpdate({ getVersion: () => appState.version, openDlg, closeDlg, showView: n => showView(n) }); // uygulama içi güncelleme (elle denetim; KeyLab kendiliğinden internete çıkmaz)
   const ops = initServerOps({ openDlg, closeDlg, jobs, load: () => load(), openServer: n => openServer(n) });
@@ -422,7 +423,7 @@ import { appState } from "./js/state.js";
   window.KeyLabPalette.init({ getHome: () => appState.home, showView, openServer, goLynis, goLogs, openShortcuts, reload: load });
   window.KeyLabPrivacy.init();
   initTrustedMac(); // "bu Mac'e güveniyorum": taşınabilir modda Keychain seçeneği
-  initVault({ reloadPage: () => (window.KeyLabTestReload || (() => location.reload()))(), getServers: () => ((appState.home && appState.home.servers) || []).map(s => s.name), reloadData: () => load() }); // şifreli kasa: giriş perdesi + Ayarlar kartı
+  initVault({ reloadPage: () => (window.KeyLabTestReload || (() => location.reload()))(), getServers: () => ((appState.home && appState.home.servers) || []).map(s => s.name), reloadData: () => load(), openSettings: () => showView("settings") }); // şifreli kasa: giriş perdesi, kasa penceresi, Ayarlar kartı
   window.KeyLabReports.init({
     getHome: () => appState.home, json, toast, stateText,
     tabLabel: id => TAB_LABEL[id] || (appState.home.packages.find(p => p.id === id) || {}).name || id,
