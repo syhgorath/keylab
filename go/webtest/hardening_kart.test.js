@@ -63,7 +63,7 @@ test("geri alma şeridi: süre dolunca kendiliğinden kaybolur; yarıda kalan uy
 test("Sertleştirme kartındaki sayaç satırı: yalnız sayaç çalışırken; şeritle aynı süre; süre dolunca kaybolur", async () => {
   const R = x => p => { p.rollback = { until: soon(90), confirm: "rollback_disarm", now: "rollback_now", read: "rollback_status", ...x }; }, line = h => h.$(".grp-rb"), acts = h => [...line(h).querySelectorAll("button")].map(b => b.dataset.rb.split("|")[1]);
   const none = await open(() => {}); assert.equal(line(none), null); none.close();
-  const h = await open(R()); assert.equal(txt(h.$(".grp-rb [data-left]")), "1:30"); assert.deepEqual(acts(h), ["rollback_disarm", "rollback_now"]); assert.equal(txt(h.$(".grp-head > .badge")), "geri alma sayacı çalışıyor");
+  const h = await open((p, d) => { p.actions.push(...["kaldir_onizle", "kaldir"].map(id => ({ ...p.actions.find(x => x.id === "audit"), id }))); R()(p, d); }); assert.ok(h.$$(".grp-grid > .grp").length > 1); assert.deepEqual(h.$$(".grp-rb").map(x => x.closest(".grp").dataset.group), ["sertlestirme"], "sayaç yalnız kendi kartında"); assert.equal(txt(h.$(".grp-rb [data-left]")), "1:30"); assert.deepEqual(acts(h), ["rollback_disarm", "rollback_now"]); assert.equal(txt(h.$(".grp-head > .badge")), "geri alma sayacı çalışıyor");
   h.win.Date.now = () => NOW + 30000; await h.timers.run(1000); assert.equal(txt(h.$(".grp-rb [data-left]")), "1:00"); assert.equal(txt(h.$("#srv-rollback [data-left]")), "1:00");
   await h.click('.grp-rb [data-rb$="rollback_now"]'); assert.deepEqual(tasks(h).map(t => t.action), ["rollback_now"], "tek tık tek eylem");
   h.win.Date.now = () => NOW + 90000; await h.timers.run(1000); assert.equal(line(h), null); h.close();

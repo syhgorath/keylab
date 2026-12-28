@@ -147,7 +147,7 @@ window.KeyLabPhrasesEN = {
     "Kaldır": "Remove",
     "Seçilen uygulamayı durdurup kaldırır.": "Stops and removes the selected app.",
     "Önce denetleyin, sonra önizleyin, en son uygulayın.": "Audit first, then preview, then apply.",
-    "Erişim koruması adımları": "Access protection steps",
+    "Erişim adımları": "Access steps", "silmeye hazır": "ready to delete", "Geri yükle": "Restore", "Sil": "Delete",
     "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.": "The Set up button on the access protection card runs the needed steps in order. You can also run them one by one here.",
     "Dosya silme": "File removal",
     "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.": "Deletes the selected hardening files and can restore them from the backup.",

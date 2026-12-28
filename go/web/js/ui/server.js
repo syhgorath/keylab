@@ -85,7 +85,7 @@ export function initServer(hooks) {
   function deckState(g, p) {
     const a = g.deck.find(x => (x.requires || []).length || (x.prereqs || []).length);
     const [cls, text] = g.rollback && rollbackOn(p) ? ["warn", "geri alma sayacı çalışıyor"] : !a ? ["", ""] : (a.missingVars || []).length ? ["danger", "gerekli değer eksik"]
-      : (a.prereqs || []).some(q => !q.ok) ? ["warn", (a.prereqs || []).some(q => !q.ok && q.result === "ok") ? "önizleme eski" : "önce önizleme"] : ["ok", "uygulamaya hazır"];
+      : (a.prereqs || []).some(q => !q.ok) ? ["warn", (a.prereqs || []).some(q => !q.ok && q.result === "ok") ? "önizleme eski" : "önce önizleme"] : ["ok", g.ready || "uygulamaya hazır"];
     return text ? `<span class="badge ${cls}">${text}</span>` : "";
   }
 
@@ -342,7 +342,7 @@ export function initServer(hooks) {
     const { groups, rest } = groupActions(p.id, ok);
     const chips = ACT_CATS.map(([k, label]) => { const n = k === "all" ? ok.length : ok.filter(a => actCat(a) === k).length; return k === "all" || n ? `<button class="fchip" data-actcat="${k}" aria-pressed="${actFilter === k}">${label} <span class="muted">${n}</span></button>` : ""; }).join("");
     return `<div class="act-section"><div class="act-bar"><h2>Eylemler <span class="hint">${ok.length} tanımlı</span></h2><div class="fchips2">${chips}</div></div>
-      <div class="store-grid" id="act-list">${groups.map(g => groupCard(g, p)).join("") + rest.map(a => actionCard(a, p)).join("") || '<div class="card act small muted">Eylem yok.</div>'}
+      <div class="store-grid" id="act-list">${(groups.length ? `<div class="grp-grid">${groups.map(g => groupCard(g, p)).join("")}</div>` : "") + rest.map(a => actionCard(a, p)).join("") || '<div class="card act small muted">Eylem yok.</div>'}
         ${na.length ? `<details class="card na"><summary>Bu sunucuya uygulanmaz (${na.length}): ${na.map(a => esc(a.id)).join(", ")}</summary><div class="store-grid">${na.map(a => actionCard(a, p)).join("")}</div></details>` : ""}</div></div>`;
   }
 
@@ -353,13 +353,15 @@ export function initServer(hooks) {
     $$("#act-list > .act[data-cat], #act-list .grp .act[data-cat]").forEach(el => { el.hidden = !all && el.dataset.cat !== actFilter; });
     // süzgeçte: eşleşeni olmayan grup gizlenir, eşleşen adım kapalı listede kalmaz; "Tümü"ne dönünce liste kullanıcının bıraktığı hâle gelir
     const hit = el => !!el.querySelector(".act[data-cat]:not([hidden])");
-    $$("#act-list > .grp").forEach(g => { g.hidden = !hit(g); g.classList.toggle("filtered", !all); });
+    $$("#act-list .grp").forEach(g => { g.hidden = !hit(g); g.classList.toggle("filtered", !all); });
     $$("#act-list .grp-more").forEach(d => { d.hidden = !hit(d); d.open = all ? openWarns.has(d.dataset.warnkey) : hit(d); });
     // ipucu altta (alt çubuğun üstünde) sığmıyorsa tuşların üstüne açılır
     $$("#srv-body .deck-key, #srv-body .set-tile").forEach(b => { b.onpointerenter = b.onfocus = () => {
       const tip = b.nextElementSibling;
       if (!tip) return;
       const floor = $(".wb-dock")?.getBoundingClientRect().top || window.innerHeight;
+      tip.classList.remove("end");
+      tip.classList.toggle("end", tip.getBoundingClientRect().right > $("#srv-body").getBoundingClientRect().right); // sağdaki kartta ipucu sola doğru açılır
       tip.classList.toggle("up", b.parentElement.getBoundingClientRect().bottom + 6 + tip.offsetHeight > floor);
     }; });
     $$("#srv-body .deck-key[data-why]").forEach(b => { b.onclick = () => toast(b.dataset.why); });

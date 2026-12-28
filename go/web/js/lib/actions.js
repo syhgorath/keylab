@@ -46,19 +46,29 @@ export function actionInfo(pkg, id, cat) {
 const GROUPS = {
   "linux-hardening": [
     { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", deck: ["audit", "preview", "apply", "rollback_status"], rollback: true, steps: ["audit", "preview", "apply", "rollback_status", "rollback_disarm", "rollback_now"] },
-    { id: "erisim", icon: "🔐", label: "Erişim koruması adımları", desc: "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.", steps: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"] },
-    { id: "silme", icon: "🗑️", label: "Dosya silme", desc: "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.", steps: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"] },
-    { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"] },
+    { id: "erisim", icon: "🔐", label: "Erişim adımları", deck: ["access2fa_status", "access2fa_preview", "access2fa_apply", "access2fa_confirm"], desc: "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.", steps: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"] },
+    { id: "silme", icon: "🗑️", label: "Dosya silme", ready: "silmeye hazır", deck: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"], desc: "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.", steps: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"] },
+    { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", deck: ["pve_firewall_preview", "pve_firewall_apply"], desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"] },
   ],
 };
 
 // tuş simgesi (çizgi) ve kısa adı; adı olmayan tuş eylemin okunur adını kullanır
 const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const EYE = svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'), BOLT = svg('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>');
 export const DECK = {
   audit: { icon: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>') },
-  preview: { icon: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') },
-  apply: { icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>') },
+  preview: { icon: EYE },
+  apply: { icon: BOLT },
   rollback_status: { icon: svg('<path d="M11 19 2 12l9-7z"/><path d="m22 19-9-7 9-7z"/>'), label: "Geri alma", none: "durumu oku" },
+  access2fa_status: { icon: svg('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), label: "Durum", none: "durumu oku" },
+  access2fa_preview: { icon: EYE, label: "Önizleme" },
+  access2fa_apply: { icon: BOLT, label: "Uygula" },
+  access2fa_confirm: { icon: svg('<path d="m4 12 5 5L20 6"/>'), label: "Onayla" },
+  kaldir_onizle: { icon: EYE, label: "Önizleme" },
+  kaldir: { icon: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'), label: "Sil" },
+  kaldir_geri_yukle: { icon: svg('<path d="M4 4v6h6"/><path d="M4.5 10a8 8 0 1 1-.5 5"/>'), label: "Geri yükle" },
+  pve_firewall_preview: { icon: EYE, label: "Önizleme" },
+  pve_firewall_apply: { icon: BOLT, label: "Uygula" },
 };
 
 // → { groups: [{ …grup, steps: [eylem], deck: [eylem] }], rest: [eylem] }; tek eylemi kalan grup kurulmaz
