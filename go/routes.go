@@ -26,6 +26,7 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/term/task", a.guard(a.termTaskHandler))
 	mux.HandleFunc("/api/term/stream", a.guard(a.termStreamHandler))
 	mux.HandleFunc("/api/term/input", a.guard(a.termInputHandler))
+	mux.HandleFunc("/api/term/sudo", a.guard(a.termSudoHandler))
 	mux.HandleFunc("/api/term/resize", a.guard(a.termResizeHandler))
 	mux.HandleFunc("/api/term/close", a.guard(a.termCloseHandler))
 	mux.HandleFunc("/api/term/list", a.guard(a.termListHandler))
