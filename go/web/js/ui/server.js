@@ -100,10 +100,14 @@ export function initServer(hooks) {
   }
 
   // paketin bu sunucudaki değişkenleri (salt okunur): ayarlı olanlar ve eylemlerin zorunlu kıldıkları
-  function varsCard(p) {
-    const vs = p.vars || [];
-    const card = (hint, body, foot) => `<div class="card app-card vars-card"><div class="app-top"><div class="app-ico" aria-hidden="true">🎛️</div><div class="app-titles"><div class="app-title"><span>Değişkenler</span></div><p class="app-desc">${hint}</p></div></div>
-      ${body}<div class="app-foot"><span class="small muted">${foot}</span><div class="app-btns"><button class="btn sm" data-vars="${esc(p.id)}">Düzenle…</button></div></div></div>`;
+  // paket sayfasının altındaki ince satır: başlık hep görünür, içerik tıklayınca açılır
+  const slimCard = (cls, key, icon, title, side, body) => `<details class="card grp slim ${cls}" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small"><span class="app-ico" aria-hidden="true">${icon}</span><b>${title}</b><span class="grow"></span>${side}</summary><div class="slim-body">${body}</div></details>`;
+
+  function varsCard(p, slim = false) {
+    const vs = p.vars || [], miss = vs.filter(v => v.needed && !v.set).length, edit = `<button class="btn sm" data-vars="${esc(p.id)}">Düzenle…</button>`;
+    const side = miss ? `<span class="badge danger">${miss} eksik</span>` : `<span class="muted">${vs.length ? `${vs.length} ayarlı/gerekli` : "ayarlı değişken yok"}</span>`;
+    const card = (hint, body, foot) => slim ? slimCard("vars-card", p.id + "@vars", "🎛️", "Değişkenler", side + edit, `<p class="app-desc">${hint}</p>${body}<p class="small muted">${foot}</p>`) : `<div class="card app-card vars-card"><div class="app-top"><div class="app-ico" aria-hidden="true">🎛️</div><div class="app-titles"><div class="app-title"><span>Değişkenler</span></div><p class="app-desc">${hint}</p></div></div>
+      ${body}<div class="app-foot"><span class="small muted">${foot}</span><div class="app-btns">${edit}</div></div></div>`;
     if (!vs.length) return card("bu sunucuda ayarlı değişken yok", "", "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır. <b>Düzenle…</b> ile tüm değişkenleri görüp ayarlayabilirsiniz.");
     const row = v => {
       const shown = v.set ? v.value : v.default;
@@ -325,11 +329,13 @@ export function initServer(hooks) {
     $("#lyn-recs [data-go-lynis-p]")?.addEventListener("click", () => goLynis(s.name, "all"));
   }
 
-  function pkgInfoCard(p, ok) {
-    const n = c => ok.filter(a => actCat(a) === c).length;
-    return `<div class="card app-card pk-info"><div class="app-top"><div class="app-ico" aria-hidden="true">📦</div><div class="app-titles"><div class="app-title"><span>${esc(p.name || p.id)}</span><span class="oz-tag">${esc(p.id)} ${esc(p.version)} · USB</span></div>
+  function pkgInfoCard(p, ok, slim = false) {
+    const n = c => ok.filter(a => actCat(a) === c).length, tag = `<span class="oz-tag">${esc(p.id)} ${esc(p.version)} · USB</span>`, name = esc(p.name || p.id);
+    const rest = `<div class="pk-counts"><span class="badge plain">${ok.length} eylem</span>${n("read") ? `<span class="badge ok">${n("read")} salt okunur</span>` : ""}${n("change") ? `<span class="badge warn">${n("change")} değiştirir</span>` : ""}${n("danger") ? `<span class="badge danger">${n("danger")} yıkıcı</span>` : ""}</div>${p.platformDefault ? `<div class="small muted" id="pk-platform"><span>Platform seçilmedi; varsayılan kullanılıyor:</span> <b>${esc(p.platformDefault)}</b></div>` : ""}`;
+    if (slim) return slimCard("pk-info", p.id + "@info", "📦", name, tag, `<p class="app-desc">${esc(p.description)}</p>${rest}`);
+    return `<div class="card app-card pk-info"><div class="app-top"><div class="app-ico" aria-hidden="true">📦</div><div class="app-titles"><div class="app-title"><span>${name}</span>${tag}</div>
       <p class="app-desc">${esc(p.description)}</p></div></div>
-      <div class="pk-counts"><span class="badge plain">${ok.length} eylem</span>${n("read") ? `<span class="badge ok">${n("read")} salt okunur</span>` : ""}${n("change") ? `<span class="badge warn">${n("change")} değiştirir</span>` : ""}${n("danger") ? `<span class="badge danger">${n("danger")} yıkıcı</span>` : ""}</div>${p.platformDefault ? `<div class="small muted" id="pk-platform"><span>Platform seçilmedi; varsayılan kullanılıyor:</span> <b>${esc(p.platformDefault)}</b></div>` : ""}</div>`;
+      ${rest}</div>`;
   }
 
   function actionsSection(ok, na, p) {
@@ -350,8 +356,10 @@ export function initServer(hooks) {
     $$("#act-list > .grp").forEach(g => { g.hidden = !hit(g); g.classList.toggle("filtered", !all); });
     $$("#act-list .grp-more").forEach(d => { d.hidden = !hit(d); d.open = all ? openWarns.has(d.dataset.warnkey) : hit(d); });
     // ipucu altta (alt çubuğun üstünde) sığmıyorsa tuşların üstüne açılır
-    $$("#srv-body .deck-key").forEach(b => { b.onpointerenter = b.onfocus = () => {
-      const tip = b.nextElementSibling, floor = $(".wb-dock")?.getBoundingClientRect().top || window.innerHeight;
+    $$("#srv-body .deck-key, #srv-body .set-tile").forEach(b => { b.onpointerenter = b.onfocus = () => {
+      const tip = b.nextElementSibling;
+      if (!tip) return;
+      const floor = $(".wb-dock")?.getBoundingClientRect().top || window.innerHeight;
       tip.classList.toggle("up", b.parentElement.getBoundingClientRect().bottom + 6 + tip.offsetHeight > floor);
     }; });
     $$("#srv-body .deck-key[data-why]").forEach(b => { b.onclick = () => toast(b.dataset.why); });
@@ -567,8 +575,8 @@ export function initServer(hooks) {
     // birleşik utility: katalogun altında paketin kendi kartları (bilgi, değişkenler, Son durum: saat dilimi/dil/NTP) da görünür; eylemler katalogdaki "Genel eylemler"de
     // `settings` bildiren pakette ayar kartları kataloğun başındadır; utility'nin elle yazılmış "Saat ve NTP" kartı yalnız eski (settings'siz) sürüm içindir
     if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat) + (p.id === "utility" ? `<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}` : ""); bindCatalog(p.id); return; }
-    const away = hasStore(p), setCards = pkgSettings.cards(p, {}, c => !(away && c.catalog));
-    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${away ? pkgSettings.guestLine(p) : ""}${setCards ? `<div class="store-grid">${setCards}</div>` : ""}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}${actionsSection(ok, na, p)}`;
+    const away = hasStore(p), setCards = pkgSettings.board(p, c => !(away && c.catalog));
+    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${away ? pkgSettings.guestLine(p) : ""}${setCards}${statusCard(p)}${actionsSection(ok, na, p)}<div class="pk-top slim">${pkgInfoCard(p, ok, true)}${varsCard(p, true)}</div>`;
     if (p.id === "linux-hardening") fillRecs(s);
     $$("#srv-body [data-actcat]").forEach(b => b.addEventListener("click", () => { actFilter = b.dataset.actcat; applyActFilter(); }));
     $("#srv-body [data-go-lynis-p]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));

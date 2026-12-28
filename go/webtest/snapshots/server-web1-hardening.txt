@@ -272,60 +272,6 @@
           <button class="link" data-go-lynis-p="">
             "Bulguları gör →"
       <div id="lyn-recs">
-      <div class="pk-top">
-        <div class="card app-card pk-info">
-          <div class="app-top">
-            <div aria-hidden="true" class="app-ico">
-              "📦"
-            <div class="app-titles">
-              <div class="app-title">
-                <span>
-                  "Linux sertleştirme"
-                <span class="oz-tag">
-                  "linux-hardening 0.13.0 · USB"
-              <p class="app-desc">
-                "Ubuntu sunucuları Ansible ile sertleştirir (SSH, ufw, kernel, auditd, fail2ban, AIDE); Lynis denetimi ve geri alma güvenlik ağı içerir"
-          <div class="pk-counts">
-            <span class="badge plain">
-              "9 eylem"
-            <span class="badge ok">
-              "3 salt okunur"
-            <span class="badge warn">
-              "5 değiştirir"
-            <span class="badge danger">
-              "1 yıkıcı"
-        <div class="card app-card vars-card">
-          <div class="app-top">
-            <div aria-hidden="true" class="app-ico">
-              "🎛️"
-            <div class="app-titles">
-              <div class="app-title">
-                <span>
-                  "Değişkenler"
-              <p class="app-desc">
-                "bu sunucu için · 1 ayarlı/gerekli"
-          <div class="vars-rows">
-            <div class="urow sj-ca7706">
-              <div>
-                <div class="mono small sj-eed0f8">
-                  "hardening_ssh_allow_from"
-                <div>
-                  <span class="badge danger">
-                    "eksik · gerekli"
-              <div>
-                <span class="chip">
-                  "(boş)"
-              <div class="small muted" title="ZORUNLU (ufw ya da ssh alanı açıkken; varsayılan yok, boşken harden.yml durur). SSH'a izin verilen yönetim ağları (CIDR listesi). Sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...): ufw yalnızca bunlardan SSH'a izin verir, yalnızca VPN yazarsan LAN'dan SSH kesilir. Kontrol makinesinin sunucudan görünen adresi de listede olmalı">
-                "ZORUNLU (ufw ya da ssh alanı açıkken; varsayılan yok, boşken harden.yml durur). SSH'a izin verilen yönetim ağları (CIDR listesi). Sunucuya…"
-          <div class="app-foot">
-            <span class="small muted">
-              "Eylemler bu değişkenlerle çalışır. Tüm değişkenleri görmek ve değiştirmek için"
-              <b>
-                "Düzenle…"
-              "."
-            <div class="app-btns">
-              <button class="btn sm" data-vars="linux-hardening">
-                "Düzenle…"
       <div class="act-section">
         <div class="act-bar">
           <h2>
@@ -978,6 +924,60 @@
                   <span class="grow">
                   <span class="small muted sj-45fcdd">
                     "bu sunucunun platformuna uygulanmaz"
+      <div class="pk-top slim">
+        <details class="card grp slim pk-info" data-warnkey="linux-hardening@info">
+          <summary class="small">
+            <span aria-hidden="true" class="app-ico">
+              "📦"
+            <b>
+              "Linux sertleştirme"
+            <span class="grow">
+            <span class="oz-tag">
+              "linux-hardening 0.13.0 · USB"
+          <div class="slim-body">
+            <p class="app-desc">
+              "Ubuntu sunucuları Ansible ile sertleştirir (SSH, ufw, kernel, auditd, fail2ban, AIDE); Lynis denetimi ve geri alma güvenlik ağı içerir"
+            <div class="pk-counts">
+              <span class="badge plain">
+                "9 eylem"
+              <span class="badge ok">
+                "3 salt okunur"
+              <span class="badge warn">
+                "5 değiştirir"
+              <span class="badge danger">
+                "1 yıkıcı"
+        <details class="card grp slim vars-card" data-warnkey="linux-hardening@vars">
+          <summary class="small">
+            <span aria-hidden="true" class="app-ico">
+              "🎛️"
+            <b>
+              "Değişkenler"
+            <span class="grow">
+            <span class="badge danger">
+              "1 eksik"
+            <button class="btn sm" data-vars="linux-hardening">
+              "Düzenle…"
+          <div class="slim-body">
+            <p class="app-desc">
+              "bu sunucu için · 1 ayarlı/gerekli"
+            <div class="vars-rows">
+              <div class="urow sj-ca7706">
+                <div>
+                  <div class="mono small sj-eed0f8">
+                    "hardening_ssh_allow_from"
+                  <div>
+                    <span class="badge danger">
+                      "eksik · gerekli"
+                <div>
+                  <span class="chip">
+                    "(boş)"
+                <div class="small muted" title="ZORUNLU (ufw ya da ssh alanı açıkken; varsayılan yok, boşken harden.yml durur). SSH'a izin verilen yönetim ağları (CIDR listesi). Sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...): ufw yalnızca bunlardan SSH'a izin verir, yalnızca VPN yazarsan LAN'dan SSH kesilir. Kontrol makinesinin sunucudan görünen adresi de listede olmalı">
+                  "ZORUNLU (ufw ya da ssh alanı açıkken; varsayılan yok, boşken harden.yml durur). SSH'a izin verilen yönetim ağları (CIDR listesi). Sunucuya…"
+            <p class="small muted">
+              "Eylemler bu değişkenlerle çalışır. Tüm değişkenleri görmek ve değiştirmek için"
+              <b>
+                "Düzenle…"
+              "."
   <section class="view" hidden="" id="view-servers">
     <div class="card">
       <div class="card-head">

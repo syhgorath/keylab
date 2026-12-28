@@ -195,45 +195,6 @@
       <button aria-selected="false" data-n="5" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
     <div id="srv-body" role="tabpanel">
-      <div class="pk-top">
-        <div class="card app-card pk-info">
-          <div class="app-top">
-            <div aria-hidden="true" class="app-ico">
-              "📦"
-            <div class="app-titles">
-              <div class="app-title">
-                <span>
-                  "Sunucu araçları: saat dilimi, locale, NTP"
-                <span class="oz-tag">
-                  "utility 0.1.0 · USB"
-              <p class="app-desc">
-                "Saat dilimini, sistem dilini (LANG) ve NTP kaynaklarını (chrony drop-in) önizleyerek, yedekleyerek ve onayla yönetir. Ubuntu 26.04 ve Debian 13; Proxmox VE kapsam dışı."
-          <div class="pk-counts">
-            <span class="badge plain">
-              "4 eylem"
-            <span class="badge ok">
-              "2 salt okunur"
-            <span class="badge warn">
-              "2 değiştirir"
-        <div class="card app-card vars-card">
-          <div class="app-top">
-            <div aria-hidden="true" class="app-ico">
-              "🎛️"
-            <div class="app-titles">
-              <div class="app-title">
-                <span>
-                  "Değişkenler"
-              <p class="app-desc">
-                "bu sunucuda ayarlı değişken yok"
-          <div class="app-foot">
-            <span class="small muted">
-              "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır."
-              <b>
-                "Düzenle…"
-              "ile tüm değişkenleri görüp ayarlayabilirsiniz."
-            <div class="app-btns">
-              <button class="btn sm" data-vars="utility">
-                "Düzenle…"
       <div class="card st-card">
         <div class="oz-top">
           <span class="oz-title">
@@ -413,6 +374,45 @@
               <span class="grow">
               <button class="btn sm warnbtn" data-write="utility|geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
                 "Onayla ve çalıştır…"
+      <div class="pk-top slim">
+        <details class="card grp slim pk-info" data-warnkey="utility@info">
+          <summary class="small">
+            <span aria-hidden="true" class="app-ico">
+              "📦"
+            <b>
+              "Sunucu araçları: saat dilimi, locale, NTP"
+            <span class="grow">
+            <span class="oz-tag">
+              "utility 0.1.0 · USB"
+          <div class="slim-body">
+            <p class="app-desc">
+              "Saat dilimini, sistem dilini (LANG) ve NTP kaynaklarını (chrony drop-in) önizleyerek, yedekleyerek ve onayla yönetir. Ubuntu 26.04 ve Debian 13; Proxmox VE kapsam dışı."
+            <div class="pk-counts">
+              <span class="badge plain">
+                "4 eylem"
+              <span class="badge ok">
+                "2 salt okunur"
+              <span class="badge warn">
+                "2 değiştirir"
+        <details class="card grp slim vars-card" data-warnkey="utility@vars">
+          <summary class="small">
+            <span aria-hidden="true" class="app-ico">
+              "🎛️"
+            <b>
+              "Değişkenler"
+            <span class="grow">
+            <span class="muted">
+              "ayarlı değişken yok"
+            <button class="btn sm" data-vars="utility">
+              "Düzenle…"
+          <div class="slim-body">
+            <p class="app-desc">
+              "bu sunucuda ayarlı değişken yok"
+            <p class="small muted">
+              "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır."
+              <b>
+                "Düzenle…"
+              "ile tüm değişkenleri görüp ayarlayabilirsiniz."
   <section class="view" hidden="" id="view-servers">
     <div class="card">
       <div class="card-head">
