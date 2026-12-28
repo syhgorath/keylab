@@ -41,21 +41,30 @@ export function actionInfo(pkg, id, cat) {
   return { icon, label, tip };
 }
 
-/* Birlikte kullanılan eylemlerin tek kartı. steps: açıkta duran adımlar (flow: sırayla, ok işaretli); more: "tek tek göster" altında kapalı duranlar;
-   rollback: geri alma sayacı satırı. Hiçbir grupta olmayan eylem kendi kartında kalır. */
+/* Birlikte kullanılan eylemlerin tek kartı. steps: gruptaki bütün eylemler (ayrıntı listesi kapalı durur); deck: kartta tuş sırası olarak açıkta duranlar
+   (tuşu olmayan grup tek satırdır); rollback: geri alma sayacı satırı. Hiçbir grupta olmayan eylem kendi kartında kalır. */
 const GROUPS = {
   "linux-hardening": [
-    { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", steps: ["audit", "preview", "apply"], flow: true, rollback: true, more: ["rollback_status", "rollback_disarm", "rollback_now"], moreLabel: "Geri alma adımlarını göster" },
-    { id: "erisim", icon: "🔐", label: "Erişim koruması adımları", desc: "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.", steps: [], more: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"], moreLabel: "Adımları tek tek göster" },
+    { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", deck: ["audit", "preview", "apply", "rollback_status"], rollback: true, steps: ["audit", "preview", "apply", "rollback_status", "rollback_disarm", "rollback_now"] },
+    { id: "erisim", icon: "🔐", label: "Erişim koruması adımları", desc: "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.", steps: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"] },
     { id: "silme", icon: "🗑️", label: "Dosya silme", desc: "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.", steps: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"] },
-    { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"], flow: true },
+    { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"] },
   ],
 };
 
-// → { groups: [{ …grup, steps: [eylem], more: [eylem] }], rest: [eylem] }; tek eylemi kalan grup kurulmaz
+// tuş simgesi (çizgi) ve kısa adı; adı olmayan tuş eylemin okunur adını kullanır
+const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const DECK = {
+  audit: { icon: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>') },
+  preview: { icon: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>') },
+  apply: { icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>') },
+  rollback_status: { icon: svg('<path d="M11 19 2 12l9-7z"/><path d="m22 19-9-7 9-7z"/>'), label: "Geri alma", none: "durumu oku" },
+};
+
+// → { groups: [{ …grup, steps: [eylem], deck: [eylem] }], rest: [eylem] }; tek eylemi kalan grup kurulmaz
 export function groupActions(pkg, list) {
-  const taken = new Set(), pick = ids => (ids || []).map(id => list.find(a => a.id === id)).filter(Boolean);
-  const groups = (Object.hasOwn(GROUPS, pkg) ? GROUPS[pkg] : []).map(g => ({ ...g, steps: pick(g.steps), more: pick(g.more) })).filter(g => g.steps.length + g.more.length > 1);
-  groups.forEach(g => [...g.steps, ...g.more].forEach(a => taken.add(a)));
+  const pick = ids => (ids || []).map(id => list.find(a => a.id === id)).filter(Boolean);
+  const groups = (Object.hasOwn(GROUPS, pkg) ? GROUPS[pkg] : []).map(g => ({ ...g, steps: pick(g.steps), deck: pick(g.deck) })).filter(g => g.steps.length > 1);
+  const taken = new Set(groups.flatMap(g => g.steps));
   return { groups, rest: list.filter(a => !taken.has(a)) };
 }

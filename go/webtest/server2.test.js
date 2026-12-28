@@ -209,9 +209,8 @@ test("gruplar: birlikte kullanılan eylemler tek kartta; bilinmeyen eylem kendi 
   const h = await open("#s=web1&p=linux-hardening", d => { pkg(d, "linux-hardening").actions = list(); });
   const g = id => h.$(`#act-list > .grp[data-group="${id}"]`), ids = el => [...el.querySelectorAll(".act-name")].map(x => x.textContent);
   assert.deepEqual(h.$$("#act-list > .grp").map(x => x.dataset.group), ["sertlestirme", "erisim", "silme"], "tek eylemi olan grup (pve) kurulmaz");
-  assert.deepEqual([...g("sertlestirme").querySelectorAll(":scope > .grp-steps .act-name")].map(x => x.textContent), ["audit", "preview", "apply"], "adımlar paketin sırasıyla değil iş sırasıyla");
-  assert.deepEqual(ids(g("sertlestirme").querySelector(".grp-more")), ["rollback_status", "rollback_disarm", "rollback_now"]); assert.equal(g("sertlestirme").querySelector(".grp-more").open, false);
-  assert.deepEqual(ids(g("erisim")), ["access2fa_status", "access2fa_apply"]); assert.equal(g("erisim").querySelector(":scope > .grp-steps"), null); assert.equal(g("silme").querySelector(".grp-more, .grp-rb"), null);
+  assert.deepEqual(ids(g("sertlestirme").querySelector(".grp-more")), ["audit", "preview", "apply", "rollback_status", "rollback_disarm", "rollback_now"], "adımlar paketin sırasıyla değil iş sırasıyla"); assert.equal(g("sertlestirme").querySelector(".grp-more").open, false);
+  assert.deepEqual(ids(g("erisim")), ["access2fa_status", "access2fa_apply"]); for (const id of ["erisim", "silme"]) { assert.ok(g(id).classList.contains("slim")); assert.equal(g(id).querySelector(".deck, .grp-rb"), null); assert.equal(g(id).querySelector(".grp-more").open, false); }
   assert.deepEqual(h.$$("#act-list > .act .act-name").map(x => x.textContent), ["pve_firewall_apply", "yeni_eylem"]);
   assert.deepEqual(h.$$("#act-list .act-name").map(x => x.textContent).sort(), list().map(a => a.id).sort());
   const step = id => h.$$("#act-list .act-step").find(x => x.querySelector(".act-name").textContent === id);
@@ -219,6 +218,27 @@ test("gruplar: birlikte kullanılan eylemler tek kartta; bilinmeyen eylem kendi 
   assert.deepEqual(["preview", "apply", "audit", "kaldir"].map(id => step(id).querySelector(".act-head .badge").textContent), ["salt okunur", "değiştirir", "paket kurar", "yıkıcı"]);
   assert.deepEqual(h.errors, []);
   await h.click('#act-list .grp [data-write="linux-hardening|rollback_now"]'); assert.deepEqual(h.calls.filter(c => c.path === "/api/term/task").map(c => c.body.action), ["rollback_now"]); h.close();
+});
+
+test("tuş sırası: her tuş doğru eylemi tek tıkla açar; hazır olmayan tuş istek göndermez, nedenini söyler; ipucunda uyarı ve son koşu", async () => {
+  const T = "2026-11-14T08:00:00Z", A = (id, x) => ({ id, applicable: true, effects: [], ...x });
+  const list = x => [A("audit", { write: true, effects: ["installs-package"], warnings: ["paket <kurar>"], lastTime: T, lastResult: "fail" }), A("preview", { terminal: true, warnings: ["not"], lastTime: T, lastResult: "ok" }),
+    A("apply", { write: true, effects: ["changes-config"], prereqs: [{ action: "preview", ok: true, ageSec: 60 }], ...x }), A("rollback_status", { terminal: true }), A("rollback_now", { write: true, effects: ["changes-config"] })];
+  const go = x => open("#s=web1&p=linux-hardening", d => { pkg(d, "linux-hardening").actions = list(x); }), keys = h => h.$$(".deck-key"), state = h => txt(h, ".grp-head > .badge");
+  const sent = h => h.calls.filter(c => c.path === "/api/term/task").map(c => [c.body.action, !!c.body.chain]);
+  let h = await go({ review: true });
+  assert.deepEqual(keys(h).map(k => k.querySelector(".deck-label").textContent), ["Denetim", "Önizleme", "Uygula", "Geri alma"]); assert.deepEqual(keys(h).map(k => k.dataset.st), ["fail", "ok", "none", "none"]);
+  assert.deepEqual(keys(h).map(k => k.querySelector(".deck-sub").textContent), ["başarısız", "2 sa önce", "yapılmadı", "durumu oku"]); assert.equal(state(h), "uygulamaya hazır");
+  const tip = i => h.$("#" + keys(h)[i].getAttribute("aria-describedby")).textContent; assert.match(tip(0), /Denetim audit[\s\S]*paket kurar[\s\S]*⚠ paket <kurar>[\s\S]*✖ başarısız/); assert.doesNotMatch(tip(1), /⚠/); assert.match(tip(3), /Geri alma durumu/);
+  const k = keys(h)[2], tipEl = k.nextElementSibling, over = bottom => { k.parentElement.getBoundingClientRect = () => ({ bottom }); k.dispatchEvent(new h.win.Event("focus")); return tipEl.classList.contains("up"); };
+  Object.defineProperty(tipEl, "offsetHeight", { value: 200 }); h.$(".wb-dock").getBoundingClientRect = () => ({ top: 700 }); assert.deepEqual([over(600), over(300)], [true, false], "altta yer yoksa ipucu yukarı açılır");
+  await h.click(".deck-key[data-review]"); assert.deepEqual(sent(h), [["apply", true]], "Uygula önce önizler"); h.close();
+  for (const [sel, act] of [["[data-write]", "audit"], ["[data-term]", "preview"], ['[data-term$="rollback_status"]', "rollback_status"]]) { h = await go({}); await h.click(".deck-key" + sel); assert.deepEqual(sent(h), [[act, false]]); h.close(); }
+  h = await go({ write: false, reason: "önkoşul tamam değil", prereqs: [{ action: "preview", ok: false, result: "ok" }] });
+  assert.equal(state(h), "önizleme eski"); assert.equal(keys(h)[1].dataset.st, "old"); assert.equal(keys(h)[1].querySelector(".deck-sub").textContent, "eski"); assert.equal(keys(h)[2].getAttribute("aria-disabled"), "true");
+  await h.click('.deck-key[aria-disabled="true"]'); assert.deepEqual(sent(h), []); assert.match(h.$("#toast").textContent, /önkoşul tamam değil/); h.close();
+  h = await go({ prereqs: [{ action: "preview", ok: false }] }); assert.equal(state(h), "önce önizleme"); h.close();
+  h = await go({ missingVars: ["x"] }); assert.equal(state(h), "gerekli değer eksik"); h.close();
 });
 
 test("gruplar: süzgeç eşleşmeyen grubu gizler, kapalı listedeki eşleşeni açar; Tümü'nde liste kullanıcının bıraktığı hâlde", async () => {
@@ -234,7 +254,7 @@ test("gruplar: süzgeç eşleşmeyen grubu gizler, kapalı listedeki eşleşeni 
 test("eylem kartı: tablodaki her ad ve ipucunun İngilizcesi var", async () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "web", "js", "lib", "actions.js"), "utf8");
   const rows = [...src.matchAll(/^\s+"?[\w|-]+"?: \["[^"]+", "([^"]+)", "([^"]+)"\],$/gm)]; assert.ok(rows.length >= 30);
-  const grp = [...src.matchAll(/(?:label|desc|moreLabel): "([^"]+)"/g)].map(m => m[1]); assert.ok(grp.length >= 10);
+  const grp = [...src.matchAll(/(?:label|desc|none): "([^"]+)"/g)].map(m => m[1]); assert.ok(grp.length >= 10);
   const h = await open("#s=web1&p=utility"), en = h.win.KeyLabPhrasesEN.exact; assert.deepEqual([...rows.flatMap(r => [r[1], r[2]]), ...grp].filter(x => !Object.hasOwn(en, x)), []); h.close();
 });
 
