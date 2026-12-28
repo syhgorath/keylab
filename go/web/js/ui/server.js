@@ -94,7 +94,7 @@ export function initServer(hooks) {
     const key = `${p.id}#${g.id}`, deck = g.deck.length > 1;
     const head = `<span class="app-ico" aria-hidden="true">${g.icon}</span>`, count = `<span class="muted">${g.steps.length} adım</span>`;
     return `<section class="card grp${deck ? "" : " slim"}" data-group="${esc(g.id)}" aria-label="${esc(g.label)}">
-      ${deck ? `<div class="grp-head">${head}<div class="app-titles"><b>${esc(g.label)}</b><p class="app-desc">${esc(g.desc)}</p></div>${deckState(g, p)}</div><div class="deck">${g.deck.map(a => deckKey(a, p)).join("")}</div>${g.rollback ? rollbackLine(p) : ""}` : ""}
+      ${deck ? `<div class="grp-head">${head}<div class="app-titles"><b>${esc(g.label)}</b><p class="app-desc">${esc(g.desc)}</p></div>${deckState(g, p)}</div>${g.rollback ? rollbackLine(p) : ""}<div class="deck">${g.deck.map(a => deckKey(a, p)).join("")}</div>` : ""}
       <details class="grp-more" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small">${deck ? `<span>Ayrıntılar ve bütün adımlar</span>` : `${head}<b>${esc(g.label)}</b>`}<span class="grow"></span>${count}</summary>
         ${deck ? "" : `<p class="app-desc">${esc(g.desc)}</p>`}<div class="grp-steps">${g.steps.map(a => actionCard(a, p, true)).join("")}</div></details></section>`;
   }

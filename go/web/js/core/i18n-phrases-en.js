@@ -148,7 +148,7 @@ window.KeyLabPhrasesEN = {
     "Seçilen uygulamayı durdurup kaldırır.": "Stops and removes the selected app.",
     "Önce denetleyin, sonra önizleyin, en son uygulayın.": "Audit first, then preview, then apply.",
     "Erişim adımları": "Access steps", "silmeye hazır": "ready to delete", "Geri yükle": "Restore", "Sil": "Delete",
-    "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.": "The Set up button on the access protection card runs the needed steps in order. You can also run them one by one here.",
+    "Kur düğmesinin sırayla koştuğu adımlar; tek tek de çalıştırabilirsiniz.": "The steps the Install button runs in order; you can also run them one by one.",
     "Dosya silme": "File removal",
     "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.": "Deletes the selected hardening files and can restore them from the backup.",
     "Proxmox güvenlik duvarı": "Proxmox firewall",

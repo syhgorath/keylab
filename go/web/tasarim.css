@@ -599,8 +599,10 @@ a{color:var(--accent)}
 /* grup kartları yan yana üç; adımları açılan kart tam genişliğe yayılır, boşluğu sonraki kart doldurur */
 .grp-grid{display:grid;gap:12px;grid-auto-flow:row dense;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(14.5rem,calc((100% - 25px)/3))),1fr))}
 .grp-grid > .grp{container-type:inline-size;min-width:0;margin:0}
-.grp-grid > .grp > .grp-more{margin-top:auto}
-.grp-grid > .grp:has(> .grp-more[open]),.pk-top.slim > .grp[open]{grid-column:1/-1}
+/* yan yana kartlarda başlıklar üstten, tuşlar alttan hizalı: açıklama uzunluğu tuşları kaydırmaz */
+.grp-grid .grp-head{align-items:flex-start}
+.grp-grid > .grp > .deck{margin-top:auto}
+.grp-grid > .grp:has(> .grp-more[open]),.pk-top.slim:has(> .grp[open]) > .grp{grid-column:1/-1}
 /* grup kartı: üstte tuş sırası, altında kapalı ayrıntılar; tuşsuz grup tek satır */
 .card.grp{overflow:visible;position:relative;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
 .card.grp:hover,.card.grp:focus-within{z-index:5}
@@ -658,9 +660,9 @@ a{color:var(--accent)}
 details.card.grp.slim{display:block}
 .slim-body{display:flex;flex-direction:column;gap:10px;padding-bottom:14px}
 .slim-body p{margin:0}
-.pk-top.slim summary b{white-space:nowrap}
+.pk-top.slim summary > :is(b,.muted,.badge){white-space:nowrap}
 .pk-top.slim summary .oz-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.pk-top.slim{grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:12px;margin-top:16px}
+.pk-top.slim{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(19rem,calc((100% - 13px)/2))),1fr));gap:12px;margin-top:16px}
 .slim .grp-more[open]{padding-bottom:14px}
 .grp.filtered .deck,.grp.filtered .grp-rb{display:none}
 /* gizliyken yer kaplamaz: görünmeyen ipucu sayfanın kaydırma boyunu uzatmasın */
