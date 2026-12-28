@@ -40,3 +40,22 @@ export function actionInfo(pkg, id, cat) {
   const [icon, label, tip] = key ? INFO[key] : [BY_CAT[cat], "", ""];
   return { icon, label, tip };
 }
+
+/* Birlikte kullanılan eylemlerin tek kartı. steps: açıkta duran adımlar (flow: sırayla, ok işaretli); more: "tek tek göster" altında kapalı duranlar;
+   rollback: geri alma sayacı satırı. Hiçbir grupta olmayan eylem kendi kartında kalır. */
+const GROUPS = {
+  "linux-hardening": [
+    { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", steps: ["audit", "preview", "apply"], flow: true, rollback: true, more: ["rollback_status", "rollback_disarm", "rollback_now"], moreLabel: "Geri alma adımlarını göster" },
+    { id: "erisim", icon: "🔐", label: "Erişim koruması adımları", desc: "Erişim koruması kartındaki Kur düğmesi gereken adımları sırayla koşar. Buradan tek tek de çalıştırabilirsiniz.", steps: [], more: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"], moreLabel: "Adımları tek tek göster" },
+    { id: "silme", icon: "🗑️", label: "Dosya silme", desc: "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.", steps: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"] },
+    { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"], flow: true },
+  ],
+};
+
+// → { groups: [{ …grup, steps: [eylem], more: [eylem] }], rest: [eylem] }; tek eylemi kalan grup kurulmaz
+export function groupActions(pkg, list) {
+  const taken = new Set(), pick = ids => (ids || []).map(id => list.find(a => a.id === id)).filter(Boolean);
+  const groups = (Object.hasOwn(GROUPS, pkg) ? GROUPS[pkg] : []).map(g => ({ ...g, steps: pick(g.steps), more: pick(g.more) })).filter(g => g.steps.length + g.more.length > 1);
+  groups.forEach(g => [...g.steps, ...g.more].forEach(a => taken.add(a)));
+  return { groups, rest: list.filter(a => !taken.has(a)) };
+}

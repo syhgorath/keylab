@@ -112,7 +112,7 @@ test("eylemler: kategori çipleri (sayılarla) ve süzgeç; seçim yeniden çizi
   const n = (f) => pkg(fixture("server-web1"), "linux-hardening").actions.filter(a => a.applicable).filter(f).length;
   const cat = a => ((a.effects || []).includes("destructive") || a.destructive ? "danger" : (a.effects || []).length ? "change" : "read");
   assert.deepEqual(chips(), [`all*:${n(() => true)}`, `read:${n(a => cat(a) === "read")}`, `change:${n(a => cat(a) === "change")}`, `danger:${n(a => cat(a) === "danger")}`]);
-  await h.click('[data-actcat="danger"]'); const vis = () => h.$$("#act-list > .act[data-cat]").filter(a => !a.hidden).map(a => a.dataset.cat);
+  await h.click('[data-actcat="danger"]'); const vis = () => h.$$("#act-list > .act[data-cat], #act-list .grp .act[data-cat]").filter(a => !a.hidden).map(a => a.dataset.cat);
   assert.ok(vis().length > 0 && vis().every(c => c === "danger")); assert.equal(h.$('[data-actcat="danger"]').getAttribute("aria-pressed"), "true");
   await h.click('#srv-tabs [data-p="linux-hardening"]'); assert.ok(vis().length > 0 && vis().every(c => c === "danger"), "aynı sekmede yeniden çizimde seçili süzgeç korunur"); assert.equal(h.$('[data-actcat="danger"]').getAttribute("aria-pressed"), "true");
   await h.click('#srv-tabs [data-p="utility"]'); assert.deepEqual(h.$$("#srv-body [data-actcat]").map(b => b.dataset.actcat), ["all", "read", "change"], "yıkıcı çipi yok"); assert.equal(h.$('[data-actcat="all"]').getAttribute("aria-pressed"), "true", "olmayan süzgeç Tümü'ne düşer"); assert.equal(vis().length, h.$$("#act-list > .act[data-cat]").length);
@@ -203,10 +203,39 @@ test("eylem kartı: değiştiren eylemin ilk uyarısı açıkta; açılan uyarı
   await flip(true); await again(); assert.equal(more().open, true); await flip(false); await again(); assert.equal(more().open, false); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("gruplar: birlikte kullanılan eylemler tek kartta; bilinmeyen eylem kendi kartında; hiçbir eylem kaybolmaz ya da iki kez çıkmaz", async () => {
+  const A = (id, x = {}) => ({ id, applicable: true, write: true, effects: ["changes-config"], ...x }), R = id => A(id, { write: false, terminal: true, effects: [] });
+  const list = () => [R("preview"), A("apply", { write: false, reason: "önkoşul tamam değil" }), A("audit", { effects: ["installs-package"] }), R("rollback_status"), A("rollback_disarm"), A("rollback_now"), R("kaldir_onizle"), A("kaldir", { destructive: true, effects: ["destructive"] }), R("access2fa_status"), A("access2fa_apply"), A("pve_firewall_apply"), A("yeni_eylem")];
+  const h = await open("#s=web1&p=linux-hardening", d => { pkg(d, "linux-hardening").actions = list(); });
+  const g = id => h.$(`#act-list > .grp[data-group="${id}"]`), ids = el => [...el.querySelectorAll(".act-name")].map(x => x.textContent);
+  assert.deepEqual(h.$$("#act-list > .grp").map(x => x.dataset.group), ["sertlestirme", "erisim", "silme"], "tek eylemi olan grup (pve) kurulmaz");
+  assert.deepEqual([...g("sertlestirme").querySelectorAll(":scope > .grp-steps .act-name")].map(x => x.textContent), ["audit", "preview", "apply"], "adımlar paketin sırasıyla değil iş sırasıyla");
+  assert.deepEqual(ids(g("sertlestirme").querySelector(".grp-more")), ["rollback_status", "rollback_disarm", "rollback_now"]); assert.equal(g("sertlestirme").querySelector(".grp-more").open, false);
+  assert.deepEqual(ids(g("erisim")), ["access2fa_status", "access2fa_apply"]); assert.equal(g("erisim").querySelector(":scope > .grp-steps"), null); assert.equal(g("silme").querySelector(".grp-more, .grp-rb"), null);
+  assert.deepEqual(h.$$("#act-list > .act .act-name").map(x => x.textContent), ["pve_firewall_apply", "yeni_eylem"]);
+  assert.deepEqual(h.$$("#act-list .act-name").map(x => x.textContent).sort(), list().map(a => a.id).sort());
+  const step = id => h.$$("#act-list .act-step").find(x => x.querySelector(".act-name").textContent === id);
+  const ap = step("apply").querySelector(".act-foot"); assert.match(ap.textContent, /önkoşul tamam değil/); assert.equal(ap.querySelector("button").disabled, true);
+  assert.deepEqual(["preview", "apply", "audit", "kaldir"].map(id => step(id).querySelector(".act-head .badge").textContent), ["salt okunur", "değiştirir", "paket kurar", "yıkıcı"]);
+  assert.deepEqual(h.errors, []);
+  await h.click('#act-list .grp [data-write="linux-hardening|rollback_now"]'); assert.deepEqual(h.calls.filter(c => c.path === "/api/term/task").map(c => c.body.action), ["rollback_now"]); h.close();
+});
+
+test("gruplar: süzgeç eşleşmeyen grubu gizler, kapalı listedeki eşleşeni açar; Tümü'nde liste kullanıcının bıraktığı hâlde", async () => {
+  const h = await open("#s=web1&p=linux-hardening", d => { pkg(d, "linux-hardening").actions = ["audit", "apply", "rollback_now", "rollback_disarm", "kaldir", "kaldir_onizle"].map(id => ({ id, applicable: true, write: true, effects: id === "kaldir" ? ["destructive"] : id === "kaldir_onizle" ? [] : ["changes-config"] })); });
+  const g = id => h.$(`[data-group="${id}"]`), more = () => g("sertlestirme").querySelector(".grp-more"), wait = () => new Promise(r => setTimeout(r, 20));
+  await h.click('[data-actcat="danger"]'); await wait(); assert.equal(g("sertlestirme").hidden, true); assert.equal(g("silme").hidden, false);
+  await h.click('[data-actcat="change"]'); await wait(); assert.equal(g("silme").hidden, true); assert.equal(more().open, true); assert.ok(g("sertlestirme").classList.contains("filtered"));
+  await h.click('[data-actcat="all"]'); await wait(); assert.equal(more().open, false, "süzgecin açtığı liste Tümü'nde kapanır"); assert.equal(g("silme").hidden, false);
+  more().open = true; await wait(); await h.click('#srv-tabs [data-p="linux-hardening"]'); assert.equal(more().open, true, "kullanıcının açtığı liste yeniden çizimde açık kalır");
+  h.close();
+});
+
 test("eylem kartı: tablodaki her ad ve ipucunun İngilizcesi var", async () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "web", "js", "lib", "actions.js"), "utf8");
   const rows = [...src.matchAll(/^\s+"?[\w|-]+"?: \["[^"]+", "([^"]+)", "([^"]+)"\],$/gm)]; assert.ok(rows.length >= 30);
-  const h = await open("#s=web1&p=utility"), en = h.win.KeyLabPhrasesEN.exact; assert.deepEqual(rows.flatMap(r => [r[1], r[2]]).filter(x => !Object.hasOwn(en, x)), []); h.close();
+  const grp = [...src.matchAll(/(?:label|desc|moreLabel): "([^"]+)"/g)].map(m => m[1]); assert.ok(grp.length >= 10);
+  const h = await open("#s=web1&p=utility"), en = h.win.KeyLabPhrasesEN.exact; assert.deepEqual([...rows.flatMap(r => [r[1], r[2]]), ...grp].filter(x => !Object.hasOwn(en, x)), []); h.close();
 });
 
 test("eylem kartı: önkoşul süresi sınırları (en az 1 dk, en fazla 30 dk)", async () => {

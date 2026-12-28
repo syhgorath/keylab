@@ -350,342 +350,442 @@
               <span class="muted">
                 "1"
         <div class="store-grid" id="act-list">
-          <div class="card app-card act act-card r-change" data-cat="change">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-audit" aria-label="Denetim" class="app-ico act-ico" role="img" tabindex="0">
-                "🔍"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Denetim"
-                  <span class="act-name">
-                    "audit"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "paket kurar"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge plain">
-                    "e/h onayı"
-              <div class="act-tip" id="tip-linux-hardening-audit" role="tooltip">
-                "Lynis ile sunucuyu tarar, güvenlik skorunu ve bulguları getirir. Ayarları değiştirmez."
-            <p class="app-desc act-warn">
-              "⚠ Hedefe lynis paketini kurar; yapılandırmayı değiştirmez."
-            <details class="act-more" data-warnkey="linux-hardening|audit">
-              <summary class="small muted">
-                "2 uyarı"
-              <ul>
-                <li>
-                  "Hedefe lynis paketini kurar; yapılandırmayı değiştirmez."
-                <li>
-                  "Rapor, summary.json ve bulgular.tsv hassas veri içerir (hardening_scan_dir; dizin 0700, dosyalar 0600)."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <button class="btn sm warnbtn" data-write="linux-hardening|audit" title="Gerçek sunucuya yazar; onay terminalde sorulur">
-                "Onayla ve çalıştır…"
-          <div class="card app-card act act-card r-read" data-cat="read">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-preview" aria-label="Önizleme" class="app-ico act-ico" role="img" tabindex="0">
-                "👁️"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Önizleme"
-                  <span class="act-name">
-                    "preview"
-                <div class="set-badges">
-                  <span class="badge ok">
-                    "salt okunur"
-                  <span class="badge plain">
-                    "sudo gerekir"
-              <div class="act-tip" id="tip-linux-hardening-preview" role="tooltip">
-                "Uygulansa nelerin değişeceğini gösterir. Sunucuda hiçbir şeyi değiştirmez."
-            <details class="act-more" data-warnkey="linux-hardening|preview">
-              <summary class="small muted">
-                "5 not"
-              <ul>
-                <li>
-                  "hardening_ssh_allow_from eksikse bunu önizlemede göremezsin (ufw komutları --check'te çalışmaz): sunucuya bağlanabileceğin TÜM ağları (VPN + LAN + ...) yaz; yalnızca VPN yazarsan ufw LAN'dan SSH'ı keser."
-                <li>
-                  "Önizleme ufw (firewall) değişikliğini göstermez: ufw komutları --check modunda çalışmaz."
-                <li>
-                  "Önizleme servis durumunu (auditd, fail2ban başlatma) göstermez."
-                <li>
-                  "Önizlemede dma gerçekten kurulmadığı için apt simülasyonu AIDE'nin posta bağımlılığı olarak postfix'i (ve bsd-mailx, libnsl2 vb.) 'yeni paket' gösterebilir. Gerçek uygulamada dma önce kurulur ve postfix gelmez."
-                <li>
-                  "Erişim kaybı korumaları (hardening_ssh_allow_from, kaynak IP, root kontrolü) önizlemede de çalışır ve durdurabilir."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <span class="small muted sj-45fcdd">
-                "gerekli değişken eksik: hardening_ssh_allow_from (Değişkenler kartındaki Düzenle… ile ayarlayın)"
-          <div class="card app-card act act-card r-change" data-cat="change">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-apply" aria-label="Uygula" class="app-ico act-ico" role="img" tabindex="0">
+          <section aria-label="Sertleştirme" class="card app-card grp" data-group="sertlestirme">
+            <div class="app-top">
+              <div aria-hidden="true" class="app-ico">
                 "🛡️"
               <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Uygula"
-                  <span class="act-name">
-                    "apply"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "paket kurar"
-                  <span class="badge warn">
-                    "yapılandırmayı değiştirir"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge info">
-                    "sunucu adıyla onay"
-              <div class="act-tip" id="tip-linux-hardening-apply" role="tooltip">
-                "Kartlardaki bütün sertleştirme ayarlarını sunucuya yazar. Önce önizleme gerekir."
-            <p class="app-desc act-warn">
-              "⚠ hardening_ssh_allow_from'a sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...). ufw yalnızca bunlardan SSH'a izin verir; yalnızca VPN yazarsan LAN'dan SSH kesilir (ping/ARP çalışır, ssh zaman aşar) ve geri alma güvenlik ağı bunu yakalamaz."
-            <details class="act-more" data-warnkey="linux-hardening|apply">
-              <summary class="small muted">
-                "5 uyarı"
-              <ul>
-                <li>
-                  "hardening_ssh_allow_from'a sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...). ufw yalnızca bunlardan SSH'a izin verir; yalnızca VPN yazarsan LAN'dan SSH kesilir (ping/ARP çalışır, ssh zaman aşar) ve geri alma güvenlik ağı bunu yakalamaz."
-                <li>
-                  "SSH ve ufw kurallarını değiştirir; bağlantınız kopabilir. Çalıştırmadan önce anahtarın ssh-agent'ta olduğunu doğrulayın (ssh-add -l)."
-                <li>
-                  "Geri alma güvenlik ağı SSH drop-in, ufw ve (hardening_pam_faillock açıksa) PAM'i geri alır; paketler, sysctl, auditd, fail2ban ve AIDE geri alınmaz."
-                <li>
-                  "Doğrulama başarısız olursa ya da bağlantı kaybolursa sunucu hardening_rollback_timeout sn sonra kendini önceki duruma döndürür; o sürede erişim olmayabilir."
-                <li>
-                  "hardening_rollback_enabled=false güvenlik ağını kapatır."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span>
-                "· önkoşul:"
-                <span class="warn">
-                  "preview henüz çalışmadı"
-              <span class="grow">
-              <span class="small muted sj-45fcdd">
-                "gerekli değişken eksik: hardening_ssh_allow_from (Değişkenler kartındaki Düzenle… ile ayarlayın)"
-          <div class="card app-card act act-card r-read" data-cat="read">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-rollback_status" aria-label="Geri alma durumu" class="app-ico act-ico" role="img" tabindex="0">
+                <div class="app-title">
+                  <span>
+                    "Sertleştirme"
+                <p class="app-desc">
+                  "Önce denetleyin, sonra önizleyin, en son uygulayın."
+            <div class="grp-steps flow">
+              <div class="act-step act act-card r-change" data-cat="change">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-audit" aria-label="Denetim" class="app-ico act-ico" role="img" tabindex="0">
+                    "🔍"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Denetim"
+                      <span class="act-name">
+                        "audit"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "paket kurar"
+                  <div class="act-tip" id="tip-linux-hardening-audit" role="tooltip">
+                    "Lynis ile sunucuyu tarar, güvenlik skorunu ve bulguları getirir. Ayarları değiştirmez."
+                <p class="app-desc act-warn">
+                  "⚠ Hedefe lynis paketini kurar; yapılandırmayı değiştirmez."
+                <details class="act-more" data-warnkey="linux-hardening|audit">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "2 uyarı"
+                  <div class="set-badges">
+                    <span class="badge warn">
+                      "paket kurar"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                    <span class="badge plain">
+                      "e/h onayı"
+                  <ul>
+                    <li>
+                      "Hedefe lynis paketini kurar; yapılandırmayı değiştirmez."
+                    <li>
+                      "Rapor, summary.json ve bulgular.tsv hassas veri içerir (hardening_scan_dir; dizin 0700, dosyalar 0600)."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <button class="btn sm warnbtn" data-write="linux-hardening|audit" title="Gerçek sunucuya yazar; onay terminalde sorulur">
+                    "Onayla ve çalıştır…"
+              <div class="act-step act act-card r-read" data-cat="read">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-preview" aria-label="Önizleme" class="app-ico act-ico" role="img" tabindex="0">
+                    "👁️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Önizleme"
+                      <span class="act-name">
+                        "preview"
+                    <div class="set-badges">
+                      <span class="badge ok">
+                        "salt okunur"
+                  <div class="act-tip" id="tip-linux-hardening-preview" role="tooltip">
+                    "Uygulansa nelerin değişeceğini gösterir. Sunucuda hiçbir şeyi değiştirmez."
+                <details class="act-more" data-warnkey="linux-hardening|preview">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "5 not"
+                  <div class="set-badges">
+                    <span class="badge ok">
+                      "salt okunur"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                  <ul>
+                    <li>
+                      "hardening_ssh_allow_from eksikse bunu önizlemede göremezsin (ufw komutları --check'te çalışmaz): sunucuya bağlanabileceğin TÜM ağları (VPN + LAN + ...) yaz; yalnızca VPN yazarsan ufw LAN'dan SSH'ı keser."
+                    <li>
+                      "Önizleme ufw (firewall) değişikliğini göstermez: ufw komutları --check modunda çalışmaz."
+                    <li>
+                      "Önizleme servis durumunu (auditd, fail2ban başlatma) göstermez."
+                    <li>
+                      "Önizlemede dma gerçekten kurulmadığı için apt simülasyonu AIDE'nin posta bağımlılığı olarak postfix'i (ve bsd-mailx, libnsl2 vb.) 'yeni paket' gösterebilir. Gerçek uygulamada dma önce kurulur ve postfix gelmez."
+                    <li>
+                      "Erişim kaybı korumaları (hardening_ssh_allow_from, kaynak IP, root kontrolü) önizlemede de çalışır ve durdurabilir."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "gerekli değişken eksik: hardening_ssh_allow_from (Değişkenler kartındaki Düzenle… ile ayarlayın)"
+                  <button class="btn sm" disabled="">
+                    "Çalıştır"
+              <div class="act-step act act-card r-change" data-cat="change">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-apply" aria-label="Uygula" class="app-ico act-ico" role="img" tabindex="0">
+                    "🛡️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Uygula"
+                      <span class="act-name">
+                        "apply"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "değiştirir"
+                  <div class="act-tip" id="tip-linux-hardening-apply" role="tooltip">
+                    "Kartlardaki bütün sertleştirme ayarlarını sunucuya yazar. Önce önizleme gerekir."
+                <p class="app-desc act-warn">
+                  "⚠ hardening_ssh_allow_from'a sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...). ufw yalnızca bunlardan SSH'a izin verir; yalnızca VPN yazarsan LAN'dan SSH kesilir (ping/ARP çalışır, ssh zaman aşar) ve geri alma güvenlik ağı bunu yakalamaz."
+                <details class="act-more" data-warnkey="linux-hardening|apply">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "5 uyarı"
+                  <div class="set-badges">
+                    <span class="badge warn">
+                      "paket kurar"
+                    <span class="badge warn">
+                      "yapılandırmayı değiştirir"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                    <span class="badge info">
+                      "sunucu adıyla onay"
+                  <ul>
+                    <li>
+                      "hardening_ssh_allow_from'a sunucuya BAĞLANABİLECEĞİN TÜM ağları yaz (VPN + LAN + ...). ufw yalnızca bunlardan SSH'a izin verir; yalnızca VPN yazarsan LAN'dan SSH kesilir (ping/ARP çalışır, ssh zaman aşar) ve geri alma güvenlik ağı bunu yakalamaz."
+                    <li>
+                      "SSH ve ufw kurallarını değiştirir; bağlantınız kopabilir. Çalıştırmadan önce anahtarın ssh-agent'ta olduğunu doğrulayın (ssh-add -l)."
+                    <li>
+                      "Geri alma güvenlik ağı SSH drop-in, ufw ve (hardening_pam_faillock açıksa) PAM'i geri alır; paketler, sysctl, auditd, fail2ban ve AIDE geri alınmaz."
+                    <li>
+                      "Doğrulama başarısız olursa ya da bağlantı kaybolursa sunucu hardening_rollback_timeout sn sonra kendini önceki duruma döndürür; o sürede erişim olmayabilir."
+                    <li>
+                      "hardening_rollback_enabled=false güvenlik ağını kapatır."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span>
+                    "· önkoşul:"
+                    <span class="warn">
+                      "preview henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "gerekli değişken eksik: hardening_ssh_allow_from (Değişkenler kartındaki Düzenle… ile ayarlayın)"
+                  <button class="btn sm" disabled="">
+                    "Çalıştır"
+            <div class="grp-rb">
+              <span aria-hidden="true">
                 "⏱️"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Geri alma durumu"
-                  <span class="act-name">
-                    "rollback_status"
-                <div class="set-badges">
-                  <span class="badge ok">
-                    "salt okunur"
-                  <span class="badge plain">
-                    "sudo gerekir"
-              <div class="act-tip" id="tip-linux-hardening-rollback_status" role="tooltip">
-                "Geri alma sayacının çalışıp çalışmadığını ve kalan süreyi okur."
-            <details class="act-more" data-warnkey="linux-hardening|rollback_status">
-              <summary class="small muted">
-                "1 not"
-              <ul>
-                <li>
-                  "Salt okunur: yalnızca geri alma güvenlik ağının durumunu gösterir. Betik kurulu değilse installed=no döner."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
+              <b>
+                "Geri alma"
+              <span class="muted">
+                "bilinen çalışan sayaç yok"
               <span class="grow">
-              <button class="btn sm" data-term="linux-hardening|rollback_status" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
-                "Terminal'de çalıştır"
-          <div class="card app-card act act-card r-change" data-cat="change">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-rollback_disarm" aria-label="Geri almayı iptal et" class="app-ico act-ico" role="img" tabindex="0">
-                "🔕"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Geri almayı iptal et"
-                  <span class="act-name">
-                    "rollback_disarm"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "yapılandırmayı değiştirir"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge info">
-                    "sunucu adıyla onay"
-              <div class="act-tip" id="tip-linux-hardening-rollback_disarm" role="tooltip">
-                "Sayacı durdurur, yapılan değişiklik kalıcı olur."
-            <p class="app-desc act-warn">
-              "⚠ Geri almayı İPTAL eder: zamanlayıcı ve önceki durum yedeği silinir; sonrasında sunucu kendini geri almaz."
-            <details class="act-more" data-warnkey="linux-hardening|rollback_disarm">
-              <summary class="small muted">
-                "2 uyarı"
-              <ul>
-                <li>
-                  "Geri almayı İPTAL eder: zamanlayıcı ve önceki durum yedeği silinir; sonrasında sunucu kendini geri almaz."
-                <li>
-                  "Yalnızca değişikliğin iyi olduğundan ve erişiminizin sağlam olduğundan eminseniz kullanın."
-            <div class="app-foot act-foot">
-              <span>
+              <div class="app-btns">
+                <button aria-label="Geri alma durumunu oku" class="btn sm icon-only" data-rb="linux-hardening|rollback_status" title="Geri alma durumunu oku">
+                  "📡"
+            <details class="grp-more" data-warnkey="linux-hardening#sertlestirme">
+              <summary class="small">
+                <span>
+                  "Geri alma adımlarını göster"
                 <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <button class="btn sm warnbtn" data-write="linux-hardening|rollback_disarm" title="Gerçek sunucuya yazar; onay terminalde sorulur">
-                "Onayla ve çalıştır…"
-          <div class="card app-card act act-card r-change" data-cat="change">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-rollback_now" aria-label="Şimdi geri al" class="app-ico act-ico" role="img" tabindex="0">
-                "⏪"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Şimdi geri al"
-                  <span class="act-name">
-                    "rollback_now"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "yapılandırmayı değiştirir"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge info">
-                    "sunucu adıyla onay"
-              <div class="act-tip" id="tip-linux-hardening-rollback_now" role="tooltip">
-                "SSH, güvenlik duvarı ve giriş ayarlarını değişiklikten önceki hâline döndürür."
-            <p class="app-desc act-warn">
-              "⚠ SSH drop-in, ufw kuralları ve PAM dosyalarını (faillock açıksa) değişiklikten ÖNCEKİ duruma döndürür; diğer roller (sysctl, auditd, fail2ban, AIDE, paketler) geri alınmaz."
-            <details class="act-more" data-warnkey="linux-hardening|rollback_now">
-              <summary class="small muted">
-                "2 uyarı"
-              <ul>
-                <li>
-                  "SSH drop-in, ufw kuralları ve PAM dosyalarını (faillock açıksa) değişiklikten ÖNCEKİ duruma döndürür; diğer roller (sysctl, auditd, fail2ban, AIDE, paketler) geri alınmaz."
-                <li>
-                  "Geri alma güvenlik ağı kurulu ve armed değilse hiçbir şey yapmaz."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <button class="btn sm warnbtn" data-write="linux-hardening|rollback_now" title="Gerçek sunucuya yazar; onay terminalde sorulur">
-                "Onayla ve çalıştır…"
-          <div class="card app-card act act-card r-read" data-cat="read">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-kaldir_onizle" aria-label="Dosya silme: önizleme" class="app-ico act-ico" role="img" tabindex="0">
-                "🔎"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Dosya silme: önizleme"
-                  <span class="act-name">
-                    "kaldir_onizle"
-                <div class="set-badges">
-                  <span class="badge ok">
-                    "salt okunur"
-                  <span class="badge plain">
-                    "sudo gerekir"
-              <div class="act-tip" id="tip-linux-hardening-kaldir_onizle" role="tooltip">
-                "Seçtiğiniz sertleştirme dosyalarından hangilerinin silineceğini gösterir."
-            <details class="act-more" data-warnkey="linux-hardening|kaldir_onizle">
-              <summary class="small muted">
-                "2 not"
-              <ul>
-                <li>
-                  "Salt okunur: hardening_remove_items'taki dosyalardan hangilerinin silineceğini 'SİLİNECEK: <yol>' satırlarıyla gösterir, hiçbir şey yazmaz ve silmez."
-                <li>
-                  "İçeriği bu paketin yazdığı gibi olmayan dosya 'ATLANDI' olarak gösterilir ve silinmez."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <button class="btn sm" data-term="linux-hardening|kaldir_onizle" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
-                "Terminal'de çalıştır"
-          <div class="card app-card act act-card r-danger" data-cat="danger">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-kaldir" aria-label="Dosyaları sil" class="app-ico act-ico" role="img" tabindex="0">
+                  "3"
+              <div class="grp-steps">
+                <div class="act-step act act-card r-read" data-cat="read">
+                  <div class="app-top act-head">
+                    <span aria-describedby="tip-linux-hardening-rollback_status" aria-label="Geri alma durumu" class="app-ico act-ico" role="img" tabindex="0">
+                      "⏱️"
+                    <div class="app-titles">
+                      <div class="act-title">
+                        <b>
+                          "Geri alma durumu"
+                        <span class="act-name">
+                          "rollback_status"
+                      <div class="set-badges">
+                        <span class="badge ok">
+                          "salt okunur"
+                    <div class="act-tip" id="tip-linux-hardening-rollback_status" role="tooltip">
+                      "Geri alma sayacının çalışıp çalışmadığını ve kalan süreyi okur."
+                  <details class="act-more" data-warnkey="linux-hardening|rollback_status">
+                    <summary class="small muted">
+                      <span>
+                        "Ayrıntılar"
+                      <span>
+                        "1 not"
+                    <div class="set-badges">
+                      <span class="badge ok">
+                        "salt okunur"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                    <ul>
+                      <li>
+                        "Salt okunur: yalnızca geri alma güvenlik ağının durumunu gösterir. Betik kurulu değilse installed=no döner."
+                  <div class="app-foot act-foot">
+                    <span>
+                      <span class="muted">
+                        "bu sunucuda henüz çalışmadı"
+                    <span class="grow">
+                    <button class="btn sm" data-term="linux-hardening|rollback_status" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
+                      "Terminal'de çalıştır"
+                <div class="act-step act act-card r-change" data-cat="change">
+                  <div class="app-top act-head">
+                    <span aria-describedby="tip-linux-hardening-rollback_disarm" aria-label="Geri almayı iptal et" class="app-ico act-ico" role="img" tabindex="0">
+                      "🔕"
+                    <div class="app-titles">
+                      <div class="act-title">
+                        <b>
+                          "Geri almayı iptal et"
+                        <span class="act-name">
+                          "rollback_disarm"
+                      <div class="set-badges">
+                        <span class="badge warn">
+                          "değiştirir"
+                    <div class="act-tip" id="tip-linux-hardening-rollback_disarm" role="tooltip">
+                      "Sayacı durdurur, yapılan değişiklik kalıcı olur."
+                  <p class="app-desc act-warn">
+                    "⚠ Geri almayı İPTAL eder: zamanlayıcı ve önceki durum yedeği silinir; sonrasında sunucu kendini geri almaz."
+                  <details class="act-more" data-warnkey="linux-hardening|rollback_disarm">
+                    <summary class="small muted">
+                      <span>
+                        "Ayrıntılar"
+                      <span>
+                        "2 uyarı"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "yapılandırmayı değiştirir"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                      <span class="badge info">
+                        "sunucu adıyla onay"
+                    <ul>
+                      <li>
+                        "Geri almayı İPTAL eder: zamanlayıcı ve önceki durum yedeği silinir; sonrasında sunucu kendini geri almaz."
+                      <li>
+                        "Yalnızca değişikliğin iyi olduğundan ve erişiminizin sağlam olduğundan eminseniz kullanın."
+                  <div class="app-foot act-foot">
+                    <span>
+                      <span class="muted">
+                        "bu sunucuda henüz çalışmadı"
+                    <span class="grow">
+                    <button class="btn sm warnbtn" data-write="linux-hardening|rollback_disarm" title="Gerçek sunucuya yazar; onay terminalde sorulur">
+                      "Onayla ve çalıştır…"
+                <div class="act-step act act-card r-change" data-cat="change">
+                  <div class="app-top act-head">
+                    <span aria-describedby="tip-linux-hardening-rollback_now" aria-label="Şimdi geri al" class="app-ico act-ico" role="img" tabindex="0">
+                      "⏪"
+                    <div class="app-titles">
+                      <div class="act-title">
+                        <b>
+                          "Şimdi geri al"
+                        <span class="act-name">
+                          "rollback_now"
+                      <div class="set-badges">
+                        <span class="badge warn">
+                          "değiştirir"
+                    <div class="act-tip" id="tip-linux-hardening-rollback_now" role="tooltip">
+                      "SSH, güvenlik duvarı ve giriş ayarlarını değişiklikten önceki hâline döndürür."
+                  <p class="app-desc act-warn">
+                    "⚠ SSH drop-in, ufw kuralları ve PAM dosyalarını (faillock açıksa) değişiklikten ÖNCEKİ duruma döndürür; diğer roller (sysctl, auditd, fail2ban, AIDE, paketler) geri alınmaz."
+                  <details class="act-more" data-warnkey="linux-hardening|rollback_now">
+                    <summary class="small muted">
+                      <span>
+                        "Ayrıntılar"
+                      <span>
+                        "2 uyarı"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "yapılandırmayı değiştirir"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                      <span class="badge info">
+                        "sunucu adıyla onay"
+                    <ul>
+                      <li>
+                        "SSH drop-in, ufw kuralları ve PAM dosyalarını (faillock açıksa) değişiklikten ÖNCEKİ duruma döndürür; diğer roller (sysctl, auditd, fail2ban, AIDE, paketler) geri alınmaz."
+                      <li>
+                        "Geri alma güvenlik ağı kurulu ve armed değilse hiçbir şey yapmaz."
+                  <div class="app-foot act-foot">
+                    <span>
+                      <span class="muted">
+                        "bu sunucuda henüz çalışmadı"
+                    <span class="grow">
+                    <button class="btn sm warnbtn" data-write="linux-hardening|rollback_now" title="Gerçek sunucuya yazar; onay terminalde sorulur">
+                      "Onayla ve çalıştır…"
+          <section aria-label="Dosya silme" class="card app-card grp" data-group="silme">
+            <div class="app-top">
+              <div aria-hidden="true" class="app-ico">
                 "🗑️"
               <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Dosyaları sil"
-                  <span class="act-name">
-                    "kaldir"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "yapılandırmayı değiştirir"
-                  <span class="badge danger">
-                    "yıkıcı"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge info">
-                    "sunucu adıyla onay"
-              <div class="act-tip" id="tip-linux-hardening-kaldir" role="tooltip">
-                "Seçtiğiniz sertleştirme dosyalarını yedekleyip siler."
-            <p class="app-desc act-warn">
-              "⚠ hardening_remove_items'taki dosyaları SİLER (paket kaldırılmaz). Silmeden önce içerik sunucuda /var/backups/linux-hardening/kaldir-<tarih>/ altına (root, 0700) kopyalanır; kaldir_geri_yukle ile geri yüklenir."
-            <details class="act-more" data-warnkey="linux-hardening|kaldir">
-              <summary class="small muted">
-                "3 uyarı"
-              <ul>
-                <li>
-                  "hardening_remove_items'taki dosyaları SİLER (paket kaldırılmaz). Silmeden önce içerik sunucuda /var/backups/linux-hardening/kaldir-<tarih>/ altına (root, 0700) kopyalanır; kaldir_geri_yukle ile geri yüklenir."
-                <li>
-                  "Silmek çalışan sistemi geri almaz: çalışan sysctl değerleri ve yüklü modüller yeniden başlatmaya kadar sürer (modprobe engeli ise dosya silinince hemen kalkar). unattended_upgrades için 20auto-upgrades kalkınca otomatik güvenlik güncellemeleri kapanır."
-                <li>
-                  "Geri alma güvenlik ağı (hardening_rollback) bu eylemi KAPSAMAZ; geri dönüş yedekten kaldir_geri_yukle iledir."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span>
-                "· önkoşul:"
-                <span class="warn">
-                  "kaldir_onizle henüz çalışmadı"
-              <span class="grow">
-              <span class="small muted sj-45fcdd">
-                "önkoşul tamam değil: kaldir_onizle son 30 dk içinde başarıyla çalışmış olmalı"
-          <div class="card app-card act act-card r-change" data-cat="change">
-            <div class="app-top act-head">
-              <span aria-describedby="tip-linux-hardening-kaldir_geri_yukle" aria-label="Silinenleri geri yükle" class="app-ico act-ico" role="img" tabindex="0">
-                "♻️"
-              <div class="app-titles">
-                <div class="act-title">
-                  <b>
-                    "Silinenleri geri yükle"
-                  <span class="act-name">
-                    "kaldir_geri_yukle"
-                <div class="set-badges">
-                  <span class="badge warn">
-                    "yapılandırmayı değiştirir"
-                  <span class="badge plain">
-                    "sudo gerekir"
-                  <span class="badge info">
-                    "sunucu adıyla onay"
-              <div class="act-tip" id="tip-linux-hardening-kaldir_geri_yukle" role="tooltip">
-                "Silinen sertleştirme dosyalarını yedekten geri yazar."
-            <p class="app-desc act-warn">
-              "⚠ kaldir eyleminin yedeğinden dosyaları geri yazar (hardening_remove_restore_from boşsa en son yedek). Aynı yolda sonradan yazılmış dosyanın üzerine yazar."
-            <details class="act-more" data-warnkey="linux-hardening|kaldir_geri_yukle">
-              <summary class="small muted">
-                "2 uyarı"
-              <ul>
-                <li>
-                  "kaldir eyleminin yedeğinden dosyaları geri yazar (hardening_remove_restore_from boşsa en son yedek). Aynı yolda sonradan yazılmış dosyanın üzerine yazar."
-                <li>
-                  "Yalnızca kataloğdaki yollar geri yüklenir; yedekteki başka yol yok sayılır."
-            <div class="app-foot act-foot">
-              <span>
-                <span class="muted">
-                  "bu sunucuda henüz çalışmadı"
-              <span class="grow">
-              <button class="btn sm warnbtn" data-write="linux-hardening|kaldir_geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
-                "Onayla ve çalıştır…"
+                <div class="app-title">
+                  <span>
+                    "Dosya silme"
+                <p class="app-desc">
+                  "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir."
+            <div class="grp-steps">
+              <div class="act-step act act-card r-read" data-cat="read">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-kaldir_onizle" aria-label="Dosya silme: önizleme" class="app-ico act-ico" role="img" tabindex="0">
+                    "🔎"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Dosya silme: önizleme"
+                      <span class="act-name">
+                        "kaldir_onizle"
+                    <div class="set-badges">
+                      <span class="badge ok">
+                        "salt okunur"
+                  <div class="act-tip" id="tip-linux-hardening-kaldir_onizle" role="tooltip">
+                    "Seçtiğiniz sertleştirme dosyalarından hangilerinin silineceğini gösterir."
+                <details class="act-more" data-warnkey="linux-hardening|kaldir_onizle">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "2 not"
+                  <div class="set-badges">
+                    <span class="badge ok">
+                      "salt okunur"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                  <ul>
+                    <li>
+                      "Salt okunur: hardening_remove_items'taki dosyalardan hangilerinin silineceğini 'SİLİNECEK: <yol>' satırlarıyla gösterir, hiçbir şey yazmaz ve silmez."
+                    <li>
+                      "İçeriği bu paketin yazdığı gibi olmayan dosya 'ATLANDI' olarak gösterilir ve silinmez."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <button class="btn sm" data-term="linux-hardening|kaldir_onizle" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
+                    "Terminal'de çalıştır"
+              <div class="act-step act act-card r-danger" data-cat="danger">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-kaldir" aria-label="Dosyaları sil" class="app-ico act-ico" role="img" tabindex="0">
+                    "🗑️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Dosyaları sil"
+                      <span class="act-name">
+                        "kaldir"
+                    <div class="set-badges">
+                      <span class="badge danger">
+                        "yıkıcı"
+                  <div class="act-tip" id="tip-linux-hardening-kaldir" role="tooltip">
+                    "Seçtiğiniz sertleştirme dosyalarını yedekleyip siler."
+                <p class="app-desc act-warn">
+                  "⚠ hardening_remove_items'taki dosyaları SİLER (paket kaldırılmaz). Silmeden önce içerik sunucuda /var/backups/linux-hardening/kaldir-<tarih>/ altına (root, 0700) kopyalanır; kaldir_geri_yukle ile geri yüklenir."
+                <details class="act-more" data-warnkey="linux-hardening|kaldir">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "3 uyarı"
+                  <div class="set-badges">
+                    <span class="badge warn">
+                      "yapılandırmayı değiştirir"
+                    <span class="badge danger">
+                      "yıkıcı"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                    <span class="badge info">
+                      "sunucu adıyla onay"
+                  <ul>
+                    <li>
+                      "hardening_remove_items'taki dosyaları SİLER (paket kaldırılmaz). Silmeden önce içerik sunucuda /var/backups/linux-hardening/kaldir-<tarih>/ altına (root, 0700) kopyalanır; kaldir_geri_yukle ile geri yüklenir."
+                    <li>
+                      "Silmek çalışan sistemi geri almaz: çalışan sysctl değerleri ve yüklü modüller yeniden başlatmaya kadar sürer (modprobe engeli ise dosya silinince hemen kalkar). unattended_upgrades için 20auto-upgrades kalkınca otomatik güvenlik güncellemeleri kapanır."
+                    <li>
+                      "Geri alma güvenlik ağı (hardening_rollback) bu eylemi KAPSAMAZ; geri dönüş yedekten kaldir_geri_yukle iledir."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span>
+                    "· önkoşul:"
+                    <span class="warn">
+                      "kaldir_onizle henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "önkoşul tamam değil: kaldir_onizle son 30 dk içinde başarıyla çalışmış olmalı"
+                  <button class="btn sm" disabled="">
+                    "Çalıştır"
+              <div class="act-step act act-card r-change" data-cat="change">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-linux-hardening-kaldir_geri_yukle" aria-label="Silinenleri geri yükle" class="app-ico act-ico" role="img" tabindex="0">
+                    "♻️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Silinenleri geri yükle"
+                      <span class="act-name">
+                        "kaldir_geri_yukle"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "değiştirir"
+                  <div class="act-tip" id="tip-linux-hardening-kaldir_geri_yukle" role="tooltip">
+                    "Silinen sertleştirme dosyalarını yedekten geri yazar."
+                <p class="app-desc act-warn">
+                  "⚠ kaldir eyleminin yedeğinden dosyaları geri yazar (hardening_remove_restore_from boşsa en son yedek). Aynı yolda sonradan yazılmış dosyanın üzerine yazar."
+                <details class="act-more" data-warnkey="linux-hardening|kaldir_geri_yukle">
+                  <summary class="small muted">
+                    <span>
+                      "Ayrıntılar"
+                    <span>
+                      "2 uyarı"
+                  <div class="set-badges">
+                    <span class="badge warn">
+                      "yapılandırmayı değiştirir"
+                    <span class="badge plain">
+                      "sudo gerekir"
+                    <span class="badge info">
+                      "sunucu adıyla onay"
+                  <ul>
+                    <li>
+                      "kaldir eyleminin yedeğinden dosyaları geri yazar (hardening_remove_restore_from boşsa en son yedek). Aynı yolda sonradan yazılmış dosyanın üzerine yazar."
+                    <li>
+                      "Yalnızca kataloğdaki yollar geri yüklenir; yedekteki başka yol yok sayılır."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <button class="btn sm warnbtn" data-write="linux-hardening|kaldir_geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
+                    "Onayla ve çalıştır…"
           <details class="card na">
             <summary>
               "Bu sunucuya uygulanmaz (2): pve_firewall_preview, pve_firewall_apply"

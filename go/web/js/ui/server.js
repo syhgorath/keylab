@@ -5,11 +5,11 @@ import { $, $$, t, esc, json, toast, ago, localTime, isOk } from "../lib/util.js
 import { appState } from "../state.js";
 import { TAB_LABEL } from "../lib/labels.js";
 import { OS_LABEL, osIcon } from "../lib/icons.js";
-import { actionInfo } from "../lib/actions.js";
+import { actionInfo, groupActions } from "../lib/actions.js";
 import { chart } from "./lynis.js";
 import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
-import { initRollback } from "./rollback.js";
+import { initRollback, rollbackLine } from "./rollback.js";
 import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
@@ -33,8 +33,9 @@ export function initServer(hooks) {
     return out.join("");
   };
 
-  const openWarns = new Set(); // açılmış uyarı listeleri ("paket|eylem"): 10 sn'lik tazelemede kapanmasın
-  function actionCard(a, pkg) {
+  const openWarns = new Set(); // açılmış listeler (uyarılar "paket|eylem", grup adımları "paket#grup"): 10 sn'lik tazelemede kapanmasın
+  // step: grup kartının içindeki adım (rozetlerin tamamı ayrıntıda, açıkta yalnız türü); yoksa kendi başına kart
+  function actionCard(a, pkg, step = false) {
     const byId = id => pkg.actions.find(x => x.id === id);
     const req = (a.prereqs || []).map(q => {
       if (q.ok) return `<span class="ok">✔ ${esc(q.action)}</span> <span class="muted">${Math.max(1, Math.round(q.ageSec / 60))} dk önce · ${Math.max(0, 30 - Math.round(q.ageSec / 60))} dk daha geçerli</span>`;
@@ -51,17 +52,27 @@ export function initServer(hooks) {
       : (a.lastTime ? `<span class="muted" title="${esc(localTime(a.lastTime))}">${esc(ago(a.lastTime))} önce</span>` : '<span class="muted">bu sunucuda henüz çalışmadı</span>');
     // uyarıların tamamı açılır listede; sunucuyu değiştiren eylemde ilk uyarı kart kapalıyken de (en çok 3 satır) görünür
     const w = a.warnings || [], cat = actCat(a), key = `${pkg.id}|${a.id}`;
-    const warn = w.length ? (cat === "read" ? "" : `<p class="app-desc act-warn">⚠ ${esc(w[0])}</p>`) +
-      `<details class="act-more" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small muted">${w.length} ${cat === "read" ? "not" : "uyarı"}</summary><ul>${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+    const count = w.length ? `${w.length} ${cat === "read" ? "not" : "uyarı"}` : "";
+    const first = w.length && cat !== "read" ? `<p class="app-desc act-warn">⚠ ${esc(w[0])}</p>` : "";
+    const warn = first + (step || w.length ? `<details class="act-more" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small muted">${step ? `<span>Ayrıntılar</span>${count ? ` <span>${count}</span>` : ""}` : count}</summary>${step ? `<div class="set-badges">${effectBadges(a)}</div>` : ""}${w.length ? `<ul>${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>` : "");
     const { icon, label, tip } = actionInfo(pkg.id, a.id, cat), tipId = `tip-${esc(pkg.id)}-${esc(a.id)}`;
-    return `<div class="card app-card act act-card r-${cat}" data-cat="${cat}"><div class="app-top act-head">
+    const e = a.effects || [], kind = cat === "read" ? '<span class="badge ok">salt okunur</span>' : cat === "danger" ? '<span class="badge danger">yıkıcı</span>' : e.includes("changes-config") ? '<span class="badge warn">değiştirir</span>' : '<span class="badge warn">paket kurar</span>';
+    return `<div class="${step ? "act-step" : "card app-card"} act act-card r-${cat}" data-cat="${cat}"><div class="app-top act-head">
         <span class="app-ico act-ico"${tip ? ` tabindex="0" role="img" aria-label="${esc(label)}" aria-describedby="${tipId}"` : ' aria-hidden="true"'}>${icon}</span>
-        <div class="app-titles"><div class="act-title">${label ? `<b>${esc(label)}</b> ` : ""}<span class="act-name">${esc(a.id)}</span></div><div class="set-badges">${effectBadges(a)}${stale}</div></div>
+        <div class="app-titles"><div class="act-title">${label ? `<b>${esc(label)}</b> ` : ""}<span class="act-name">${esc(a.id)}</span></div><div class="set-badges">${step ? kind : effectBadges(a)}${stale}</div></div>
         ${tip ? `<div class="act-tip" role="tooltip" id="${tipId}">${esc(tip)}</div>` : ""}</div>
       ${warn}${keys ? `<div class="chips">${keys}</div>` : ""}
       <div class="app-foot act-foot"><span>${last}</span>${req.length ? `<span>· önkoşul: ${req.join(", ")}</span>` : ""}<span class="grow"></span>
         ${a.review ? `<button class="btn sm primary" data-review="${esc(pkg.id)}|${esc(a.id)}" title="Önce önizleme koşar; sonuca bakıp terminalde e yazarsanız uygulanır (Enter: hayır)">Önizle ve uygula</button>` : ""}
-        ${a.runnable ? `<button class="btn sm primary" data-run="${esc(pkg.id)}|${esc(a.id)}">Çalıştır</button>` : a.write ? (a.destructive ? `<button class="btn sm dangerbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="YIKICI: geri alınamayabilir; terminalde sunucu adını yazmanız istenir">Yıkıcı eylem…</button>` : `<button class="btn sm warnbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="Gerçek sunucuya yazar; onay terminalde sorulur">Onayla ve çalıştır…</button>`) : a.terminal ? `<button class="btn sm" data-term="${esc(pkg.id)}|${esc(a.id)}" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">Terminal'de çalıştır</button>` : a.review ? "" : `<span class="small muted sj-45fcdd">${esc(a.reason || "")}</span>`}</div></div>`;
+        ${a.runnable ? `<button class="btn sm primary" data-run="${esc(pkg.id)}|${esc(a.id)}">Çalıştır</button>` : a.write ? (a.destructive ? `<button class="btn sm dangerbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="YIKICI: geri alınamayabilir; terminalde sunucu adını yazmanız istenir">Yıkıcı eylem…</button>` : `<button class="btn sm warnbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="Gerçek sunucuya yazar; onay terminalde sorulur">Onayla ve çalıştır…</button>`) : a.terminal ? `<button class="btn sm" data-term="${esc(pkg.id)}|${esc(a.id)}" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">Terminal'de çalıştır</button>` : a.review ? "" : `<span class="small muted sj-45fcdd">${esc(a.reason || "")}</span>${step ? '<button class="btn sm" disabled>Çalıştır</button>' : ""}`}</div></div>`;
+  }
+
+  // birlikte kullanılan eylemlerin tek kartı (js/lib/actions.js GROUPS)
+  function groupCard(g, p) {
+    const steps = (list, flow) => `<div class="grp-steps${flow ? " flow" : ""}">${list.map(a => actionCard(a, p, true)).join("")}</div>`, key = `${p.id}#${g.id}`;
+    return `<section class="card app-card grp" data-group="${esc(g.id)}" aria-label="${esc(g.label)}"><div class="app-top"><div class="app-ico" aria-hidden="true">${g.icon}</div><div class="app-titles"><div class="app-title"><span>${esc(g.label)}</span></div><p class="app-desc">${esc(g.desc)}</p></div></div>
+      ${g.steps.length ? steps(g.steps, g.flow) : ""}${g.rollback && g.more.length ? rollbackLine(p) : ""}
+      ${g.more.length ? `<details class="grp-more" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small"><span>${esc(g.moreLabel)}</span> <span class="muted">${g.more.length}</span></summary>${steps(g.more)}</details>` : ""}</section>`;
   }
 
   // paketin bu sunucudaki değişkenleri (salt okunur): ayarlı olanlar ve eylemlerin zorunlu kıldıkları
@@ -298,17 +309,26 @@ export function initServer(hooks) {
   }
 
   function actionsSection(ok, na, p) {
+    const { groups, rest } = groupActions(p.id, ok);
     const chips = ACT_CATS.map(([k, label]) => { const n = k === "all" ? ok.length : ok.filter(a => actCat(a) === k).length; return k === "all" || n ? `<button class="fchip" data-actcat="${k}" aria-pressed="${actFilter === k}">${label} <span class="muted">${n}</span></button>` : ""; }).join("");
     return `<div class="act-section"><div class="act-bar"><h2>Eylemler <span class="hint">${ok.length} tanımlı</span></h2><div class="fchips2">${chips}</div></div>
-      <div class="store-grid" id="act-list">${ok.map(a => actionCard(a, p)).join("") || '<div class="card act small muted">Eylem yok.</div>'}
+      <div class="store-grid" id="act-list">${groups.map(g => groupCard(g, p)).join("") + rest.map(a => actionCard(a, p)).join("") || '<div class="card act small muted">Eylem yok.</div>'}
         ${na.length ? `<details class="card na"><summary>Bu sunucuya uygulanmaz (${na.length}): ${na.map(a => esc(a.id)).join(", ")}</summary><div class="store-grid">${na.map(a => actionCard(a, p)).join("")}</div></details>` : ""}</div></div>`;
   }
 
   function applyActFilter() {
-    $$("#srv-body [data-warnkey]").forEach(d => { d.ontoggle = () => { if (d.open) openWarns.add(d.dataset.warnkey); else openWarns.delete(d.dataset.warnkey); }; });
     // seçili süzgeç yeniden çizimlerde (10 sn'lik tazeleme) korunur
     if (!$$("#srv-body [data-actcat]").some(b => b.dataset.actcat === actFilter)) actFilter = "all";
-    $$("#act-list > .act[data-cat]").forEach(el => { el.hidden = actFilter !== "all" && el.dataset.cat !== actFilter; });
+    const all = actFilter === "all";
+    $$("#act-list > .act[data-cat], #act-list .grp .act[data-cat]").forEach(el => { el.hidden = !all && el.dataset.cat !== actFilter; });
+    // süzgeçte: eşleşeni olmayan grup gizlenir, eşleşen adım kapalı listede kalmaz; "Tümü"ne dönünce liste kullanıcının bıraktığı hâle gelir
+    const hit = el => !!el.querySelector(".act[data-cat]:not([hidden])");
+    $$("#act-list > .grp").forEach(g => { g.hidden = !hit(g); g.classList.toggle("filtered", !all); });
+    $$("#act-list .grp-more").forEach(d => { d.hidden = !hit(d); d.open = all ? openWarns.has(d.dataset.warnkey) : hit(d); });
+    $$("#srv-body [data-warnkey]").forEach(d => { d.ontoggle = () => {
+      if (actFilter !== "all" && d.classList.contains("grp-more")) return;
+      if (d.open) openWarns.add(d.dataset.warnkey); else openWarns.delete(d.dataset.warnkey);
+    }; });
     $$("#srv-body [data-actcat]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.actcat === actFilter)));
   }
 
