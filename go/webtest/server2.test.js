@@ -74,7 +74,7 @@ test("değişken kartı: boş durum; ayarlı/eksik/varsayılan rozetleri, uzun a
     { name: "c_def", set: false, value: "", default: "Dd", description: "", needed: false },
     { name: "d_both", set: true, value: "", default: "", description: "x", needed: true },
   ]; });
-  const rows = h.$$(".pk-top .urow"); assert.equal(rows.length, 4); assert.match(txt(h, ".pk-top .card:nth-child(2) .hint"), /4 ayarlı\/gerekli/);
+  const rows = h.$$(".pk-top .urow"); assert.equal(rows.length, 4); assert.match(txt(h, ".pk-top .card:nth-child(2) .app-desc"), /4 ayarlı\/gerekli/);
   assert.match(rows[0].textContent, /a_set[\s\S]*ayarlı[\s\S]*V1/); assert.match(rows[1].textContent, /eksik · gerekli/); assert.match(rows[2].textContent, /varsayılan[\s\S]*Dd/); assert.match(rows[3].textContent, /ayarlı[\s\S]*gerekli/); assert.match(rows[3].textContent, /\(boş\)/);
   const d = rows[1].querySelector(".muted.small, .small.muted"); assert.ok(d.textContent.endsWith("…")); assert.ok(d.textContent.length < long.length); assert.equal(d.title, long); assert.equal(rows[0].querySelector(".small.muted").textContent, "kısa"); h.close();
 });
@@ -174,9 +174,39 @@ test("eylem kartı: son sonuç, önkoşullar, anahtar çipleri, uyarılar (2'den
   assert.ok(c("rd").querySelector(".stale"), "daha yeni bir değişiklik eylemi var"); assert.equal(c("fl").querySelector(".stale"), null); assert.match(t("fl"), /✖ başarısız/);
   assert.match(t("tm"), /önce/); assert.doesNotMatch(t("tm"), /başarılı|başarısız/); assert.match(t("nv"), /bu sunucuda henüz çalışmadı/);
   assert.deepEqual(c("rd").querySelectorAll(".chips .chip").length, 2); assert.match(t("rd"), /a=1/);
-  assert.equal(c("rd").querySelectorAll("ul")[0].children.length, 2); assert.match(t("rd"), /2 uyarı daha/); assert.equal(c("rd").querySelectorAll("details ul li").length, 2);
+  assert.equal(c("rd").querySelector(".act-warn"), null, "salt okunur eylemde uyarı kapalı listede durur"); assert.equal(c("rd").querySelector(".act-more summary").textContent, "4 not"); assert.equal(c("rd").querySelectorAll(".act-more li").length, 4);
   assert.match(t("rd"), /önkoşul:/); assert.match(t("rd"), /✔ preview 10 dk önce · 20 dk daha geçerli/); assert.match(t("rd"), /⏱ p2 eski/); assert.match(t("rd"), /✖ p3 başarısız/); assert.match(t("rd"), /p4 henüz çalışmadı/);
   assert.equal(c("chg").querySelector(".chips"), null); assert.equal(c("chg").querySelector("details"), null); h.close();
+});
+
+test("eylem kartı: simge, okunur ad ve ipucu; tabloda olmayan eylem kimliğiyle ve etkisinin simgesiyle görünür", async () => {
+  const h = await open("#s=web1&p=linux-hardening", d => { pkg(d, "linux-hardening").actions = [
+    { id: "audit", applicable: true, runnable: true, effects: ["installs-package"] }, { id: "kaldir", applicable: true, write: true, effects: ["destructive"] },
+    { id: "yeni_okuma", applicable: true, runnable: true, effects: [] }, { id: "yeni_yazma", applicable: true, write: true, effects: ["changes-config"] }, { id: "toString", applicable: true, write: true, effects: ["destructive"] },
+  ]; });
+  const all = h.$$("#act-list > .act-card"), c = id => all.find(a => a.querySelector(".act-name").textContent === id), ico = id => c(id).querySelector(".act-ico");
+  assert.equal(all.length, 5); assert.equal(c("audit").querySelector(".act-title b").textContent, "Denetim"); assert.equal(ico("audit").textContent, "🔍"); assert.equal(ico("audit").getAttribute("tabindex"), "0", "ipucuna klavyeyle ulaşılır");
+  const tip = c("audit").querySelector('[role="tooltip"]'); assert.match(tip.textContent, /Lynis ile sunucuyu tarar/); assert.equal(ico("audit").getAttribute("aria-describedby"), tip.id);
+  assert.equal(c("kaldir").querySelector(".act-title b").textContent, "Dosyaları sil", "aynı kimlik pakete göre ayrı adlandırılır");
+  for (const [id, i] of [["yeni_okuma", "📖"], ["yeni_yazma", "✏️"], ["toString", "⚠️"]]) { assert.equal(ico(id).textContent, i); assert.equal(c(id).querySelector(".act-title b"), null); assert.equal(c(id).querySelector(".act-tip"), null); assert.equal(ico(id).getAttribute("tabindex"), null); }
+  h.close();
+  const u = await open("#s=web1&p=utility", d => { pkg(d, "utility").actions = [{ id: "kaldir", applicable: true, write: true, effects: ["changes-config"] }]; });
+  assert.equal(txt(u, "#act-list .act-title b"), "Kaldır"); u.close();
+});
+
+test("eylem kartı: değiştiren eylemin ilk uyarısı açıkta; açılan uyarı listesi yeniden çizimde açık kalır", async () => {
+  const h = await open("#s=web1&p=utility", d => { pkg(d, "utility").actions = [{ id: "x", applicable: true, write: true, effects: ["changes-config"], warnings: ["ilk <b>", "ikinci"] }, { id: "y", applicable: true, write: true, effects: ["changes-config"] }]; });
+  const c = () => h.$("#act-list > .act"), more = () => c().querySelector(".act-more"); const again = () => h.click('#srv-tabs [data-p="utility"]');
+  assert.equal(c().querySelector(".act-warn").textContent, "⚠ ilk <b>"); assert.equal(more().querySelector("summary").textContent, "2 uyarı"); assert.deepEqual([...more().querySelectorAll("li")].map(l => l.textContent), ["ilk <b>", "ikinci"]); assert.equal(more().open, false);
+  assert.equal(h.$$("#act-list > .act")[1].querySelector(".act-warn, .act-more"), null, "uyarısız eylemde boş liste yok");
+  const flip = async v => { more().open = v; await new Promise(r => setTimeout(r, 20)); };
+  await flip(true); await again(); assert.equal(more().open, true); await flip(false); await again(); assert.equal(more().open, false); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("eylem kartı: tablodaki her ad ve ipucunun İngilizcesi var", async () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "web", "js", "lib", "actions.js"), "utf8");
+  const rows = [...src.matchAll(/^\s+"?[\w|-]+"?: \["[^"]+", "([^"]+)", "([^"]+)"\],$/gm)]; assert.ok(rows.length >= 30);
+  const h = await open("#s=web1&p=utility"), en = h.win.KeyLabPhrasesEN.exact; assert.deepEqual(rows.flatMap(r => [r[1], r[2]]).filter(x => !Object.hasOwn(en, x)), []); h.close();
 });
 
 test("eylem kartı: önkoşul süresi sınırları (en az 1 dk, en fazla 30 dk)", async () => {

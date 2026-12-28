@@ -25,7 +25,7 @@ test("katalog (eski kurulum): dört uygulama kartı, kapalı düğmeler, genel a
   const h = await open();
   assert.equal(txt(h, ".store-head h2"), "Uygulama kataloğu"); assert.match(txt(h, ".store-head"), /Kurulum motoru v0\.1\.0 · bu USB'de\. Docker ya da yerel paket \(native\) olarak kurulur\./);
   assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.app), ["docker", "nginx", "mariadb", "redis"]); assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.st), ["?", "?", "?", "?"]);
-  assert.deepEqual(h.$$(".app-ico").map(i => i.textContent), ["🐳", "🌐", "🗄️", "⚡"]); assert.match(ctxt(card(h, "docker"), ".app-title"), /Docker Engine\s*durum okunmadı/);
+  assert.deepEqual(h.$$("#store-grid .app-ico").map(i => i.textContent), ["🐳", "🌐", "🗄️", "⚡"]); assert.match(ctxt(card(h, "docker"), ".app-title"), /Docker Engine\s*durum okunmadı/);
   const btns = [...card(h, "docker").querySelectorAll(".app-btns button")]; assert.deepEqual(btns.map(b => b.textContent), ["Önizle", "Kur"]); assert.ok(btns.every(b => b.disabled)); assert.match(btns[0].title, /Öğeye özel çalıştırma yakında/); assert.match(ctxt(card(h, "docker"), ".app-foot"), /Eylemler yakında/);
   assert.match(txt(h, ".store-head + .notice"), /Hangi uygulamaların kurulu olduğu henüz okunmadı\./); assert.ok(h.$('.notice [data-term="kurulum|durum"]'), "durum eylemi terminalde → Durumu oku düğmesi"); assert.equal(h.$$("[data-sf]").length, 1, "durum bilinmeyince yalnız 'Tümü' çipi");
   assert.deepEqual(h.$$(".gen-grid .kv").map(k => k.querySelector(".muted").textContent), ["Kurulum modu", "Ana klasör", "Dışarıya açık", "Eylem hedefi"]);

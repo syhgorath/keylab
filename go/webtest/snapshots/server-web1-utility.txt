@@ -196,14 +196,18 @@
         "Kurulum"
     <div id="srv-body" role="tabpanel">
       <div class="pk-top">
-        <div class="card pk-info">
-          <div class="oz-top">
-            <span class="oz-title">
-              "Sunucu araçları: saat dilimi, locale, NTP"
-            <span class="oz-tag">
-              "utility 0.1.0 · USB"
-          <p class="small sj-c42b62">
-            "Saat dilimini, sistem dilini (LANG) ve NTP kaynaklarını (chrony drop-in) önizleyerek, yedekleyerek ve onayla yönetir. Ubuntu 26.04 ve Debian 13; Proxmox VE kapsam dışı."
+        <div class="card app-card pk-info">
+          <div class="app-top">
+            <div aria-hidden="true" class="app-ico">
+              "📦"
+            <div class="app-titles">
+              <div class="app-title">
+                <span>
+                  "Sunucu araçları: saat dilimi, locale, NTP"
+                <span class="oz-tag">
+                  "utility 0.1.0 · USB"
+              <p class="app-desc">
+                "Saat dilimini, sistem dilini (LANG) ve NTP kaynaklarını (chrony drop-in) önizleyerek, yedekleyerek ve onayla yönetir. Ubuntu 26.04 ve Debian 13; Proxmox VE kapsam dışı."
           <div class="pk-counts">
             <span class="badge plain">
               "4 eylem"
@@ -211,20 +215,25 @@
               "2 salt okunur"
             <span class="badge warn">
               "2 değiştirir"
-        <div class="card">
-          <div class="card-head">
-            <h2>
-              "Değişkenler"
-            <span class="hint">
-              "bu sunucuda ayarlı değişken yok"
-            <span class="sj-97445a">
-            <button class="btn sm" data-vars="utility">
-              "Düzenle…"
-          <div class="card-body small muted">
-            "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır."
-            <b>
-              "Düzenle…"
-            "ile tüm değişkenleri görüp ayarlayabilirsiniz."
+        <div class="card app-card vars-card">
+          <div class="app-top">
+            <div aria-hidden="true" class="app-ico">
+              "🎛️"
+            <div class="app-titles">
+              <div class="app-title">
+                <span>
+                  "Değişkenler"
+              <p class="app-desc">
+                "bu sunucuda ayarlı değişken yok"
+          <div class="app-foot">
+            <span class="small muted">
+              "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır."
+              <b>
+                "Düzenle…"
+              "ile tüm değişkenleri görüp ayarlayabilirsiniz."
+            <div class="app-btns">
+              <button class="btn sm" data-vars="utility">
+                "Düzenle…"
       <div class="card st-card">
         <div class="oz-top">
           <span class="oz-title">
@@ -257,110 +266,153 @@
               "Değiştirir"
               <span class="muted">
                 "2"
-        <div class="card">
-          <div class="card-body tight" id="act-list">
-            <div class="act r-read" data-cat="read">
-              <div class="act-head">
-                <span class="act-name">
-                  "durum"
-                <span class="badge ok">
-                  "salt okunur"
+        <div class="store-grid" id="act-list">
+          <div class="card app-card act act-card r-read" data-cat="read">
+            <div class="app-top act-head">
+              <span aria-describedby="tip-utility-durum" aria-label="Durum" class="app-ico act-ico" role="img" tabindex="0">
+                "📊"
+              <div class="app-titles">
+                <div class="act-title">
+                  <b>
+                    "Durum"
+                  <span class="act-name">
+                    "durum"
+                <div class="set-badges">
+                  <span class="badge ok">
+                    "salt okunur"
+              <div class="act-tip" id="tip-utility-durum" role="tooltip">
+                "Sunucudaki güncel değerleri okur. Hiçbir şeyi değiştirmez."
+            <details class="act-more" data-warnkey="utility|durum">
+              <summary class="small muted">
+                "1 not"
               <ul>
                 <li>
                   "Salt okunur: saat dilimi, LANG, chrony durumu ve ofsetini okur; hiçbir şeyi değiştirmez. chrony kurulu değilse ntp_servis=inactive/unknown, ofset unknown görünür."
-              <div class="act-foot">
-                <span>
-                  <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span class="grow">
-                <button class="btn sm primary" data-run="utility|durum">
-                  "Çalıştır"
-            <div class="act r-read" data-cat="read">
-              <div class="act-head">
-                <span class="act-name">
-                  "preview"
-                <span class="badge ok">
-                  "salt okunur"
-                <span class="badge plain">
-                  "sudo gerekir"
+            <div class="app-foot act-foot">
+              <span>
+                <span class="muted">
+                  "bu sunucuda henüz çalışmadı"
+              <span class="grow">
+              <button class="btn sm primary" data-run="utility|durum">
+                "Çalıştır"
+          <div class="card app-card act act-card r-read" data-cat="read">
+            <div class="app-top act-head">
+              <span aria-describedby="tip-utility-preview" aria-label="Önizleme" class="app-ico act-ico" role="img" tabindex="0">
+                "👁️"
+              <div class="app-titles">
+                <div class="act-title">
+                  <b>
+                    "Önizleme"
+                  <span class="act-name">
+                    "preview"
+                <div class="set-badges">
+                  <span class="badge ok">
+                    "salt okunur"
+                  <span class="badge plain">
+                    "sudo gerekir"
+              <div class="act-tip" id="tip-utility-preview" role="tooltip">
+                "Uygulansa nelerin değişeceğini gösterir. Sunucuda hiçbir şeyi değiştirmez."
+            <details class="act-more" data-warnkey="utility|preview">
+              <summary class="small muted">
+                "2 not"
               <ul>
                 <li>
                   "Önizleme yalnızca dosya farkını ve plan adlarını gösterir: timedatectl, locale-gen, paket kurulumu ve chrony yeniden başlatması --check'te çalışmaz, gösterilmez."
                 <li>
                   "Boş bırakılan utility_timezone / utility_locale / utility_ntp_servers o alana hiç dokunulmayacağı anlamına gelir."
-              <div class="act-foot">
-                <span>
-                  <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span class="grow">
-                <button class="btn sm" data-term="utility|preview" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
-                  "Terminal'de çalıştır"
-            <div class="act r-change" data-cat="change">
-              <div class="act-head">
-                <span class="act-name">
-                  "apply"
-                <span class="badge warn">
-                  "paket kurar"
-                <span class="badge warn">
-                  "yapılandırmayı değiştirir"
-                <span class="badge plain">
-                  "sudo gerekir"
-                <span class="badge plain">
-                  "e/h onayı"
+            <div class="app-foot act-foot">
+              <span>
+                <span class="muted">
+                  "bu sunucuda henüz çalışmadı"
+              <span class="grow">
+              <button class="btn sm" data-term="utility|preview" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
+                "Terminal'de çalıştır"
+          <div class="card app-card act act-card r-change" data-cat="change">
+            <div class="app-top act-head">
+              <span aria-describedby="tip-utility-apply" aria-label="Uygula" class="app-ico act-ico" role="img" tabindex="0">
+                "🚀"
+              <div class="app-titles">
+                <div class="act-title">
+                  <b>
+                    "Uygula"
+                  <span class="act-name">
+                    "apply"
+                <div class="set-badges">
+                  <span class="badge warn">
+                    "paket kurar"
+                  <span class="badge warn">
+                    "yapılandırmayı değiştirir"
+                  <span class="badge plain">
+                    "sudo gerekir"
+                  <span class="badge plain">
+                    "e/h onayı"
+              <div class="act-tip" id="tip-utility-apply" role="tooltip">
+                "Paketin bütün ayarlarını sunucuya yazar. Önce önizleme gerekir."
+            <p class="app-desc act-warn">
+              "⚠ Değişmeden önce /var/backups/utility/<tarih>/ altına yedek alır (dizin 0700, dosyalar 0600); zamanlayıcılı geri alma güvenlik ağı YOKTUR (ssh/ufw/PAM'a dokunulmaz, erişimi kesmez). Geri dönüş: geri_yukle eylemi."
+            <details class="act-more" data-warnkey="utility|apply">
+              <summary class="small muted">
+                "5 uyarı"
               <ul>
                 <li>
                   "Değişmeden önce /var/backups/utility/<tarih>/ altına yedek alır (dizin 0700, dosyalar 0600); zamanlayıcılı geri alma güvenlik ağı YOKTUR (ssh/ufw/PAM'a dokunulmaz, erişimi kesmez). Geri dönüş: geri_yukle eylemi."
                 <li>
                   "NTP kaynakları, dağıtımın varsayılan kaynaklarının YERİNE değil yanına eklenir (sources.d/utility.sources); chrony.conf'a dokunulmaz. Değişince chrony yeniden başlatılır."
-              <details class="sj-96ad60">
-                <summary class="small muted sj-3b6a3a">
-                  "3 uyarı daha"
-                <ul>
-                  <li>
-                    "Yanlış NTP kaynağının en kötü sonucu saat senkronunun kaybıdır (ssh sertifikaları, TOTP, apt 'Not live until' etkilenebilir); erişim kaybı değil."
-                  <li>
-                    "auditd açıksa saat dilimi değişimi 'time-change' kaydı üretir (beklenen). ufw giden trafiği reddediyorsa (hardening_ufw_outgoing_deny) NTP için 123/udp çıkışı gerekir."
-                  <li>
-                    "locale-gen ve chrony kurulumu gerekirse apt ile paket kurar (locales, chrony); geri_yukle paketleri kaldırmaz."
-              <div class="act-foot">
-                <span>
-                  <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span>
-                  "· önkoşul:"
-                  <span class="warn">
-                    "preview henüz çalışmadı"
-                <span class="grow">
-                <span class="small muted sj-45fcdd">
-                  "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
-            <div class="act r-change" data-cat="change">
-              <div class="act-head">
-                <span class="act-name">
-                  "geri_yukle"
-                <span class="badge warn">
-                  "yapılandırmayı değiştirir"
-                <span class="badge plain">
-                  "sudo gerekir"
-                <span class="badge plain">
-                  "e/h onayı"
+                <li>
+                  "Yanlış NTP kaynağının en kötü sonucu saat senkronunun kaybıdır (ssh sertifikaları, TOTP, apt 'Not live until' etkilenebilir); erişim kaybı değil."
+                <li>
+                  "auditd açıksa saat dilimi değişimi 'time-change' kaydı üretir (beklenen). ufw giden trafiği reddediyorsa (hardening_ufw_outgoing_deny) NTP için 123/udp çıkışı gerekir."
+                <li>
+                  "locale-gen ve chrony kurulumu gerekirse apt ile paket kurar (locales, chrony); geri_yukle paketleri kaldırmaz."
+            <div class="app-foot act-foot">
+              <span>
+                <span class="muted">
+                  "bu sunucuda henüz çalışmadı"
+              <span>
+                "· önkoşul:"
+                <span class="warn">
+                  "preview henüz çalışmadı"
+              <span class="grow">
+              <span class="small muted sj-45fcdd">
+                "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
+          <div class="card app-card act act-card r-change" data-cat="change">
+            <div class="app-top act-head">
+              <span aria-describedby="tip-utility-geri_yukle" aria-label="Yedekten geri yükle" class="app-ico act-ico" role="img" tabindex="0">
+                "♻️"
+              <div class="app-titles">
+                <div class="act-title">
+                  <b>
+                    "Yedekten geri yükle"
+                  <span class="act-name">
+                    "geri_yukle"
+                <div class="set-badges">
+                  <span class="badge warn">
+                    "yapılandırmayı değiştirir"
+                  <span class="badge plain">
+                    "sudo gerekir"
+                  <span class="badge plain">
+                    "e/h onayı"
+              <div class="act-tip" id="tip-utility-geri_yukle" role="tooltip">
+                "Uygulamadan önce alınan dosya yedeğini geri yazar."
+            <p class="app-desc act-warn">
+              "⚠ Yalnızca DOSYALARI geri yazar (/etc/localtime, /etc/timezone, /etc/default/locale, /etc/locale.gen, chrony conf.d ve sources.d); yedek yokken var olmayan dosyayı siler. utility_restore_from boşsa EN SON yedek kullanılır."
+            <details class="act-more" data-warnkey="utility|geri_yukle">
+              <summary class="small muted">
+                "3 uyarı"
               <ul>
                 <li>
                   "Yalnızca DOSYALARI geri yazar (/etc/localtime, /etc/timezone, /etc/default/locale, /etc/locale.gen, chrony conf.d ve sources.d); yedek yokken var olmayan dosyayı siler. utility_restore_from boşsa EN SON yedek kullanılır."
                 <li>
                   "Kurulan paketleri (chrony, locales), üretilmiş locale'leri, servis durumunu ve geçmiş log zaman damgalarını geri ALMAZ. chrony drop-in'i değiştiyse chrony yeniden başlatılır."
-              <details class="sj-96ad60">
-                <summary class="small muted sj-3b6a3a">
-                  "1 uyarı daha"
-                <ul>
-                  <li>
-                    "Yedekten sonra elle yapılan değişikliklerin üzerine yazar."
-              <div class="act-foot">
-                <span>
-                  <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span class="grow">
-                <button class="btn sm warnbtn" data-write="utility|geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
-                  "Onayla ve çalıştır…"
+                <li>
+                  "Yedekten sonra elle yapılan değişikliklerin üzerine yazar."
+            <div class="app-foot act-foot">
+              <span>
+                <span class="muted">
+                  "bu sunucuda henüz çalışmadı"
+              <span class="grow">
+              <button class="btn sm warnbtn" data-write="utility|geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
+                "Onayla ve çalıştır…"
   <section class="view" hidden="" id="view-servers">
     <div class="card">
       <div class="card-head">

@@ -5,6 +5,7 @@ import { $, $$, t, esc, json, toast, ago, localTime, isOk } from "../lib/util.js
 import { appState } from "../state.js";
 import { TAB_LABEL } from "../lib/labels.js";
 import { OS_LABEL, osIcon } from "../lib/icons.js";
+import { actionInfo } from "../lib/actions.js";
 import { chart } from "./lynis.js";
 import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
@@ -32,6 +33,7 @@ export function initServer(hooks) {
     return out.join("");
   };
 
+  const openWarns = new Set(); // açılmış uyarı listeleri ("paket|eylem"): 10 sn'lik tazelemede kapanmasın
   function actionCard(a, pkg) {
     const byId = id => pkg.actions.find(x => x.id === id);
     const req = (a.prereqs || []).map(q => {
@@ -47,13 +49,17 @@ export function initServer(hooks) {
     const last = a.lastResult
       ? `${a.lastResult === "ok" ? '<span class="res ok">✔ başarılı</span>' : '<span class="res fail">✖ başarısız</span>'} <span class="muted" title="${esc(localTime(a.lastTime))}">${esc(ago(a.lastTime))} önce</span>`
       : (a.lastTime ? `<span class="muted" title="${esc(localTime(a.lastTime))}">${esc(ago(a.lastTime))} önce</span>` : '<span class="muted">bu sunucuda henüz çalışmadı</span>');
-    const w = a.warnings || [];
-    const warn = w.length ? `<ul>${w.slice(0, 2).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` +
-      (w.length > 2 ? `<details class="sj-96ad60"><summary class="small muted sj-3b6a3a">${w.length - 2} uyarı daha</summary><ul>${w.slice(2).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "") : "";
-    const cat = actCat(a);
-    return `<div class="act r-${cat}" data-cat="${cat}"><div class="act-head"><span class="act-name">${esc(a.id)}</span>${effectBadges(a)}${stale}</div>
+    // uyarıların tamamı açılır listede; sunucuyu değiştiren eylemde ilk uyarı kart kapalıyken de (en çok 3 satır) görünür
+    const w = a.warnings || [], cat = actCat(a), key = `${pkg.id}|${a.id}`;
+    const warn = w.length ? (cat === "read" ? "" : `<p class="app-desc act-warn">⚠ ${esc(w[0])}</p>`) +
+      `<details class="act-more" data-warnkey="${esc(key)}"${openWarns.has(key) ? " open" : ""}><summary class="small muted">${w.length} ${cat === "read" ? "not" : "uyarı"}</summary><ul>${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+    const { icon, label, tip } = actionInfo(pkg.id, a.id, cat), tipId = `tip-${esc(pkg.id)}-${esc(a.id)}`;
+    return `<div class="card app-card act act-card r-${cat}" data-cat="${cat}"><div class="app-top act-head">
+        <span class="app-ico act-ico"${tip ? ` tabindex="0" role="img" aria-label="${esc(label)}" aria-describedby="${tipId}"` : ' aria-hidden="true"'}>${icon}</span>
+        <div class="app-titles"><div class="act-title">${label ? `<b>${esc(label)}</b> ` : ""}<span class="act-name">${esc(a.id)}</span></div><div class="set-badges">${effectBadges(a)}${stale}</div></div>
+        ${tip ? `<div class="act-tip" role="tooltip" id="${tipId}">${esc(tip)}</div>` : ""}</div>
       ${warn}${keys ? `<div class="chips">${keys}</div>` : ""}
-      <div class="act-foot"><span>${last}</span>${req.length ? `<span>· önkoşul: ${req.join(", ")}</span>` : ""}<span class="grow"></span>
+      <div class="app-foot act-foot"><span>${last}</span>${req.length ? `<span>· önkoşul: ${req.join(", ")}</span>` : ""}<span class="grow"></span>
         ${a.review ? `<button class="btn sm primary" data-review="${esc(pkg.id)}|${esc(a.id)}" title="Önce önizleme koşar; sonuca bakıp terminalde e yazarsanız uygulanır (Enter: hayır)">Önizle ve uygula</button>` : ""}
         ${a.runnable ? `<button class="btn sm primary" data-run="${esc(pkg.id)}|${esc(a.id)}">Çalıştır</button>` : a.write ? (a.destructive ? `<button class="btn sm dangerbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="YIKICI: geri alınamayabilir; terminalde sunucu adını yazmanız istenir">Yıkıcı eylem…</button>` : `<button class="btn sm warnbtn" data-write="${esc(pkg.id)}|${esc(a.id)}" title="Gerçek sunucuya yazar; onay terminalde sorulur">Onayla ve çalıştır…</button>`) : a.terminal ? `<button class="btn sm" data-term="${esc(pkg.id)}|${esc(a.id)}" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">Terminal'de çalıştır</button>` : a.review ? "" : `<span class="small muted sj-45fcdd">${esc(a.reason || "")}</span>`}</div></div>`;
   }
@@ -61,8 +67,9 @@ export function initServer(hooks) {
   // paketin bu sunucudaki değişkenleri (salt okunur): ayarlı olanlar ve eylemlerin zorunlu kıldıkları
   function varsCard(p) {
     const vs = p.vars || [];
-    const editBtn = `<span class="sj-97445a"></span><button class="btn sm" data-vars="${esc(p.id)}">Düzenle…</button>`;
-    if (!vs.length) return `<div class="card"><div class="card-head"><h2>Değişkenler</h2><span class="hint">bu sunucuda ayarlı değişken yok</span>${editBtn}</div><div class="card-body small muted">Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır. <b>Düzenle…</b> ile tüm değişkenleri görüp ayarlayabilirsiniz.</div></div>`;
+    const card = (hint, body, foot) => `<div class="card app-card vars-card"><div class="app-top"><div class="app-ico" aria-hidden="true">🎛️</div><div class="app-titles"><div class="app-title"><span>Değişkenler</span></div><p class="app-desc">${hint}</p></div></div>
+      ${body}<div class="app-foot"><span class="small muted">${foot}</span><div class="app-btns"><button class="btn sm" data-vars="${esc(p.id)}">Düzenle…</button></div></div></div>`;
+    if (!vs.length) return card("bu sunucuda ayarlı değişken yok", "", "Hiç değişken ayarlanmamış; paket varsayılanlarıyla çalışır. <b>Düzenle…</b> ile tüm değişkenleri görüp ayarlayabilirsiniz.");
     const row = v => {
       const shown = v.set ? v.value : v.default;
       const state = v.set ? '<span class="badge ok">ayarlı</span>' : v.needed ? '<span class="badge danger">eksik · gerekli</span>' : '<span class="badge plain">varsayılan</span>';
@@ -70,9 +77,7 @@ export function initServer(hooks) {
       return `<div class="urow sj-ca7706"><div><div class="mono small sj-eed0f8">${esc(v.name)}</div><div>${state}${v.needed && v.set ? ' <span class="badge plain">gerekli</span>' : ""}</div></div>
         <div><span class="chip">${esc(shown) || "(boş)"}</span></div><div class="small muted" title="${esc(full)}">${esc(desc)}</div></div>`;
     };
-    return `<div class="card"><div class="card-head"><h2>Değişkenler</h2><span class="hint">bu sunucu için · ${vs.length} ayarlı/gerekli</span>${editBtn}</div>
-      <div class="card-body tight">${vs.map(row).join("")}</div>
-      <div class="card-body small muted sj-2eea7e">Eylemler bu değişkenlerle çalışır. Tüm değişkenleri görmek ve değiştirmek için <b>Düzenle…</b>.</div></div>`;
+    return card(`bu sunucu için · ${vs.length} ayarlı/gerekli`, `<div class="vars-rows">${vs.map(row).join("")}</div>`, "Eylemler bu değişkenlerle çalışır. Tüm değişkenleri görmek ve değiştirmek için <b>Düzenle…</b>.");
   }
 
   /* ---------------- Sunucu özeti ---------------- */
@@ -287,19 +292,20 @@ export function initServer(hooks) {
 
   function pkgInfoCard(p, ok) {
     const n = c => ok.filter(a => actCat(a) === c).length;
-    return `<div class="card pk-info"><div class="oz-top"><span class="oz-title">${esc(p.name || p.id)}</span><span class="oz-tag">${esc(p.id)} ${esc(p.version)} · USB</span></div>
-      <p class="small sj-c42b62">${esc(p.description)}</p>
+    return `<div class="card app-card pk-info"><div class="app-top"><div class="app-ico" aria-hidden="true">📦</div><div class="app-titles"><div class="app-title"><span>${esc(p.name || p.id)}</span><span class="oz-tag">${esc(p.id)} ${esc(p.version)} · USB</span></div>
+      <p class="app-desc">${esc(p.description)}</p></div></div>
       <div class="pk-counts"><span class="badge plain">${ok.length} eylem</span>${n("read") ? `<span class="badge ok">${n("read")} salt okunur</span>` : ""}${n("change") ? `<span class="badge warn">${n("change")} değiştirir</span>` : ""}${n("danger") ? `<span class="badge danger">${n("danger")} yıkıcı</span>` : ""}</div>${p.platformDefault ? `<div class="small muted" id="pk-platform"><span>Platform seçilmedi; varsayılan kullanılıyor:</span> <b>${esc(p.platformDefault)}</b></div>` : ""}</div>`;
   }
 
   function actionsSection(ok, na, p) {
     const chips = ACT_CATS.map(([k, label]) => { const n = k === "all" ? ok.length : ok.filter(a => actCat(a) === k).length; return k === "all" || n ? `<button class="fchip" data-actcat="${k}" aria-pressed="${actFilter === k}">${label} <span class="muted">${n}</span></button>` : ""; }).join("");
     return `<div class="act-section"><div class="act-bar"><h2>Eylemler <span class="hint">${ok.length} tanımlı</span></h2><div class="fchips2">${chips}</div></div>
-      <div class="card"><div class="card-body tight" id="act-list">${ok.map(a => actionCard(a, p)).join("") || '<div class="act small muted">Eylem yok.</div>'}
-        ${na.length ? `<details class="na"><summary>Bu sunucuya uygulanmaz (${na.length}): ${na.map(a => esc(a.id)).join(", ")}</summary>${na.map(a => actionCard(a, p)).join("")}</details>` : ""}</div></div></div>`;
+      <div class="store-grid" id="act-list">${ok.map(a => actionCard(a, p)).join("") || '<div class="card act small muted">Eylem yok.</div>'}
+        ${na.length ? `<details class="card na"><summary>Bu sunucuya uygulanmaz (${na.length}): ${na.map(a => esc(a.id)).join(", ")}</summary><div class="store-grid">${na.map(a => actionCard(a, p)).join("")}</div></details>` : ""}</div></div>`;
   }
 
   function applyActFilter() {
+    $$("#srv-body [data-warnkey]").forEach(d => { d.ontoggle = () => { if (d.open) openWarns.add(d.dataset.warnkey); else openWarns.delete(d.dataset.warnkey); }; });
     // seçili süzgeç yeniden çizimlerde (10 sn'lik tazeleme) korunur
     if (!$$("#srv-body [data-actcat]").some(b => b.dataset.actcat === actFilter)) actFilter = "all";
     $$("#act-list > .act[data-cat]").forEach(el => { el.hidden = actFilter !== "all" && el.dataset.cat !== actFilter; });
