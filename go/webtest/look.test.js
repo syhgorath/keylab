@@ -57,3 +57,14 @@ test("css: kart yüzeyi en az %72 opak (içerik okunurluğu); [hidden] kuralı d
   const m = glassCss.match(/\.card\{\s*background:color-mix\(in oklab,var\(--surface\) (\d+)%,transparent\)/); assert.ok(m, ".card cam arka planı"); assert.ok(Number(m[1]) >= 72);
   const lines = css.trimEnd().split("\n"); assert.match(lines[lines.length - 1], /^\[hidden\]\{display:none !important\}/);
 });
+
+test("kaydırma: üst çubuğun ölçülen yüksekliği --bar-h'ye yazılır; altına yapışanlar onu kullanır, üstüne binmez", async () => {
+  const h = await boot({ overrides: base });
+  const bar = h.$(".topbar"), ro = h.win.__ro.find(r => r.el === bar); assert.ok(ro, "üst çubuk izleniyor");
+  Object.defineProperty(bar, "offsetHeight", { value: 102 }); ro.run();
+  assert.equal(h.$(".app").style.getPropertyValue("--bar-h"), "102px"); assert.deepEqual(h.errors, []); h.close();
+  const rule = sel => { const i = css.indexOf(sel + "{position:sticky"); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf("}", i)); };
+  for (const sel of ["#srv-tabs", ".tree-in", "  .sidebar"]) assert.match(rule(sel), /top:var\(--bar-h\)/, sel);
+  const z = r => Number(r.match(/z-index:(\d+)/)[1]), top = css.slice(css.indexOf("\n.topbar{"));
+  assert.ok(z(rule("#srv-tabs")) < z(top.slice(0, top.indexOf("}"))), "sekmeler çubuğun altında kalır");
+});
