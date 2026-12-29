@@ -171,7 +171,7 @@ window.KeyLabPhrasesEN = {
     "✔ başarılı": "\u2714 succeeded",
     "✖ başarısız": "\u2716 failed",
     "Değerleri görmek ve değiştirmek için bir konuya tıklayın.": "Click a topic to see and change its values.", "değer eksik": "value missing", "ayarlı değişken yok": "no variables set",
-    "SSH anahtarı okunamadı:": "Could not read the SSH key:", "✔ giriş denendi": "✔ login tested", "giriş denenmedi": "login not tested", "zayıf anahtar": "weak key", "Girişi dene": "Test login",
+    "SSH anahtarı okunamadı:": "Could not read the SSH key:", "✔ giriş denendi": "✔ login tested", "giriş denenmedi": "login not tested", "anahtar yok": "no key", "yükleniyor…": "loading…", "zayıf anahtar": "weak key", "Girişi dene": "Test login",
     "Parola girişini kapatmadan önce bu anahtarla girişi deneyin; yoksa dışarıda kalabilirsiniz.": "Test login with this key before turning off password login, or you may be locked out.",
     "Bu anahtar USB'de değil, bu bilgisayarda: başka bilgisayarda bu sunucuya girilemez.": "This key is on this computer, not on the USB drive: you cannot log in to this server from another computer.",
     "Anahtarı değiştir": "Change key", "Anahtar seç ya da üret": "Choose or generate a key", "Var olan anahtar": "Existing key", "Başka dosya…": "Another file…", "Anahtar dosyasının yolu": "Path of the key file",
