@@ -245,7 +245,7 @@ export function initServer(hooks) {
   const knock = initKnock({ openDlg, closeDlg, reloadServer });
   const openKnock = knock.open;
   // paket ayar kartları ve ayar penceresi (js/ui/pkgsettings.js)
-  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, openTask, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
+  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, openTask, openVars, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
 
   const rollback = initRollback({ openAction: openWrite });
 
@@ -581,8 +581,8 @@ export function initServer(hooks) {
     // birleşik utility: katalogun altında paketin kendi kartları (bilgi, değişkenler, Son durum: saat dilimi/dil/NTP) da görünür; eylemler katalogdaki "Genel eylemler"de
     // `settings` bildiren pakette ayar kartları kataloğun başındadır; utility'nin elle yazılmış "Saat ve NTP" kartı yalnız eski (settings'siz) sürüm içindir
     if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat) + (p.id === "utility" ? `<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}` : ""); bindCatalog(p.id); return; }
-    const away = hasStore(p), setCards = pkgSettings.board(p, c => !(away && c.catalog));
-    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${away ? pkgSettings.guestLine(p) : ""}${setCards}${statusCard(p)}${actionsSection(ok, na, p)}<div class="pk-top slim">${pkgInfoCard(p, ok, true)}${varsCard(p, true)}</div>`;
+    const away = hasStore(p), here = c => !(away && c.catalog), setCards = pkgSettings.board(p, here);
+    $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisHero(s, p) : ""}${p.id === "linux-hardening" && s.lynis ? '<div id="lyn-recs"></div>' : ""}${away ? pkgSettings.guestLine(p) : ""}${setCards}${statusCard(p)}${actionsSection(ok, na, p)}<div class="pk-top slim">${pkgInfoCard(p, ok, true)}${pkgSettings.hasTiles(p, here) ? "" : varsCard(p, true)}</div>`;
     if (p.id === "linux-hardening") fillRecs(s);
     $$("#srv-body [data-actcat]").forEach(b => b.addEventListener("click", () => { actFilter = b.dataset.actcat; applyActFilter(); }));
     $("#srv-body [data-go-lynis-p]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));

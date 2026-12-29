@@ -37,12 +37,13 @@ export function initVars(hooks) {
 
   function paintVars() {
     const q = vQ.toLowerCase(), scope = vData.filter(v => !vGroup || v.group === vGroup);
-    const list = scope.filter(v => (!vOnlySet || v.set) && (!q || `${v.name} ${v.description} ${v.group}`.toLowerCase().includes(q)));
+    const list = scope.filter(v => (!vOnlySet || v.set) && (!q || `${v.name} ${v.label || ""} ${v.description} ${v.group}`.toLowerCase().includes(q)));
     $("#vars-count").textContent = `${list.length} / ${scope.length}`;
     const groups = {};
     list.forEach(v => (groups[v.group || "Diğer"] = groups[v.group || "Diğer"] || []).push(v));
     const row = v => `<div class="vrow" data-n="${esc(v.name)}">
       <div><div class="vname">${esc(v.name)} ${v.set ? '<span class="badge ok">ayarlı</span>' : v.required && !v.default ? '<span class="badge danger">gerekli</span>' : '<span class="badge plain">varsayılan</span>'} <span class="chip sj-11a508">${esc(v.type)}</span></div>
+        ${v.label ? `<div class="small">${esc(v.label)}</div>` : ""}
         <div class="vdesc small muted" title="Tamamını görmek için tıklayın">${esc(v.description)}</div>
         ${v.warnIf ? `<div class="small sj-0e2fcf">⚠ uyarı eşiği: ${esc(v.warnIf)}</div>` : ""}</div>
       <div class="vctl">${varControl(v)}

@@ -1,4 +1,5 @@
 /* KeyLab — Paket ayar kartları ve ayar penceresi (#setmodal): component.json "settings" / "setting_cards" bildirimi.
+   Pencere form gibidir: solda ad ve açıklama, sağda denetim. Üstte temel ayarlar ("settings"), altta "Gelişmiş" (o karta bağlanan değişkenler: vars[].card).
    Kart yalnız durum özetini gösterir; "Ayarlar" penceresi istenen değeri düzenler (Kaydet yalnız bu bilgisayardaki .vars dosyasını yazar) ve altında
    sunucudan SON OKUNAN değeri gösterir. Durumu arka uç hesaplar (pkgsettings.go).
    Kapatma eylemi olan kartta (`…_disable` / `…_kapat`) düğmeler ortak değildir: her ayar kendi Kaydet / Kur / Sunucuda kapat düğmelerini taşır (rowActs).
@@ -12,6 +13,7 @@ import { initFwRules, hasFwSection } from "./fwrules.js";
 
 const ST = { match: ["ok", "✔ uyumlu"], drift: ["warn", "⚠ sapma"], unknown: ["plain", "bilinmiyor"], absent: ["plain", "sunucuda yok"], unmanaged: ["plain", "yönetilmiyor"], unreadable: ["plain", "okunamaz"], na: ["plain", "uygulanmaz"] };
 const RISK = { "access-loss": ["danger", "erişimi kesebilir"], "restarts-service": ["warn", "servisi yeniden başlatır"], "time-jump": ["warn", "saati sıçratır"], "data-loss": ["danger", "veriyi etkiler"] };
+const GEAR = '<svg class="gear" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2"/><circle cx="12" cy="12" r="7"/></svg>';
 const uniq = l => [...new Set(l)];
 // SSH anahtarı bölümü bu kartın penceresinde durur (parola girişini kapatma ayarının üstünde)
 export const hasKeySection = (pkg, card) => pkg === "linux-hardening" && card === "ssh";
@@ -72,7 +74,7 @@ function whenHtml(p, c) {
   return when ? `<span>Son okuma:</span> ${when}` : "";
 }
 
-// hooks: { openChain, openCheck — gömülü terminalde zincir / okuma; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
+// hooks: { openChain, openCheck — gömülü terminalde zincir / okuma; openVars(sunucu, paket) — bütün değişkenler penceresi; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
 //   →  { cards(paket) → kart HTML'i, open(paket, kart), refresh() }
 export function initPkgSettings(hooks) {
   const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask }), openAction = (s, p, a) => hooks.openCheck(s, p, a), bans = initBans({ openAction }), fw = initFwRules({ openAction });
@@ -89,6 +91,9 @@ export function initPkgSettings(hooks) {
       ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div></div></div>`;
   }).join("");
 
+  // kutu düzeninde dişli düğmesi vardır; sayfanın altındaki Değişkenler satırı o zaman çizilmez
+  const hasTiles = (p, pick) => cardsOf(p).filter(pick).filter(c => !readsOf(p, c).length).length >= 2;
+
   // paket sayfası: yalnız ayar penceresi açan kartlar tek "Ayarlar" kartında küçük kutulardır; sunucudan okunan durumu olan kart büyük kalır
   function board(p, pick) {
     const list = cardsOf(p).filter(pick), small = list.filter(c => !readsOf(p, c).length), big = list.filter(c => !small.includes(c)).map(c => c.id);
@@ -98,7 +103,7 @@ export function initPkgSettings(hooks) {
         <span class="app-ico" aria-hidden="true">${esc(c.icon || "⚙️")}</span><span class="set-tname">${esc(c.label)}</span><span class="set-badges">${missing(c) ? '<span class="badge danger">değer eksik</span>' : ""}${cardBadge(c)}${cuts(c)}</span></button>
         ${c.description ? `<div class="act-tip deck-tip" role="tooltip" id="set-tip-${esc(c.id)}">${esc(c.description)}</div>` : ""}</div>`;
     return (big.length ? `<div class="store-grid">${cards(p, {}, c => big.includes(c.id))}</div>` : "") +
-      `<section class="card grp set-board" aria-label="Ayarlar"><div class="grp-head"><span class="app-ico" aria-hidden="true">⚙️</span><div class="app-titles"><b>Ayarlar</b><p class="app-desc">Değerleri görmek ve değiştirmek için bir konuya tıklayın.</p></div></div><div class="set-tiles">${small.map(tile).join("")}</div></section>`;
+      `<section class="card grp set-board" aria-label="Ayarlar"><div class="grp-head"><span class="app-ico" aria-hidden="true">⚙️</span><div class="app-titles"><b>Ayarlar</b><p class="app-desc">Değerleri görmek ve değiştirmek için bir konuya tıklayın.</p></div><span class="grow"></span><button type="button" class="btn sm ghost" data-vars="${esc(p.id)}" title="Paketin bütün değişkenleri tek listede; arama burada">${GEAR} <span>Bütün değişkenler</span></button></div><div class="set-tiles">${small.map(tile).join("")}</div></section>`;
   }
 
   // başka paketin kurulum listesinde gösterilen kartları ("catalog"): kurulu bilgisi aç/kapa ayarlarının sunucudaki değerinden gelir
@@ -136,11 +141,12 @@ export function initPkgSettings(hooks) {
     const type = /^(int|integer|number|float)$/.test(v.type) ? "number" : "text";
     return `<input type="${type}" ${attr} value="${esc(val)}" placeholder="${esc(v.default || "boş = dokunma")}" spellcheck="false" autocomplete="off">${/^list/.test(v.type) ? '<div class="small muted">Birden çok değeri virgülle ayırın.</div>' : ""}`;
   }
-  function nameHtml(x) {
-    const name = `<span class="set-name" title="${esc(x.var)}">${esc(x.label)}</span>`;
-    if (!x.description && !x.riskNote) return name;
-    return `<details class="set-info"><summary title="Açıklamayı göster">${name}<span class="set-i" aria-hidden="true">ⓘ</span></summary>
-      <div class="small muted">${x.description ? `<div>${esc(x.description)}</div>` : ""}${x.riskNote && !(x.risk || []).includes("access-loss") ? `<div>${esc(x.riskNote)}</div>` : ""}</div></details>`;
+  // ad + görünen açıklama; uzun açıklama iki satıra kısalır, tıklayınca açılır
+  const nameHtml = x => `<span class="set-name" title="${esc(x.var)}">${esc(x.label)}</span>`;
+  function descHtml(x) {
+    const t = [x.description, (x.risk || []).includes("access-loss") ? "" : x.riskNote].filter(Boolean).join(" ");
+    if (!t) return "";
+    return t.length > 130 ? `<button type="button" class="set-desc small muted" data-more aria-expanded="false" title="Tamamını görmek için tıklayın">${esc(t)}</button>` : `<div class="set-desc small muted">${esc(t)}</div>`;
   }
 
   // erişimi kesebilen ayarın notu açılır açıklamada saklanmaz
@@ -149,13 +155,32 @@ export function initPkgSettings(hooks) {
   const listOf = s => s.split(",").map(x => x.trim()).filter(Boolean);
   const paintMulti = () => $$("#set-body [data-multi]").forEach(m => { const on = listOf($("[data-var]", m).value); $$("[data-opt]", m).forEach(o => { o.checked = on.includes(o.dataset.opt); }); });
 
+  // "Gelişmiş": paketin bu karta bağladığı (vars[].card), temel ayarlarda olmayan değişkenler; alt başlıklar bildirim sırasıyla ("Diğer" sonda)
+  function advOf(c) {
+    const used = new Set((pkgNow()?.settings || []).map(x => x.var)), out = new Map();
+    for (const v of cur.vars) {
+      if (v.card !== c.id || used.has(v.name)) continue;
+      const k = v.section || "";
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push({ id: "v:" + v.name, var: v.name, label: v.label || v.name, description: v.description });
+    }
+    const rest = out.get("Diğer"); if (rest) { out.delete("Diğer"); out.set("Diğer", rest); }
+    return out;
+  }
+
+  // tek satır: solda ad ve açıklama, sağda denetim. Sunucudan okunan ayarda (live) sağda ayrıca durum, sunucudaki değer ve düğmeler durur.
+  const rowHtml = (x, live) => `<div class="set-row ${live ? "set-field" : "set-opt"}" data-set="${esc(x.id)}"><div class="set-l">
+        <div class="set-fhead">${nameHtml(x)}${risks(x)}<span data-live="chg"></span>${live ? '<span data-live="state"></span>' : ""}</div>${descHtml(x)}${cutNote(x)}</div>
+      <div class="set-r">${control(x)}<div data-live="def"></div>${live ? '<div data-live="have"></div><div data-live="acts"></div>' : ""}</div></div>`;
+
   function paintBody(c) {
-    const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption);
+    const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption), adv = advOf(c), advN = [...adv.values()].flat().length;
     const banBox = $("#set-bans"), keyBox = $("#set-key"), fwBox = $("#set-fw"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
-    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (hasBanSection(cur.pkg, c.id) ? '<div class="set-field" id="set-bans"></div>' : "") + (hasFwSection(cur.pkg, c.id) ? '<div class="set-field" id="set-fw"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
-        <div class="set-fhead">${nameHtml(x)}${risks(x)}<span class="grow"></span><span data-live="state"></span></div>
-        ${control(x)}${cutNote(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
-      (opts.length ? `<div class="set-field set-optbox${fields.length ? "" : " set-solo"}"><div class="small muted">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${fields.length ? control(x) + nameHtml(x) + risks(x) : `<div class="set-fhead">${nameHtml(x)}${risks(x)}</div>${control(x)}`}${cutNote(x)}</div>`).join("")}</div>` : "");
+    const advOpen = !!$("#set-adv")?.open;
+    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (hasBanSection(cur.pkg, c.id) ? '<div class="set-field" id="set-bans"></div>' : "") + (hasFwSection(cur.pkg, c.id) ? '<div class="set-field" id="set-fw"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") +
+      (advN ? '<div class="set-sec">Temel</div>' : "") + fields.map(x => rowHtml(x, true)).join("") +
+      (opts.length ? `<div class="set-optbox"><div class="small muted set-note">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => rowHtml(x)).join("")}</div>` : "") +
+      (advN ? `<details class="set-adv" id="set-adv"${advOpen ? " open" : ""}><summary><b>Gelişmiş</b> <span class="badge plain">${advN}</span> <span data-advchg></span></summary>${[...adv].map(([sec, rows]) => `${sec ? `<div class="set-sec">${esc(sec)}</div>` : ""}${rows.map(x => rowHtml(x)).join("")}`).join("")}</details>` : "");
     if (keyBox && $("#set-key")) $("#set-key").replaceWith(keyBox); else if ($("#set-key")) sshKey.mount($("#set-key"), cur.srv);
     if (banBox && $("#set-bans")) $("#set-bans").replaceWith(banBox); else if ($("#set-bans")) bans.mount($("#set-bans"), cur.srv);
     if (fwBox && $("#set-fw")) $("#set-fw").replaceWith(fwBox); else if ($("#set-fw")) fw.mount($("#set-fw"), cur.srv);
@@ -166,7 +191,7 @@ export function initPkgSettings(hooks) {
     })));
     $$("#set-body [data-var]").forEach(el => {
       let last = ctlValue(el); // "input"tan sonra kutudan çıkınca gelen aynı değerli "change" hiçbir şeyi değiştirmez
-      const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };
+      const on = () => { if (ctlValue(el) === last) return; delete el.dataset.unset; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };
       el.addEventListener("input", on); el.addEventListener("change", on);
     });
   }
@@ -175,12 +200,36 @@ export function initPkgSettings(hooks) {
   const painted = new WeakMap();
   const put = (el, html) => { if (painted.get(el) !== html) { painted.set(el, html); el.innerHTML = html; } };
 
+  // yazılan değer paketin varsayılanından farklı mı
+  const defOf = el => { const v = varOf(el.dataset.var); return el.type === "checkbox" ? String(String(v.default).toLowerCase() === "true") : String(v.default ?? ""); };
+  const changed = el => ctlValue(el) !== defOf(el);
+
+  // satırların kendi işaretleri: "değiştirilmiş", varsayılan ve ona dönüş, kaydedilmemiş değer. Kendi Kur / Kapat düğmesi olan ayarda gösterilmez.
+  function paintRows(c) {
+    const own = rowsApart(c) ? new Set(c.rows.filter(x => !isOption(x)).map(x => x.id)) : new Set();
+    let n = 0, all = 0, inAdv = 0;
+    for (const row of $$("#set-body .set-row")) {
+      const el = $("[data-var]", row);
+      if (!el) continue;
+      all++;
+      const chg = !own.has(row.dataset.set) && changed(el), v = varOf(el.dataset.var), def = defOf(el);
+      if (chg) { n++; if (row.closest(".set-adv")) inAdv++; }
+      row.toggleAttribute("data-dirty", ctlValue(el) !== ctlBase(el));
+      put($('[data-live="chg"]', row), chg ? '<span class="badge info">değiştirilmiş</span>' : "");
+      put($('[data-live="def"]', row), chg && !v.required ? `<div class="set-def small muted"><span>varsayılan:</span> ${def === "" ? "<span>boş</span>" : el.type === "checkbox" ? `<span>${ONOFF[def]}</span>` : `<span class="mono">${esc(def)}</span>`} <button type="button" class="linkbtn" data-todef>Varsayılana dön</button></div>` : "");
+    }
+    if ($("[data-advchg]")) put($("[data-advchg]"), inAdv ? `<span class="badge info"><span>${inAdv}</span> <span>değiştirilmiş</span></span>` : "");
+    const d = dirty().length;
+    put($("#set-dirty"), d ? `<span>${d}</span> <span>kaydedilmemiş değişiklik</span>` : "");
+    return `<span>${all}</span> <span>ayar</span>${n ? ` · <span>${n}</span> <span>değiştirilmiş</span>` : ""}`;
+  }
+
   // sunucudan gelen kısımlar (durum, sunucudaki değer, düğmeler): kutulardaki yazılan değere dokunmadan yenilenir
   function paintLive() {
     const p = pkgNow(), c = cardNow(p);
     if (!c) return;
     paintMulti(); bans.sync();
-    put($("#set-sub"), `<span>Sunucu: ${esc(cur.srv)}</span>${whenHtml(p, c) ? " · " + whenHtml(p, c) : ""}`);
+    put($("#set-sub"), `<span>Sunucu: ${esc(cur.srv)}</span>${whenHtml(p, c) ? " · " + whenHtml(p, c) : ""} · ${paintRows(c)}`);
     if ($("#set-health")) put($("#set-health"), healthHtml(c));
     for (const x of c.rows) {
       const el = $$("#set-body .set-field[data-set]").find(f => f.dataset.set === x.id);
@@ -220,7 +269,7 @@ export function initPkgSettings(hooks) {
       const el = $$("#set-body .set-field[data-set]").find(f => f.dataset.set === x.id);
       if (el) put($('[data-live="acts"]', el), rowActs(x, appliesOf([x]), { saveBtn, actBtns, flowHtml: list => (ownFlows ? flowHtml(list, flowOf(x, c)) : "") }));
     }
-    put($("#set-acts"), (c.rows.some(isOption) ? saveBtn("") : "") + (ownFlows ? "" : flowHtml(appliesOf(c.rows))));
+    put($("#set-acts"), (c.rows.some(isOption) || $("#set-adv") ? saveBtn("") : "") + (ownFlows ? "" : flowHtml(appliesOf(c.rows))));
   }
 
   // tek ayarın düğmeleri. İşaret kaldırılmışsa Kur çıkmaz: Kur sunucudakini kapatmaz, yalnız "Sunucuda kapat" kapatır.
@@ -248,12 +297,35 @@ export function initPkgSettings(hooks) {
     const c = cardNow(pkgNow());
     if (!c) { cur = null; return; }
     $("#set-title").textContent = c.label; $("#set-sub").textContent = `Sunucu: ${cur.srv}`;
-    $("#set-body").innerHTML = '<div class="small muted">yükleniyor…</div>'; put($("#set-reads"), ""); put($("#set-acts"), ""); say("", "");
+    $("#set-body").innerHTML = '<div class="small muted">yükleniyor…</div>'; put($("#set-reads"), ""); put($("#set-dirty"), ""); put($("#set-acts"), ""); say("", "");
     modal.classList.add("open");
     const mine = cur;
     try { const vars = await loadVars(); if (cur !== mine) return; cur.vars = vars; }
     catch (e) { if (cur === mine) $("#set-body").innerHTML = `<div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div>Yüklenemedi: ${esc(e.message)}</div></div>`; return; }
     paintBody(c); paintLive();
+  }
+
+  // yeniden çizimde kaydedilmemiş değerler yerinde kalır
+  const unsaved = () => dirty().map(el => [el.dataset.var, el.type === "checkbox" ? el.checked : el.value, el.dataset.unset]);
+  function repaint(c, kept) {
+    paintBody(c);
+    for (const [name, v, unset] of kept) { const el = ctlOf(name); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; if (unset) el.dataset.unset = unset; }
+    paintLive();
+  }
+
+  // varsayılana dön: değer kutuya yazılır; Kaydet satırı siler (paketin sonraki varsayılanı da geçerli olsun diye değer olarak yazılmaz)
+  function toDefault(row) {
+    const el = $("[data-var]", row), def = defOf(el);
+    if (el.type === "checkbox") el.checked = def === "true"; else el.value = def;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dataset.unset = "1"; el.type === "checkbox" || el.type === "hidden" || el.focus();
+  }
+
+  // Bütün değişkenler penceresi kapandı: orada kaydedilenler burada da görünsün
+  async function varsClosed() {
+    const mine = cur;
+    try { const vars = await loadVars(); if (cur !== mine) return; const kept = unsaved(); cur.vars = vars; const c = cardNow(pkgNow()); if (c) repaint(c, kept); }
+    catch (e) { if (cur === mine) say("err", "✖ " + e.message); }
   }
 
   // Kaydet: değişen değerleri sırayla yazar. Boş bırakılan değer satırı siler (paket varsayılanı). Uyarı eşiği (409 needAck) ikinci tıklamayla onaylanır.
@@ -262,8 +334,8 @@ export function initPkgSettings(hooks) {
     const mine = cur;
     for (const el of dirty(only)) {
       const name = el.dataset.var, value = ctlValue(el), v = varOf(name);
-      const action = value === "" ? "unset" : "set";
-      if (action === "unset" && !v.set) { el.value = valueOf(v); continue; }
+      const action = value === "" || el.dataset.unset ? "unset" : "set";
+      if (action === "unset" && !v.set) { if (el.type !== "checkbox") el.value = valueOf(v); continue; }
       let r, body;
       try {
         r = await fetch("/api/vars", { method: "POST", headers: { "X-Requested-With": "sshpocket" }, body: JSON.stringify({ server: cur.srv, package: cur.pkg, name, value, action, ack: cur.ack.has(name) }) });
@@ -271,22 +343,20 @@ export function initPkgSettings(hooks) {
       } catch (e) { if (cur === mine) say("err", `✖ ${name}: ${e.message}`); return false; }
       if (cur !== mine) return;
       if (!r.ok) {
-        if (r.status === 409 && body.needAck) { cur.ack.add(name); say("warn", `⚠ ${String(body.error).replace(/[.;\s]+$/, "")}. Yine de kaydetmek için tekrar tıklayın.`); }
+        if (r.status === 409 && body.needAck) { cur.ack.add(name); say("warn", `⚠ ${el.getAttribute("aria-label")}: ${String(body.error).replace(/[.;\s]+$/, "")}. Yine de kaydetmek için tekrar tıklayın.`); }
         else say("err", `✖ ${name}: ${body.error || "kaydedilemedi"}`);
+        const adv = el.closest(".set-adv"); if (adv) adv.open = true; // sorulan ayar kapalı bölümde kalmasın
         paintLive(); return false;
       }
       cur.ack.delete(name);
-      if (action === "set") { v.value = value; v.set = true; } else { v.value = ""; v.set = false; el.value = valueOf(v); }
+      if (action === "set") { v.value = value; v.set = true; } else { v.value = ""; v.set = false; delete el.dataset.unset; if (el.type !== "checkbox") el.value = valueOf(v); }
     }
     toast("Ayarlar kaydedildi (sunucu değişmedi)"); hooks.saved();
     try { const vars = await loadVars(); if (cur !== mine) return; cur.vars = vars; await hooks.reload(); } catch (e) { /* sonraki yenilemede toparlanır */ }
     if (cur !== mine) return;
     const c = cardNow(pkgNow());
     if (c) {
-      const kept = dirty().map(el => [el.dataset.var, el.type === "checkbox" ? el.checked : el.value]);
-      paintBody(c);
-      for (const [name, v] of kept) { const el = ctlOf(name); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } }
-      paintLive(); say("ok", "✔ Kaydedildi. Sunucu değişmedi" + (rowsApart(c) ? "." : ": yazmak için Kur / Uygula."));
+      repaint(c, unsaved()); say("ok", "✔ Kaydedildi. Sunucu değişmedi" + (rowsApart(c) ? "." : ": yazmak için Kur / Uygula."));
     }
     return true;
   }
@@ -350,6 +420,7 @@ export function initPkgSettings(hooks) {
   }
 
   $("#set-x").addEventListener("click", close);
+  $("#set-allvars").addEventListener("click", () => { if (cur) { cur.inVars = true; hooks.openVars(cur.srv, cur.pkg); } });
   $("#set-reads").addEventListener("click", e => {
     const b = e.target.closest("[data-check]");
     if (b && cur) hooks.openCheck(cur.srv, cur.pkg, b.dataset.action);
@@ -362,7 +433,9 @@ export function initPkgSettings(hooks) {
   $("#set-body").addEventListener("click", e => {
     if (!cur) return;
     const hit = sel => e.target.closest(sel), only = hit("[data-set]")?.querySelector("[data-var]")?.dataset.var;
-    if (hit("[data-save]")) save(hit("[data-save]").dataset.save);
+    if (hit("[data-more]")) hit("[data-more]").setAttribute("aria-expanded", String(hit("[data-more]").classList.toggle("open")));
+    else if (hit("[data-todef]")) toDefault(hit(".set-row"));
+    else if (hit("[data-save]")) save(hit("[data-save]").dataset.save);
     else if (hit("[data-off]")) turnOff(hit("[data-off]").dataset.action, hit("[data-off]").dataset.off);
     else if (hit("[data-chain]")) chain(hit("[data-chain]").dataset.action, only, ownFlow(hit("[data-set]").dataset.set));
     else if (hit("[data-have2fa]")) haveTwoFA(hit("[data-have2fa]").dataset.have2fa);
@@ -373,11 +446,14 @@ export function initPkgSettings(hooks) {
   // başka bir pencere (onay, terminal, Python denetimi…) açıkken bu pencere gizlenir: iki pencere üst üste binmez
   const others = $$(".modal-back").filter(m => m !== modal);
   const covered = () => others.some(m => m.classList.contains("open"));
-  const sync = () => modal.classList.toggle("behind", isOpen() && covered());
+  const sync = () => {
+    modal.classList.toggle("behind", isOpen() && covered());
+    if (cur && cur.inVars && !covered()) { cur.inVars = false; varsClosed(); }
+  };
   const obs = new MutationObserver(sync);
   others.forEach(m => obs.observe(m, { attributes: true, attributeFilter: ["class"] }));
   // yakalama aşaması: üstteki pencerenin Esc işleyicisi onu kapatmadan ÖNCE bakılır; Esc bu pencereye yalnız üstte pencere yokken ulaşır
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !covered()) close(); }, true);
 
-  return { cards, board, guestCards, guestLine, open, refresh };
+  return { cards, board, hasTiles, guestCards, guestLine, open, refresh };
 }

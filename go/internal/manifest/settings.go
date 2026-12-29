@@ -11,10 +11,11 @@ import (
 // `items[].settings` BİLEREK desteklenmez: eski sürümler öğelerdeki bilinmeyen alanı reddeder (paket kurulamaz); üst düzeyde yok sayarlar.
 
 const (
-	setMax       = 40
-	setCardMax   = 10
+	setMax       = 60
+	setCardMax   = 12
 	setCardDesc  = 200
 	setLabelMax  = 60
+	setSectMax   = 40
 	setDescMax   = 300
 	setNoteMax   = 160
 	setKeysMax   = 20
@@ -111,9 +112,11 @@ func validateSettings(v *validator, d *obj, actions *obj, varSpecs map[string]va
 		if d.has("setting_cards") {
 			v.err("setting_cards yalnızca settings ile birlikte kullanılır")
 		}
+		validateVarCards(v, d, nil)
 		return nil
 	}
 	cards, cardOrder, out := validateSettingCards(v, d, actions)
+	validateVarCards(v, d, cards)
 	sc := &settingsCheck{v: v, actions: actions, varSpecs: varSpecs, cards: cards, used: map[string]bool{}, seen: map[string]bool{}}
 	list, ok := asList(d.get("settings"))
 	if !ok || len(list) < 1 || len(list) > setMax {
@@ -130,6 +133,33 @@ func validateSettings(v *validator, d *obj, actions *obj, varSpecs map[string]va
 	}
 	checkFlows(v, out, actions)
 	return out
+}
+
+// validateVarCards: değişkenin arayüzdeki yeri (hepsi isteğe bağlı). "card": ayar penceresinin "Gelişmiş" bölümünde gösterilir; "section": oradaki
+// alt başlık; "label": okunur ad. Aynı değişken "settings" içinde de varsa o kazanır (değişken iki kez gösterilmez).
+func validateVarCards(v *validator, d *obj, cards map[string]bool) {
+	list, _ := asList(d.get("vars"))
+	for _, x := range list {
+		vo, ok := asObj(x)
+		if !ok {
+			continue
+		}
+		n, _ := asStr(vo.get("name"))
+		if vo.has("label") {
+			v.textOK(vo.get("label"), n+": label", setLabelMax)
+		}
+		if vo.has("section") {
+			v.textOK(vo.get("section"), n+": section", setSectMax)
+			if !vo.has("card") {
+				v.err("%s: section yalnız card ile kullanılır", n)
+			}
+		}
+		if vo.has("card") {
+			if c, ok := asStr(vo.get("card")); !ok || !cards[c] {
+				v.err("%s: card, setting_cards içinde tanımlı bir kimlik olmalı", n)
+			}
+		}
+	}
 }
 
 // settingsCheck: "settings" öğeleri arasında paylaşılan durum.

@@ -373,8 +373,16 @@ func Describe(manifestPath, varsPath string, hasVars bool) (lines, errs []string
 		}
 		typ := v.getDef("type", "string")
 		desc := v.getDef("description", "")
-		lines = append(lines, strings.Join([]string{name, cleanText(pyStr(typ)), yesNo(v.get("required") == true),
-			cleanText(dflt), mn, mx, cleanText(warn), cleanText(pyStr(desc)), grp, cleanText(vals)}, "\t"))
+		cols := []string{name, cleanText(pyStr(typ)), yesNo(v.get("required") == true),
+			cleanText(dflt), mn, mx, cleanText(warn), cleanText(pyStr(desc)), grp, cleanText(vals)}
+		// arayüzdeki yeri (ad, kart, alt başlık): yalnız bildirilmişse eklenir, bildirmeyen paketin satırı değişmez
+		if v.has("label") || v.has("card") {
+			for _, k := range []string{"label", "card", "section"} {
+				s, _ := asStr(v.get(k))
+				cols = append(cols, cleanText(s))
+			}
+		}
+		lines = append(lines, strings.Join(cols, "\t"))
 	}
 	return lines, nil, 0
 }
