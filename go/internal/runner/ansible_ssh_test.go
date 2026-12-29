@@ -2,6 +2,7 @@ package runner
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,11 +51,18 @@ func TestAnsibleExtraArgsEnv(t *testing.T) {
 	if v, _ := ansibleExtraArgsEnv(writeCfg(t, cfg)); v != "-o Foo=bar -o UserKnownHostsFile=/usb/state/known_hosts" {
 		t.Fatalf("kullanıcı değişkeni: %q", v)
 	}
-	// boşluklu yol tek tırnakla (Ansible shlex ile böler)
-	t.Setenv("KEYLAB_KNOWN_HOSTS", "/Volumes/MY USB/state/known_hosts")
+	// boşluklu yol: Ansible'ın shlex bölmesinden sonra çift tırnak ssh'a kalmalı (yoksa ssh değeri boşluktan ikiye böler)
 	os.Unsetenv("ANSIBLE_SSH_EXTRA_ARGS")
-	if v, _ := ansibleExtraArgsEnv(t.TempDir()); v != "-o UserKnownHostsFile='/Volumes/MY USB/state/known_hosts'" {
-		t.Fatalf("boşluklu yol: %q", v)
+	for path, want := range map[string]string{
+		"/Volumes/MY USB/state/known_hosts": `UserKnownHostsFile="/Volumes/MY USB/state/known_hosts"`,
+		"/Volumes/Ali'nin USB/kh":           `UserKnownHostsFile="/Volumes/Ali'nin USB/kh"`,
+	} {
+		t.Setenv("KEYLAB_KNOWN_HOSTS", path)
+		v, _ := ansibleExtraArgsEnv(t.TempDir())
+		out, err := exec.Command("sh", "-c", `printf '%s\n' `+v).Output() // kabuk bölmesi bu girdilerde shlex ile aynı
+		if err != nil || string(out) != "-o\n"+want+"\n" {
+			t.Fatalf("boşluklu yol: %q -> %q %v", v, out, err)
+		}
 	}
 }
 
