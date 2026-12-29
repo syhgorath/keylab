@@ -264,6 +264,7 @@ type varDecl struct {
 	Values      []string        `json:"values"`
 	Default     json.RawMessage `json:"default"`
 	Description string          `json:"description"`
+	Platforms   []string        `json:"platforms"`
 }
 
 func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (PackageInfo, bool) {
@@ -302,11 +303,11 @@ func (a *App) buildPackageInfo(s Server, p Package, itemOverride string) (Packag
 	})
 	info.Rollback = rollbackInfo(info.Actions, time.Now())
 	if itemOverride == "" && len(c.Settings) > 0 {
-		groups, types := map[string]string{}, map[string]string{}
+		groups, types, plats := map[string]string{}, map[string]string{}, map[string][]string{}
 		for _, v := range c.Vars {
-			groups[v.Name], types[v.Name] = v.Group, v.Type
+			groups[v.Name], types[v.Name], plats[v.Name] = v.Group, v.Type, v.Platforms
 		}
-		info.Settings = a.settingInfos(s, p, c.Settings, groups, types, info.Actions)
+		info.Settings = a.settingInfos(s, p, c.Settings, groups, types, plats, info.Actions)
 		info.SettingCards = a.settingCards(s, p, c.SettingCards, info.Actions)
 	}
 	if itemOverride == "" && len(info.Items) > 0 {

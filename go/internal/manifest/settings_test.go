@@ -2,6 +2,8 @@ package manifest
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,8 +68,8 @@ func TestSettingsRejects(t *testing.T) {
 		return `[{"id":"a","label":"A","var":"demo_erisim","apply_via":["apply"],"value_labels":` + labels + `}]`
 	}
 	for _, tc := range []struct{ name, settings, want string }{
-		{"liste değil", `{}`, "settings 1-40"},
-		{"boş liste", `[]`, "settings 1-40"},
+		{"liste değil", `{}`, "settings 1-60"},
+		{"boş liste", `[]`, "settings 1-60"},
 		{"nesne değil", `["x"]`, "nesne olmalı"},
 		{"bilinmeyen alan", one(`,"cmd":"rm"`), "bilinmeyen alan: cmd"},
 		{"kötü id", `[{"id":"../x","label":"A","var":"demo_zone","apply_via":["apply"]}]`, "id küçük harfle"},
@@ -132,7 +134,7 @@ func TestSettingCards(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ name, cards, settings, want string }{
-		{"liste değil", `{}`, one, "setting_cards 1-10"},
+		{"liste değil", `{}`, one, "setting_cards 1-12"},
 		{"nesne değil", `[1]`, one, "nesne olmalı"},
 		{"bilinmeyen alan", `[{"id":"saat","label":"S","cmd":"x"}]`, one, "bilinmeyen alan: cmd"},
 		{"kötü id", `[{"id":"../x","label":"S"}]`, one, "id geçersiz"},
@@ -225,5 +227,46 @@ func TestSettingsCheckerWarnings(t *testing.T) {
 	}
 	if len(got) != 4 {
 		t.Errorf("sonuç sayısı %d:\n%s", len(got), all)
+	}
+}
+
+// Değişkenin arayüzdeki yeri: label / card / section. Bildirmeyen paketin değişken satırı değişmez.
+func TestVarCards(t *testing.T) {
+	const cards = `[{"id":"a","label":"A","var":"demo_zone","card":"saat","apply_via":["apply"]}],"setting_cards":[{"id":"saat","label":"Saat"}]`
+	run := func(extra, settings string) (string, []string, int) {
+		m := strings.Replace(fmt.Sprintf(setBase, settings), `"group":"NTP"`, `"group":"NTP"`+extra, 1)
+		_, errs, code := Validate([]byte(m), "demo", "0.1.0")
+		return m, errs, code
+	}
+	for _, tc := range []struct{ name, extra, settings, want string }{
+		{"geçerli", `,"label":"Kaynaklar","card":"saat","section":"Ağ"`, cards, ""},
+		{"yalnız ad", `,"label":"Kaynaklar"`, `[{"id":"a","label":"A","var":"demo_zone","apply_via":["apply"]}]`, ""},
+		{"olmayan kart", `,"card":"yok"`, cards, "card, setting_cards içinde"},
+		{"kart metin değil", `,"card":1`, cards, "card, setting_cards içinde"},
+		{"kart bildirimi yok", `,"card":"saat"`, `[{"id":"a","label":"A","var":"demo_zone","apply_via":["apply"]}]`, "card, setting_cards içinde"},
+		{"kartsız alt başlık", `,"section":"Ağ"`, cards, "section yalnız card ile"},
+		{"boş ad", `,"label":""`, cards, "label geçersiz metin"},
+		{"uzun ad", `,"label":"` + strings.Repeat("a", 61) + `"`, cards, "label geçersiz metin"},
+		{"uzun alt başlık", `,"card":"saat","section":"` + strings.Repeat("a", 41) + `"`, cards, "section geçersiz metin"},
+	} {
+		_, errs, code := run(tc.extra, tc.settings)
+		if (tc.want == "") != (code == 0) || tc.want != "" && !strings.Contains(strings.Join(errs, "\n"), tc.want) {
+			t.Errorf("%s: kod %d, %v", tc.name, code, errs)
+		}
+	}
+	m, _, _ := run(`,"label":"Kaynaklar","card":"saat","section":"Ağ"`, cards)
+	f := filepath.Join(t.TempDir(), "component.json")
+	if err := os.WriteFile(f, []byte(m), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lines, _, _ := Describe(f, "", false)
+	got := strings.Join(lines, "\n")
+	if !strings.Contains(got, "\tKaynaklar\tsaat\tAğ") {
+		t.Errorf("yer satırda yok: %q", got)
+	}
+	for _, l := range lines {
+		if strings.HasPrefix(l, "demo_zone\t") && strings.Count(l, "\t") != 9 {
+			t.Errorf("yer bildirmeyen değişkenin satırı değişti: %q", l)
+		}
 	}
 }

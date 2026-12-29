@@ -113,8 +113,8 @@ test("pencere: istenen değer kutuda, sunucudaki değer ve durum altında; seçe
   const k = field(h, "kaynak");
   assert.equal(txt(k.querySelector('[data-live="state"]')), "⚠ sapma");
   assert.match(txt(k.querySelector('[data-live="have"]')), /Sunucuda:.*eski\.example\.org/);
-  assert.match(txt(k.querySelector("details")), /uzun açıklama.*risk notu/);
-  assert.deepEqual([...k.querySelectorAll(".set-fhead .badge")].map(txt), ["saati sıçratır", "⚠ sapma"], "sözlük dışı risk gösterilmez");
+  assert.match(txt(k.querySelector(".set-l .set-desc")), /uzun açıklama.*risk notu/, "açıklama tıklamadan görünür"); assert.ok(k.querySelector(".set-r [data-var]"), "denetim sağ sütunda");
+  assert.deepEqual([...k.querySelectorAll(".set-fhead .badge")].map(txt), ["saati sıçratır", "değiştirilmiş", "⚠ sapma"], "sözlük dışı risk gösterilmez");
   assert.match(txt(field(h, "platform")), /okunamaz.*bu sunucuda okunamıyor/);
   const opts = h.$("#set-body .set-optbox");
   assert.deepEqual([...opts.querySelectorAll(".set-opt")].map(o => o.dataset.set), ["adim"]); assert.doesNotMatch(txt(opts), /okunamaz/);
@@ -735,4 +735,64 @@ test("ortak oturum: ortam hazır değilse okuma sunucudaki ilk eylemden sonra ya
   py.ready = true; await advance(h, 20000); assert.deepEqual(reads(h), []);
   await exitEvent(h, "preview"); await advance(h, 5000); await finishRound(h, 2); assert.deepEqual(reads(h), ["durum", "ntp_durum"]);
   await exitEvent(h, "preview"); await advance(h, 20000); assert.equal(reads(h).length, 2, "bir kez"); assert.deepEqual(h.errors, []); h.close();
+});
+
+/* ---------------- form düzeni: Temel / Gelişmiş, değiştirilmiş işareti, varsayılana dönüş, dişli ---------------- */
+const ADV = () => [
+  V("v_adim", { type: "bool", default: "true" }), V("g_son", { card: "sistem", section: "Diğer", label: "Son" }), V("g_sure", { type: "int", default: "60", value: "30", set: true, card: "saat", section: "Oturum", label: "Süre", description: "x".repeat(200) }),
+  V("g_kip", { type: "bool", default: "false", card: "saat", section: "Yönlendirme", label: "Kip <b>", description: "kısa" }), V("g_ad", { default: "", card: "saat", section: "Oturum", label: "Ad" }),
+  V("g_baska", { card: "sistem", section: "S", label: "Başka kart" }), V("g_kartsiz"),
+];
+const advOpen = extra => open({ settings: [set("adim", "unreadable", { desired: ["true"], readAction: "" }), set("dil", "unmanaged", { card: "sistem" })], vars: ADV().concat(V("v_dil", { card: "saat", label: "çift" })), ...extra });
+const row = (h, name) => ctl(h, name).closest(".set-row");
+const chg = (h, name) => !!row(h, name).querySelector('[data-live="chg"] .badge');
+
+test("Gelişmiş: karta bağlı değişkenler alt başlıklarıyla; temel ayarlarda olan yinelenmez, başka kartınki görünmez", async () => {
+  const h = await advOpen(); await openCard(h, "saat");
+  const adv = h.$("#set-adv"); assert.equal(adv.open, false); assert.equal(txt(adv.querySelector("summary")), "Gelişmiş 3 1 değiştirilmiş");
+  assert.deepEqual([...adv.querySelectorAll(".set-sec, .set-name")].map(txt), ["Oturum", "Süre", "Ad", "Yönlendirme", "Kip <b>"], "aynı alt başlık bir kez; ad düz metin");
+  assert.equal(row(h, "g_sure").querySelector(".set-name").title, "g_sure", "teknik ad ipucunda"); assert.match(txt(h.$("#set-sub")), /4 ayar · 1 değiştirilmiş$/);
+  assert.equal(txt(h.$("#set-body > .set-sec")), "Temel");
+  const more = adv.querySelector("[data-more]"); assert.equal(more.getAttribute("aria-expanded"), "false"); await h.click(more); assert.equal(more.getAttribute("aria-expanded"), "true"); assert.ok(more.classList.contains("open"));
+  assert.equal(row(h, "g_kip").querySelector("[data-more]"), null, "kısa açıklama düğme değildir"); assert.deepEqual(h.errors, []);
+  await h.click("#set-x"); await openCard(h, "sistem"); assert.deepEqual([...h.$$("#set-adv .set-sec")].map(txt), ["S", "Diğer"]); h.close();
+  const none = await open(); await openCard(none, "saat"); assert.equal(none.$("#set-adv"), null); assert.equal(none.$("#set-body > .set-sec"), null); none.close();
+});
+
+test("tek Kaydet temel ve gelişmiş değerleri birlikte yazar; sayaç ve işaretler yazdıkça yenilenir, bölüm açık kalır", async () => {
+  const h = await advOpen(); await openCard(h, "saat"); h.$("#set-adv").open = true;
+  assert.equal(txt(h.$("#set-dirty")), ""); await edit(h, "v_adim", false); await edit(h, "g_ad", "yeni");
+  assert.equal(txt(h.$("#set-dirty")), "2 kaydedilmemiş değişiklik"); assert.ok(chg(h, "v_adim")); assert.ok(row(h, "g_ad").hasAttribute("data-dirty")); assert.ok(!row(h, "g_kip").hasAttribute("data-dirty"));
+  assert.match(txt(row(h, "v_adim").querySelector('[data-live="def"]')), /varsayılan: açık Varsayılana dön/);
+  await h.click(btn(h, "Kaydet")); assert.deepEqual(h.w.posts.map(p => [p.name, p.value, p.action]), [["v_adim", "false", "set"], ["g_ad", "yeni", "set"]]);
+  assert.equal(txt(h.$("#set-dirty")), ""); assert.ok(h.$("#set-adv").open); assert.match(txt(h.$("#set-sub")), /3 değiştirilmiş$/); h.close();
+});
+
+test("Varsayılana dön: satırı siler (unset); sonra elle yazılan değer yine yazılır; hiç ayarlanmamışta istek gitmez", async () => {
+  const h = await advOpen(); await openCard(h, "saat");
+  await h.click(row(h, "g_sure").querySelector("[data-todef]")); assert.equal(ctl(h, "g_sure").value, "60"); assert.ok(!chg(h, "g_sure")); assert.equal(h.w.posts.length, 0, "Kaydet'ten önce yazılmaz");
+  await h.click(btn(h, "Kaydet")); assert.deepEqual(h.w.posts.map(p => [p.name, p.action]), [["g_sure", "unset"]]); assert.equal(ctl(h, "g_sure").value, "60");
+  await edit(h, "g_sure", "45"); await h.click(row(h, "g_sure").querySelector("[data-todef]")); assert.equal(txt(h.$("#set-dirty")), "", "ayarsız değer varsayılanındaysa değişiklik yok");
+  await edit(h, "g_sure", "50"); await h.click(btn(h, "Kaydet")); assert.deepEqual(h.w.posts.at(-1).value, "50"); assert.equal(h.w.posts.at(-1).action, "set");
+  await edit(h, "g_kip", true); await h.click(btn(h, "Kaydet")); await h.click(row(h, "g_kip").querySelector("[data-todef]")); assert.equal(ctl(h, "g_kip").checked, false);
+  await h.click(btn(h, "Kaydet")); assert.deepEqual([h.w.posts.at(-1).name, h.w.posts.at(-1).action], ["g_kip", "unset"]); h.close();
+});
+
+test("uyarı isteyen gelişmiş değer: kapalı bölüm açılır, ikinci tıklama onaylar", async () => {
+  const h = await advOpen({ reply: b => (b.name === "g_ad" && !b.ack ? { status: 409, body: { error: "riskli değer", needAck: true } } : null) }); await openCard(h, "saat");
+  await edit(h, "g_ad", "z"); await h.click(btn(h, "Kaydet"));
+  assert.equal(h.$("#set-adv").open, true); assert.match(txt(h.$("#set-msg")), /^⚠ Ad: riskli değer\. Yine/, "tek Kaydet birçok ayarı yazar: hangisi olduğu yazılır"); await h.click(btn(h, "Onayla ve kaydet")); assert.equal(h.w.posts.at(-1).ack, true); h.close();
+});
+
+test("dişli: bütün değişkenler açılır, ayar penceresi gizlenir; kapanınca orada kaydedilen görünür, yazılmış değer kaybolmaz", async () => {
+  const h = await advOpen(); await openCard(h, "saat"); await edit(h, "g_ad", "yarım");
+  await h.click("#set-allvars"); assert.ok(h.$("#varsmodal").classList.contains("open")); assert.ok(modal(h).classList.contains("behind")); assert.match(txt(h.$("#vars-list")), /g_kartsiz/); assert.match(txt(h.$("#vars-list")), /Süre/);
+  Object.assign(h.w.vars.find(v => v.name === "g_sure"), { value: "99", set: true }); await h.click("#vars-x"); await h.settle();
+  assert.ok(!modal(h).classList.contains("behind")); assert.equal(ctl(h, "g_sure").value, "99"); assert.equal(ctl(h, "g_ad").value, "yarım"); assert.equal(txt(h.$("#set-dirty")), "1 kaydedilmemiş değişiklik"); assert.equal(h.w.posts.length, 0); h.close();
+});
+
+test("ayrı düğmeli kartta (iki adımlı giriş) kendi düğmesi olan ayarda varsayılana dönüş yok; gelişmiş ayar alttaki Kaydet ile yazılır", async () => {
+  const h = await korumaOpen({ vars: [V("g_sn", { type: "int", default: "30", card: "saat", section: "S", label: "Saniye" })] });
+  assert.deepEqual([...h.$$('#set-body .set-field [data-live="chg"] .badge, #set-body .set-field [data-todef]')], []); await edit(h, "g_sn", "40");
+  await h.click("#set-acts [data-save]"); assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["g_sn", "40"]]); h.close();
 });

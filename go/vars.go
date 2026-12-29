@@ -26,6 +26,9 @@ type VarSchema struct {
 	WarnIf      string   `json:"warnIf,omitempty"`
 	Description string   `json:"description"`
 	Group       string   `json:"group"`
+	Label       string   `json:"label,omitempty"`   // okunur ad
+	Card        string   `json:"card,omitempty"`    // ayar penceresi (setting_cards kimliği): "Gelişmiş" bölümünde görünür
+	Section     string   `json:"section,omitempty"` // o bölümdeki alt başlık
 	Values      []string `json:"values,omitempty"`
 	Value       string   `json:"value"`
 	Set         bool     `json:"set"`
@@ -69,7 +72,7 @@ func jsonScalarText(raw string) string {
 	}
 }
 
-// parseDescribe: component_run.py describe çıktısı (TSV: ad, tür, zorunlu, varsayılan, min, max, warn_if, açıklama, grup, değerler)
+// parseDescribe: component_run.py describe çıktısı (TSV: ad, tür, zorunlu, varsayılan, min, max, warn_if, açıklama, grup, değerler; bildirilmişse ad, kart, alt başlık)
 func parseDescribe(out string) []VarSchema {
 	var res []VarSchema
 	for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
@@ -77,10 +80,10 @@ func parseDescribe(out string) []VarSchema {
 		if len(c) < 8 || !reVarName.MatchString(c[0]) {
 			continue
 		}
-		for len(c) < 10 {
+		for len(c) < 13 {
 			c = append(c, "")
 		}
-		v := VarSchema{Name: c[0], Type: c[1], Required: c[2] == "yes", Default: jsonScalarText(c[3]), Min: c[4], Max: c[5], WarnIf: c[6], Description: c[7], Group: c[8]}
+		v := VarSchema{Name: c[0], Type: c[1], Required: c[2] == "yes", Default: jsonScalarText(c[3]), Min: c[4], Max: c[5], WarnIf: c[6], Description: c[7], Group: c[8], Label: c[10], Card: c[11], Section: c[12]}
 		if t := strings.TrimSpace(c[9]); t != "" {
 			var vals []string
 			if json.Unmarshal([]byte(t), &vals) == nil {

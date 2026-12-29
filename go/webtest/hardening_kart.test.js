@@ -78,6 +78,7 @@ test("Ayarlar kartı: konular tek kartta kutu; bütün kutu pencereyi açar, aç
   assert.equal(h.$(".store-grid [data-setcard]"), null, "aynı konu ayrıca büyük kart olmaz");
   assert.equal(txt(h.$("#" + tiles[1].getAttribute("aria-describedby"))), "Gelen <trafik> kapalı.");
   await h.click('.set-tile[data-setcard="duvar"]'); assert.ok(h.$("#setmodal").classList.contains("open")); assert.match(txt(h.$("#setmodal")), /Güvenlik duvarı/); assert.deepEqual(tasks(h), []); h.close();
+  const g = await open(two); assert.equal(g.$(".vars-card"), null, "alttaki Değişkenler satırı yerine dişli"); await g.click(".set-board [data-vars]"); assert.ok(g.$("#varsmodal").classList.contains("open")); g.close();
   const ok = await open(p => { two(p); p.vars[0].set = true; }); assert.doesNotMatch(txt(ok.$('.set-tile[data-setcard="ssh"]')), /değer eksik/); ok.close();
   const read = await open(p => { two(p); p.settingCards.push({ id: "okunan", label: "Okunan", description: "" }); p.actions.push({ ...p.actions.find(a => a.id === "audit"), id: "oku" }); p.settings.push({ ...p.settings[1], id: "o", card: "okunan", var: "h_o", readAction: "oku" }); });
   assert.deepEqual(read.$$(".store-grid [data-setcard]").map(c => c.dataset.setcard), ["okunan"]); assert.equal(read.$$(".set-tile").length, 2); read.close();

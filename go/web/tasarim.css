@@ -526,6 +526,9 @@ a{color:var(--accent)}
 .set-hitem[data-st="ok"] b{color:var(--ok)}
 .set-hitem[data-st="warn"] b{color:var(--warn)}
 .modal-back.open.behind{display:none}
+.modal.set-modal{max-width:880px}
+.set-modal [data-live]:empty,.set-modal #set-dirty:empty{display:none}
+.gear{flex:none;vertical-align:-3px}
 .set-modal{display:flex;flex-direction:column;max-height:calc(100vh - 2 * var(--sp-4))}
 .set-modal .modal-body{overflow:auto;min-height:0;gap:0;padding:0}
 .set-modal #set-body > .small,.set-modal #set-body > .notice{margin:var(--sp-4)}
@@ -550,24 +553,38 @@ a{color:var(--accent)}
 .set-field input:not([type="checkbox"]),.set-field select{width:100%}
 .set-modal select{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md,10px);padding:6px 10px;min-width:0}
 .set-name{font-weight:600}
-.set-info summary{cursor:pointer;list-style:none;display:flex;gap:6px;align-items:center}
-.set-info summary::-webkit-details-marker{display:none}
-.set-info > div{margin-top:4px}
-.set-i{color:var(--muted);font-size:12px}
+/* form satırı: solda ad ve açıklama, sağda denetim; dar ekranda alt alta */
+.set-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,330px);gap:6px 24px;align-items:start;padding:12px var(--sp-4);border-bottom:1px solid var(--border)}
+.set-row[data-dirty]{background:var(--surface-2)}
+.set-l,.set-r{min-width:0;display:flex;flex-direction:column;gap:6px}
+.set-r > input:not([type="checkbox"]),.set-r > select{width:100%}
+.set-r > input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;width:38px;height:22px;margin:0;border:1px solid var(--border-strong);border-radius:11px;background:var(--surface-3);cursor:pointer;position:relative;transition:background-color .15s}
+.set-r > input[type="checkbox"]::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.set-r > input[type="checkbox"]:checked{background:var(--accent);border-color:var(--accent)}
+.set-r > input[type="checkbox"]:checked::before{background:#fff;transform:translateX(16px)}
+.set-r > input[type="checkbox"]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.set-r > input[type="checkbox"],.set-r > input[type="checkbox"]::before{transition:none}}
+@media (forced-colors:active){.set-r > input[type="checkbox"]{appearance:auto;-webkit-appearance:auto;width:auto;height:auto}.set-r > input[type="checkbox"]::before{display:none}}
+.set-desc{line-height:1.45;overflow-wrap:anywhere}
+button.set-desc{all:unset;cursor:pointer;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+button.set-desc.open{display:block}
+button.set-desc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.set-sec{padding:14px var(--sp-4) 4px;font-size:12.5px;color:var(--accent);font-weight:600}
+.set-note{padding:10px var(--sp-4)}
+.set-adv > summary{cursor:pointer;padding:14px var(--sp-4);border-bottom:1px solid var(--border);background:var(--surface-2)}
+.set-adv > summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.set-def .linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;margin-left:6px}
+.set-def .linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.set-def .mono{overflow-wrap:anywhere}
+@media (max-width:700px){.set-row{grid-template-columns:1fr}}
 .set-have{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .set-have .chip{overflow-wrap:anywhere}
 .set-field > input[type="checkbox"]{align-self:flex-start}
 .set-racts{margin-top:4px}
 .set-warn{color:var(--warn)}
-.set-solo .set-opt{padding:10px 0;border-top:1px solid var(--border)}
-.set-solo .set-fhead{flex-basis:100%}
-.set-cut{flex-basis:100%}
 .rb-strip{align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .rb-text{flex:1 1 320px}
 .set-line{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;padding:12px 16px;margin-bottom:14px}
-.set-opt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
-.set-opt .set-name{font-weight:400}
-.set-opt input:not([type="checkbox"]),.set-opt select{width:auto;max-width:100%}
 .set-mfoot{flex-wrap:wrap;align-items:center}
 .set-mfoot .grow{flex:1}
 .set-mfoot #set-msg{flex-basis:100%}

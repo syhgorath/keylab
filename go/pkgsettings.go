@@ -107,7 +107,7 @@ func (a *App) settingCards(s Server, p Package, decls []settingCardDecl, actions
 	versions := lastVersions(filepath.Join(a.stateDir, p.ID, s.Name, "results"))
 	var out []SettingCard
 	for _, d := range decls {
-		if !reName.MatchString(d.ID) || len(out) >= 10 {
+		if !reName.MatchString(d.ID) || len(out) >= 12 {
 			continue
 		}
 		c := SettingCard{ID: d.ID, Label: d.Label, Description: d.Description, Catalog: d.Catalog, Icon: d.Icon}
@@ -280,12 +280,12 @@ type settingEnv struct {
 }
 
 // settingInfos: bildirimdeki ayarları bu sunucu için değerlendirir. actions: aynı paketin hesaplanmış eylem bilgileri.
-func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups, types map[string]string, actions []ActionInfo) []SettingInfo {
+func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups, types map[string]string, plats map[string][]string, actions []ActionInfo) []SettingInfo {
 	if len(decls) == 0 {
 		return nil
 	}
-	if len(decls) > 40 {
-		decls = decls[:40]
+	if len(decls) > 60 {
+		decls = decls[:60]
 	}
 	names := make([]string, 0, len(decls))
 	for _, d := range decls {
@@ -301,6 +301,10 @@ func (a *App) settingInfos(s Server, p Package, decls []settingDecl, groups, typ
 	out := []SettingInfo{}
 	for _, d := range decls {
 		if !reName.MatchString(d.ID) || !reName.MatchString(d.Var) {
+			continue
+		}
+		// başka platformun seçeneği (örn. Proxmox): bu sunucunun değişken listesinde de yoktur. Okuması olan ayar kalır, "okunamaz" görünür.
+		if d.State == nil && s.Platform != "" && len(plats[d.Var]) > 0 && !slices.Contains(plats[d.Var], s.Platform) {
 			continue
 		}
 		out = append(out, env.settingInfo(d))

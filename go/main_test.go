@@ -155,7 +155,7 @@ func TestMaskSecrets(t *testing.T) {
 
 func TestParseDescribe(t *testing.T) {
 	out := "kurulum_yazilim\tenum\tno\t\"docker\"\t\t\t\tKurulacak yazılım.\tSeçim\t[\"docker\",\"nginx\"]\n" +
-		"hardening_ssh_allow_users\tlist[string]\tno\t[]\t\t\t\tSSH kısıtı\tSSH\t\n" +
+		"hardening_ssh_allow_users\tlist[string]\tno\t[]\t\t\t\tSSH kısıtı\tSSH\t\tİzinli kullanıcılar\tssh\tKimler\n" +
 		"bozuk satır\n"
 	l := parseDescribe(out)
 	if len(l) != 2 {
@@ -163,6 +163,9 @@ func TestParseDescribe(t *testing.T) {
 	}
 	if l[0].Default != "docker" || len(l[0].Values) != 2 || l[0].Group != "Seçim" {
 		t.Errorf("ilk değişken yanlış: %+v", l[0])
+	}
+	if l[0].Label != "" || l[0].Card != "" || l[1].Label != "İzinli kullanıcılar" || l[1].Card != "ssh" || l[1].Section != "Kimler" {
+		t.Errorf("arayüzdeki yer yanlış: %+v", l)
 	}
 	if l[1].Default != "" || l[1].Type != "list[string]" {
 		t.Errorf("ikinci değişken yanlış: %+v", l[1])

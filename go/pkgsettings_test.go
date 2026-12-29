@@ -290,3 +290,33 @@ func TestSettingCatalogAndTwoFA(t *testing.T) {
 		}
 	}
 }
+
+// Başka platformun ayarı ve yalnız ondan oluşan kart gösterilmez; okuması olan ayar ve platform bilinmeyen sunucu etkilenmez.
+func TestSettingsFilteredByPlatform(t *testing.T) {
+	const pkg = `{"id":"demo","version":"0.2.0","sshpocket_api":1,"name":"Demo","description":"d","platform_var":"demo_plat",
+ "actions":{"oku":{"cmd":"x","effects":[],"outputs":{"format":"keyvalue-line","keys":["a"]}},"apply":{"cmd":"x","effects":["changes-config"],"confirm":"yes-no"}},
+ "vars":[{"name":"demo_plat","type":"string","default":"generic"},{"name":"demo_pve","type":"bool","default":false,"platforms":["proxmox-host"]},{"name":"demo_x","type":"string","default":""}],
+ "settings":[{"id":"pve","label":"P","var":"demo_pve","apply_via":["apply"]},{"id":"pve_oku","label":"O","var":"demo_pve","apply_via":["apply"],"state":{"action":"oku","key":"a"}},
+  {"id":"x","label":"X","var":"demo_x","apply_via":["apply"]}]}`
+	comp, srv := t.TempDir(), t.TempDir()
+	writePkg(t, comp, "demo", "0.2.0", pkg)
+	_ = os.MkdirAll(filepath.Join(srv, "web1"), 0o700)
+	a := &App{serversDir: srv, compDir: comp, stateDir: t.TempDir()}
+	ids := func(vars, osName string) string {
+		_ = os.WriteFile(filepath.Join(srv, "web1", "demo.vars"), []byte(vars), 0o600)
+		var out []string
+		for _, s := range a.packageInfos(Server{Name: "web1", OS: osName})[0].Settings {
+			out = append(out, s.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := ids("", "ubuntu"); got != "pve_oku,x" {
+		t.Errorf("genel sunucu: %s", got)
+	}
+	if got := ids("demo_plat=proxmox-host\n", "proxmox"); got != "pve,pve_oku,x" {
+		t.Errorf("Proxmox: %s", got)
+	}
+	if got := ids("", "proxmox"); got != "pve,pve_oku,x" {
+		t.Errorf("platform seçilmemiş: %s", got)
+	}
+}
