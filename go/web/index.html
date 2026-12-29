@@ -64,6 +64,10 @@
         <span class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
         <span data-i18n="nav_lynis">Lynis denetimi</span>
       </button>
+      <button class="nav-item" data-nav="srvlogs">
+        <span class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="1.5"/><path d="M7 7h.01M4 14h9M4 19h6"/><circle cx="17" cy="16" r="3"/><path d="m19.2 18.2 2.3 2.3"/></svg></span>
+        <span data-i18n="nav_srvlogs">Sunucu logları</span>
+      </button>
       <button class="nav-item" data-nav="logs">
         <span class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h10"/></svg></span>
         <span data-i18n="nav_logs">Günlükler</span>
@@ -384,6 +388,14 @@
         <div class="card-body"><div id="lynis-pick" class="row-flex" role="tablist" aria-label="Sunucu"></div></div>
       </div>
       <div id="lynis-detail"></div>
+    </section>
+
+    <section class="view" id="view-srvlogs" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Sunucu logları</h2><div class="spacer"></div><span class="hint">sunucu seçin</span></div>
+        <div class="card-body"><div id="srvlogs-pick" class="row-flex" role="tablist" aria-label="Sunucu"></div></div>
+      </div>
+      <div id="srvlogs-detail"></div>
     </section>
 
     <section class="view" id="view-logs" hidden>

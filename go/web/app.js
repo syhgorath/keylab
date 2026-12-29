@@ -6,6 +6,7 @@ import { initSshImport } from "./js/ui/ssh-import.js";
 import { initWizard } from "./js/ui/wizard.js";
 import { initJobs } from "./js/ui/jobs.js";
 import { initLynis, chart } from "./js/ui/lynis.js";
+import { initServerLogs } from "./js/ui/srvlogs.js";
 import { initLogs } from "./js/ui/logs.js";
 import { initPackages } from "./js/ui/packages.js";
 import { initVars } from "./js/ui/vars.js";
@@ -35,7 +36,7 @@ import { appState } from "./js/state.js";
   /* ---------------- Gezinme ---------------- */
   // Adres çubuğu = konum: "" (pano) · #v=<sayfa> · #s=<sunucu>&p=<sekme>. Yeni sayfa/sunucu geçmişe EKLENİR (geri/ileri çalışır);
   // aynı sunucudaki sekme değişimi ve geçmişten uygulanan gezinme geçmişi ÇOĞALTMAZ (replace).
-  const VIEWS = ["dash", "servers", "packages", "compare", "reports", "lynis", "logs", "monitor", "settings", "add"];
+  const VIEWS = ["dash", "servers", "packages", "compare", "reports", "lynis", "srvlogs", "logs", "monitor", "settings", "add"];
   const monitor = initMonitor({ json }); // Kaynaklar sayfası (KeyLab'ın kendi CPU/RAM/disk kullanımı); yalnız sayfa açıkken ölçer
   const brandSub = () => (appState.version ? "v" + appState.version : "yerel · taslak"); // kenar çubuğunda KeyLab adının altında kurulu sürüm
   function setHash(h, replace) {
@@ -66,6 +67,7 @@ import { appState } from "./js/state.js";
     if (name === "monitor") monitor.show(); else monitor.hide(); // Kaynaklar yalnız açıkken ölçer
     if (name === "logs") logs.load();
     if (name === "lynis") lynis.load();
+    if (name === "srvlogs") srvlogs.load();
     if (name === "packages") packages.load();
     if (name === "add") initAddPage();
     if (name === "settings") loadSettings();
@@ -327,11 +329,12 @@ import { appState } from "./js/state.js";
   /* ---------------- Lynis ve Günlükler sayfaları (js/ui/lynis.js, js/ui/logs.js) ---------------- */
   const lynis = initLynis({ showView: n => showView(n) });
   const logs = initLogs({ showView: n => showView(n) });
+  const srvlogs = initServerLogs({ showView: n => showView(n), openAction: (s, p, a) => openRun(s, p, a) });
 
   /* ---------------- Sunucu sayfası, Özet, paket sekmeleri ve katalog (js/ui/server.js) ---------------- */
   const serverPage = initServer({
     openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, showView: n => showView(n), load: () => load(),
-    openTask: (s, k) => openTask(s, k), openCtx: (x, y, n) => openCtx(x, y, n), renderSrvTree: () => renderSrvTree(), setHash: (h, r) => setHash(h, r), stateText: s => stateText(s), logs, lynis,
+    openTask: (s, k) => openTask(s, k), openCtx: (x, y, n) => openCtx(x, y, n), renderSrvTree: () => renderSrvTree(), setHash: (h, r) => setHash(h, r), stateText: s => stateText(s), logs, lynis, srvlogs,
   });
   const { openServer, renderServer, goLogs, goLynis, openEditAddr } = serverPage;
 
@@ -461,6 +464,7 @@ import { appState } from "./js/state.js";
     if (startHash.get("s")) { appState.routing = true; openServer(startHash.get("s"), startHash.get("p") || ""); appState.routing = false; }
     // Lynis sayfası sunucu listesine (home) bağlıdır: adresle/yenilemeyle doğrudan açıldıysa liste YÜKLENMEDEN çizilmişti ("Sunucu yok"); şimdi yeniden çiz
     else if (appState.view === "lynis") lynis.load();
+    else if (appState.view === "srvlogs") srvlogs.load();
   });
   setInterval(() => {
     if (document.hidden || isWizardOpen()) return;

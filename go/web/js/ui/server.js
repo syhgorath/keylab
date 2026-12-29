@@ -10,6 +10,7 @@ import { chart } from "./lynis.js";
 import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
 import { initRollback, rollbackLine, rollbackOn } from "./rollback.js";
+import { logsLine } from "./srvlogs.js";
 import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
@@ -17,7 +18,7 @@ import { initPkgSettings, cardsOf } from "./pkgsettings.js";
 //          logs, lynis — Günlükler/Lynis sayfası API'leri }
 //   →  { openServer, renderServer, goLogs, goLynis, openEditAddr, resetCatalog }
 export function initServer(hooks) {
-  const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis } = hooks;
+  const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis, srvlogs } = hooks;
 
   const TAB_ORDER = ["linux-hardening", "utility", "kurulum"];
 
@@ -183,7 +184,7 @@ export function initServer(hooks) {
         <div class="oz-foot oz-foot-row"><span>${l ? "Ölçüm: " + esc((l.date || "").slice(0, 10)) + (auditStale(s) ? ' <span class="stale-flag" title="Son ölçümden sonra sertleştirme uygulandı; yeniden denetleyin">⚠ güncel değil</span>' : "") : ""}</span>${l ? '<button class="link" data-go-lynis>Raporu gör →</button>' : '<button class="link" data-goto="linux-hardening">Hardening →</button>'}</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Paketler</span><span class="oz-tag">bu USB'de</span></div><div class="oz-body">${pkgRows}</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Son işlemler</span></div><div class="oz-body">${rec}</div>
-        <div class="oz-foot oz-foot-row"><span></span><button class="link" data-go-logs>Bu sunucunun günlükleri →</button></div></div>
+        <div class="oz-foot oz-foot-row">${appState.srv.logs ? `<button class="link" data-go-srvlogs>${logsLine(appState.srv.logs)}</button>` : "<span></span>"}<button class="link" data-go-logs>Bu sunucunun günlükleri →</button></div></div>
     </div>
     <div class="card prep-card"><div class="prep-head"><div><h2>Bağlantı hazırlığı</h2><div class="small muted">Her adım isteğe bağlıdır ve yeniden yapılabilir.</div></div><span class="prep-count" title="${useVault ? "Anahtar, ajan ve şifreli kasadaki passphrase" : "Anahtar, ajan, Keychain parolası"}${knockOn ? " ve knock" : ""} sayılır; ssh-copy-id sayılmaz">${done}/${steps.length} adım hazır</span></div>
       <div class="prep-list">${prep}${test}</div></div>`;
@@ -191,6 +192,7 @@ export function initServer(hooks) {
     $$("#srv-body [data-goto]").forEach(b => b.addEventListener("click", () => { appState.srvTab = b.dataset.goto; history.replaceState(null, "", `#s=${encodeURIComponent(appState.srvName)}&p=${encodeURIComponent(appState.srvTab)}`); renderServer(); }));
     $("#srv-body [data-go-vault]")?.addEventListener("click", () => window.dispatchEvent(new CustomEvent("keylab:vaultopen")));
     $("#srv-body [data-go-logs]")?.addEventListener("click", () => goLogs(appState.srvName));
+    $("#srv-body [data-go-srvlogs]")?.addEventListener("click", () => srvlogs.go(appState.srvName));
     $("#srv-body [data-go-lynis]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));
     $$("#srv-body [data-task]").forEach(b => b.addEventListener("click", () => (b.dataset.task === "knock" ? openKnock(appState.srvName) : openTask(appState.srvName, b.dataset.task))));
     $("#srv-body [data-test]")?.addEventListener("click", () => openRun(appState.srvName, "utility", "durum"));
