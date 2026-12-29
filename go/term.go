@@ -17,7 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -293,16 +292,6 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 	}
 
 	key := s.keyPath
-	if env := parseEnv(filepath.Join(a.serversDir, server, "server.env")); env["KEY"] != "" {
-		k := env["KEY"]
-		if strings.HasPrefix(k, "~") {
-			h, _ := os.UserHomeDir()
-			k = h + k[1:]
-		}
-		if filepath.IsAbs(k) && !strings.ContainsAny(k, "\n\r") {
-			key = k
-		}
-	}
 	known := envx.KnownHostsOption()
 	argv := append(append([]string{"-tt", "-o", "ServerAliveInterval=30"}, shared...), known...)
 	wrap := []string{"term-ssh", "-server", server, "-audit", a.auditFile(), "-user", s.User, "-host", s.Host, "-port", s.Port}

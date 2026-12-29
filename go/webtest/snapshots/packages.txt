@@ -874,6 +874,17 @@
       <div class="card-body">
         <div aria-label="Sunucu" class="row-flex" id="lynis-pick" role="tablist">
     <div id="lynis-detail">
+  <section class="view" hidden="" id="view-srvlogs">
+    <div class="card">
+      <div class="card-head">
+        <h2>
+          "Sunucu logları"
+        <div class="spacer">
+        <span class="hint">
+          "sunucu seçin"
+      <div class="card-body">
+        <div aria-label="Sunucu" class="row-flex" id="srvlogs-pick" role="tablist">
+    <div id="srvlogs-detail">
   <section class="view" hidden="" id="view-logs">
     <div class="card">
       <div class="card-head">

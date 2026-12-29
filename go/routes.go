@@ -43,6 +43,9 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/quit/finish", a.guard(a.quitFinishHandler))
 	mux.HandleFunc("/api/status", a.guard(a.statusHandler))
 	mux.HandleFunc("/api/server", a.guard(a.serverHandler))
+	mux.HandleFunc("/api/server-logs", a.guard(a.serverLogsHandler))
+	mux.HandleFunc("/api/bans", a.guard(a.bansHandler))
+	mux.HandleFunc("/api/firewall", a.guard(a.firewallHandler))
 	mux.HandleFunc("/api/lynis", a.guard(a.lynisHandler))
 	mux.HandleFunc("/api/packages", a.guard(a.packagesHandler))
 	mux.HandleFunc("/api/run", a.guard(a.runHandler))
@@ -77,6 +80,7 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/action", a.guard(a.actionHandler))
 	mux.HandleFunc("/api/knock", a.guard(a.knockHandler))
 	mux.HandleFunc("/api/server-edit", a.guard(a.serverEditHandler))
+	mux.HandleFunc("/api/server-key", a.guard(a.serverKeyHandler))
 	mux.HandleFunc("/api/server-session", a.guard(a.serverSessionHandler))
 	return mux
 }
@@ -118,7 +122,7 @@ func (a *App) serverHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ki, _ := (&cli.Servers{Dir: a.serversDir, Keychain: a.knockSecrets()}).KnockStatus(name) // dizinin değeri yok; yalnızca "kayıtlı mı" (misafir modda şifreli kasada)
-	writeJSON(w, map[string]any{"server": s, "packages": a.packageInfos(s), "knock": ki, "prep": a.prepState(s), "session": a.sessionStateOf(name)})
+	writeJSON(w, map[string]any{"server": s, "packages": a.packageInfos(s), "knock": ki, "prep": a.prepState(s), "session": a.sessionStateOf(name), "logs": a.logSummary(name)})
 }
 
 // lynisHandler: /api/lynis

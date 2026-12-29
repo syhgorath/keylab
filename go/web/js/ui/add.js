@@ -13,7 +13,7 @@ export function initAddServer(hooks) {
   const addDone = new Set();
   // görev başlarken kısa uyarı (motorun soruları terminalde yanıtlanır)
   const HINTS = { keygen: "anahtar üretiliyor — terminalde passphrase belirleyin (boş bırakmanız önerilmez)", keycopy: "anahtar gönderiliyor — ilk bağlantıda parmak izini dikkatle okuyun" };
-  const openTask = (server, task) => jobs.openServerTask(server, task, HINTS[task]);
+  const openTask = (server, task, hint, extra) => jobs.openServerTask(server, task, hint || HINTS[task], extra);
   function renderAddSteps() {
     const wrap = $("#add-steps");
     if (!addServer) { wrap.hidden = true; $("#add-form-wrap").hidden = false; return; }

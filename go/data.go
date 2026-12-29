@@ -264,10 +264,8 @@ func (a *App) servers(probe bool, only ...string) []Server {
 		s.Platform = parseEnv(filepath.Join(dir, "linux-hardening.vars"))["hardening_platform"]
 		s.OS = detectOS(env["OS"], e.Name(), s.Platform)
 		s.Knock = servers.KnockEnabled(dir)
-		s.keyPath = filepath.Join(dir, "id_ed25519_"+e.Name())
-		if _, err := os.Stat(s.keyPath); err == nil {
-			s.HasKey = true
-		}
+		s.keyPath = envKeyPath(dir, e.Name(), env["KEY"])
+		s.HasKey = fileExists(s.keyPath)
 		s.Valid = reHost.MatchString(s.Host) && reUser.MatchString(s.User) && rePort.MatchString(s.Port)
 		s.Recent = readActions(filepath.Join(dir, "components.log"), 8)
 		if len(s.Recent) > 0 {
