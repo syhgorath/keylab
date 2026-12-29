@@ -232,6 +232,11 @@ func TestOpenTermUsesConfiguredKnownHosts(t *testing.T) {
 	if got := open(); !strings.Contains(got, "-o UserKnownHostsFile="+kh) {
 		t.Fatalf("known_hosts yönlendirilmedi: %q", got)
 	}
+	kh = filepath.Join(t.TempDir(), "USB DISK", "known_hosts") // boşluklu birim adı: değer ssh'a tırnaklı gider
+	t.Setenv("KEYLAB_KNOWN_HOSTS", kh)
+	if got := open(); !strings.Contains(got, `-o UserKnownHostsFile="`+kh+`" `) {
+		t.Fatalf("boşluklu known_hosts tırnaklanmadı: %q", got)
+	}
 }
 
 // Çok kısa süreli komutun çıktısı yük altında da kaybolmaz: ebeveyn slave ucu çıktı okunana dek açık tutar (macOS'ta ebeveyn slave'i hemen

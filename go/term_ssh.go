@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"keylab/internal/envx"
 	"keylab/internal/servers"
 	"keylab/internal/sshsession"
 )
@@ -61,7 +62,7 @@ func termSSHCommand(args []string) int {
 	}
 	var knownOpts []string
 	if *known != "" {
-		knownOpts = []string{"-o", "UserKnownHostsFile=" + *known}
+		knownOpts = []string{"-o", envx.KnownHostsArg(*known)}
 	}
 	run := func() (int, time.Duration) {
 		cmd := exec.Command("ssh", sshArgs...)

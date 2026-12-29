@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"keylab/internal/envx"
 )
 
 // Sunucu anahtarı değişmiş mi? ssh, kayıtlı host key ile sunucunun şimdi gösterdiği farklıysa ("REMOTE HOST IDENTIFICATION HAS CHANGED")
@@ -85,8 +87,11 @@ func HostKeyPattern(host, port string) string {
 // KnownHostsFile, ssh'a verilen known_hosts seçeneklerinden dosya yolunu çıkarır; seçenek yoksa ssh'ın varsayılanı ~/.ssh/known_hosts.
 func KnownHostsFile(opts []string) string {
 	for i := 0; i+1 < len(opts); i++ {
-		if opts[i] == "-o" && strings.HasPrefix(opts[i+1], "UserKnownHostsFile=") {
-			return expandHome(strings.TrimPrefix(opts[i+1], "UserKnownHostsFile="))
+		if opts[i] != "-o" {
+			continue
+		}
+		if p, ok := envx.KnownHostsPath(opts[i+1]); ok {
+			return expandHome(p)
 		}
 	}
 	h, err := os.UserHomeDir()

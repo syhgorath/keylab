@@ -301,7 +301,8 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 		wrap = append(wrap, "-key", key)
 	}
 	if len(known) == 2 {
-		wrap = append(wrap, "-known", strings.TrimPrefix(known[1], "UserKnownHostsFile="))
+		kh, _ := envx.KnownHostsPath(known[1])
+		wrap = append(wrap, "-known", kh)
 	}
 	argv = append(argv, "-p", s.Port, s.User+"@"+s.Host) // user@host her zaman harfle başlar: seçenek sayılamaz
 
