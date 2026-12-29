@@ -6,10 +6,13 @@
    yok; parola ve gereken onaylar terminalde yazılır; jobs.js). Terminal açıkken bu pencere gizlenir, kapanınca geri gelir. Testler: go/webtest/ayar_kart.test.js */
 import { $, $$, esc, json, toast, ago, localTime } from "../lib/util.js";
 import { appState } from "../state.js";
+import { initSshKey } from "./sshkey.js";
 
 const ST = { match: ["ok", "✔ uyumlu"], drift: ["warn", "⚠ sapma"], unknown: ["plain", "bilinmiyor"], absent: ["plain", "sunucuda yok"], unmanaged: ["plain", "yönetilmiyor"], unreadable: ["plain", "okunamaz"], na: ["plain", "uygulanmaz"] };
 const RISK = { "access-loss": ["danger", "erişimi kesebilir"], "restarts-service": ["warn", "servisi yeniden başlatır"], "time-jump": ["warn", "saati sıçratır"], "data-loss": ["danger", "veriyi etkiler"] };
 const uniq = l => [...new Set(l)];
+// SSH anahtarı bölümü bu kartın penceresinde durur (parola girişini kapatma ayarının üstünde)
+export const hasKeySection = (pkg, card) => pkg === "linux-hardening" && card === "ssh";
 const isOff = id => /_(disable|kapat)$/.test(id);
 const ONOFF = { true: "açık", false: "kapalı" };
 // seçenek değerinin yanında paketin açıklaması ("agdan — ağdaki herkes"); değer değişmez
@@ -70,7 +73,7 @@ function whenHtml(p, c) {
 // hooks: { openChain, openCheck — gömülü terminalde zincir / okuma; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
 //   →  { cards(paket) → kart HTML'i, open(paket, kart), refresh() }
 export function initPkgSettings(hooks) {
-  const modal = $("#setmodal");
+  const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask });
   let cur = null; // { srv, pkg, card, vars, ack: Set, closeAsked }
   const isOpen = () => modal.classList.contains("open");
 
@@ -141,10 +144,12 @@ export function initPkgSettings(hooks) {
 
   function paintBody(c) {
     const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption);
-    $("#set-body").innerHTML = (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
+    const keyBox = $("#set-key"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
+    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
         <div class="set-fhead">${nameHtml(x)}${risks(x)}<span class="grow"></span><span data-live="state"></span></div>
         ${control(x)}${cutNote(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
       (opts.length ? `<div class="set-field set-optbox${fields.length ? "" : " set-solo"}"><div class="small muted">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${fields.length ? control(x) + nameHtml(x) + risks(x) : `<div class="set-fhead">${nameHtml(x)}${risks(x)}</div>${control(x)}`}${cutNote(x)}</div>`).join("")}</div>` : "");
+    if (keyBox && $("#set-key")) $("#set-key").replaceWith(keyBox); else if ($("#set-key")) sshKey.mount($("#set-key"), cur.srv);
     $$("#set-body [data-var]").forEach(el => {
       let last = ctlValue(el); // "input"tan sonra kutudan çıkınca gelen aynı değerli "change" hiçbir şeyi değiştirmez
       const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };

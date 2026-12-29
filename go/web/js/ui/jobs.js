@@ -263,8 +263,8 @@ export function initJobs(hooks) {
   }
 
   // Sunucu hazırlık görevi (anahtar üret/gönder, ajana ekle, Keychain, knock): motorun soruları terminalde yanıtlanır
-  async function openServerTask(server, task, hint) {
-    const started = await openTaskFirst({ server, task });
+  async function openServerTask(server, task, hint, extra) {
+    const started = await openTaskFirst({ server, task, ...extra });
     if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return; }
     toast(hint ? `${server}: ${hint}` : `${server}: ${task} terminalde çalışıyor — parola ve onayları orada yazın`);
   }

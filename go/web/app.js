@@ -331,7 +331,7 @@ import { appState } from "./js/state.js";
   /* ---------------- Sunucu sayfası, Özet, paket sekmeleri ve katalog (js/ui/server.js) ---------------- */
   const serverPage = initServer({
     openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, showView: n => showView(n), load: () => load(),
-    openTask: (s, k) => openTask(s, k), openCtx: (x, y, n) => openCtx(x, y, n), renderSrvTree: () => renderSrvTree(), setHash: (h, r) => setHash(h, r), stateText: s => stateText(s), logs, lynis,
+    openTask: (...a) => openTask(...a), openCtx: (x, y, n) => openCtx(x, y, n), renderSrvTree: () => renderSrvTree(), setHash: (h, r) => setHash(h, r), stateText: s => stateText(s), logs, lynis,
   });
   const { openServer, renderServer, goLogs, goLynis, openEditAddr } = serverPage;
 

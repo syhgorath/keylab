@@ -28,11 +28,11 @@ func (a *App) prepState(s Server) PrepState {
 	return st
 }
 
-// keyInAgent: <anahtar>.pub'ın parmak izi `ssh-add -l` çıktısında geçiyor mu (özel anahtar ya da passphrase okunmaz).
+// keyInAgent: anahtarın parmak izi `ssh-add -l` çıktısında geçiyor mu (özel anahtar ya da passphrase okunmaz).
 func keyInAgent(keyPath string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ssh-keygen", "-lf", keyPath+".pub").Output()
+	out, err := exec.CommandContext(ctx, "ssh-keygen", "-lf", keyPath).Output()
 	if err != nil {
 		return false
 	}

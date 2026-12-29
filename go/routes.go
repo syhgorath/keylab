@@ -77,6 +77,7 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/action", a.guard(a.actionHandler))
 	mux.HandleFunc("/api/knock", a.guard(a.knockHandler))
 	mux.HandleFunc("/api/server-edit", a.guard(a.serverEditHandler))
+	mux.HandleFunc("/api/server-key", a.guard(a.serverKeyHandler))
 	mux.HandleFunc("/api/server-session", a.guard(a.serverSessionHandler))
 	return mux
 }

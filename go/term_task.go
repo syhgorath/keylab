@@ -310,6 +310,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		Setting string `json:"setting"` // yalnız zincir: düğmesine basılan ayar
 		Task    string `json:"task"`
 		Card    string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
+		Key     string `json:"key"`     // yalnız "key_use": geçilecek anahtarın yolu
 		Confirm string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
 		Ack     bool   `json:"ack"`     // yalnız silme: özel anahtarın silineceği onayı
 		Rows    uint16 `json:"rows"`
@@ -338,6 +339,8 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		ts, code, err = a.openSecret(req.Server, req.Package, req.Card, req.Rows, req.Cols)
 	case "session":
 		ts, code, err = a.openSession(req.Server, req.Rows, req.Cols)
+	case "key_test", "key_use", "key_new":
+		ts, code, err = a.openKeyTask(req.Task, req.Server, req.Key, req.Rows, req.Cols)
 	case "remove":
 		ts, code, err = a.openRemove(req.Server, req.Confirm, req.Ack, req.Rows, req.Cols)
 	default:

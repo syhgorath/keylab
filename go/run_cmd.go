@@ -141,6 +141,8 @@ func subcommand(args []string) (int, bool) {
 		return secretCommand(args[1:]), true
 	case "term-ssh":
 		return termSSHCommand(args[1:]), true
+	case "server-key":
+		return serverKeyCommand(args[1:]), true
 	case "keycopy":
 		if len(args) != 5 {
 			fmt.Fprintln(os.Stderr, "kullanım: keylab keycopy <kullanıcı> <ip> <port> <anahtar>")
