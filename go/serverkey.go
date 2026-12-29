@@ -159,20 +159,30 @@ func (a *App) serverKeyHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, a.keyStateOf(s))
 }
 
-// chosenKey: arayüzde seçilen ya da yazılan yol → mutlak yol. Yalnız var olan bir özel anahtar dosyası kabul edilir.
-func chosenKey(p string) (string, error) {
+// chosenKey: arayüzde seçilen ya da yazılan yol → mutlak yol. Yalnız ev klasörünün ya da sunucu klasörünün altındaki, var olan bir özel
+// anahtar dosyası kabul edilir; uç, bilgisayarın başka yerlerindeki dosyaları yoklamaya yaramaz.
+func chosenKey(serversDir, p string) (string, error) {
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("ev klasörü bulunamadı")
+	}
 	p = strings.TrimSpace(p)
 	if strings.HasPrefix(p, "~/") {
-		h, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("ev klasörü bulunamadı")
-		}
 		p = filepath.Join(h, p[2:])
 	}
 	if !filepath.IsAbs(p) || strings.ContainsAny(p, "\n\r\"'#") {
 		return "", fmt.Errorf("anahtarın tam yolunu yazın (örn. ~/.ssh/id_ed25519)")
 	}
-	p = filepath.Clean(p)
+	p = filepath.Clean(p) // ".." burada çözülür; önek denetimi bundan sonra
+	for _, root := range []string{h, serversDir} {
+		if filepath.IsAbs(root) && strings.HasPrefix(p, filepath.Clean(root)+string(os.PathSeparator)) {
+			return checkKeyFile(p)
+		}
+	}
+	return "", fmt.Errorf("anahtar ev klasörünüzde olmalı (örn. ~/.ssh/id_ed25519); başka yerdeyse oraya kopyalayın")
+}
+
+func checkKeyFile(p string) (string, error) {
 	if strings.HasSuffix(p, ".pub") {
 		return "", fmt.Errorf("bu genel anahtar (.pub); yanındaki özel anahtarı seçin")
 	}
@@ -202,7 +212,7 @@ func (a *App) openKeyTask(task, server, key string, rows, cols uint16) (*TermSes
 			return nil, http.StatusConflict, fmt.Errorf("bu sunucunun anahtarı yok")
 		}
 	case "key_use":
-		p, err := chosenKey(key)
+		p, err := chosenKey(a.serversDir, key)
 		if err != nil {
 			return nil, http.StatusBadRequest, err
 		}

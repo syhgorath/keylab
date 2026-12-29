@@ -116,11 +116,20 @@ func TestChosenKey(t *testing.T) {
 	t.Setenv("HOME", home)
 	newKey(t, filepath.Join(home, "k"))
 	_ = os.WriteFile(filepath.Join(home, "not"), []byte("merhaba\n"), 0o600)
-	if p, err := chosenKey(" ~/k "); err != nil || p != filepath.Join(home, "k") {
+	srv, out := t.TempDir(), t.TempDir()
+	newKey(t, filepath.Join(srv, "s"))
+	newKey(t, filepath.Join(out, "d"))
+	newKey(t, home+"x") // ev klasörünün adıyla başlayan komşu
+	t.Cleanup(func() { _ = os.Remove(home + "x"); _ = os.Remove(home + "x.pub") })
+	if p, err := chosenKey(srv, filepath.Join(srv, "s")); err != nil || p != filepath.Join(srv, "s") {
+		t.Errorf("sunucu klasöründeki anahtar: %q %v", p, err)
+	}
+	if p, err := chosenKey(srv, " ~/k "); err != nil || p != filepath.Join(home, "k") {
 		t.Errorf("geçerli yol: %q %v", p, err)
 	}
-	for _, bad := range []string{"", "k", "~/k.pub", "~/yok", "~/not", "~", home, "~/k\nIP=1", "~/k#x"} {
-		if p, err := chosenKey(bad); err == nil {
+	for _, bad := range []string{"", "k", "~/k.pub", "~/yok", "~/not", "~", home, "~/k\nIP=1", "~/k#x",
+		filepath.Join(out, "d"), home + "x", "~/../" + filepath.Base(home) + "x", srv + "/../" + filepath.Base(out) + "/d", "/etc/passwd"} {
+		if p, err := chosenKey(srv, bad); err == nil {
 			t.Errorf("%q kabul edildi: %q", bad, p)
 		}
 	}
