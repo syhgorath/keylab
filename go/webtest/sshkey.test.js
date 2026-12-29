@@ -9,7 +9,7 @@ const K = (path, type = "ED25519") => ({ path, type, fp: "SHA256:" + path, weak:
 const state = x => ({ name: "web1", current: K("~/a/id_ed25519_web1"), exists: true, external: false, tested: true, portable: false, keys: [K("~/.ssh/<b>is</b>"), K("~/.ssh/eski", "RSA 4096")], ...x });
 async function open(x, hash = "#s=web1&p=linux-hardening") {
   let n = 0;
-  const h = await boot({ hash, overrides: {
+  const h = await boot({ hash, overrides: { "/api/firewall": { server: "web1", firewall: null, action: "ready" },
     "/api/server": u => { const d = fixture("server-" + u.searchParams.get("name")), p = d.packages.find(q => q.id === "linux-hardening"); d.server.up = true;
       p.settingCards = [{ id: "ssh", label: "SSH girişi", icon: "🔑", description: "" }, { id: "duvar", label: "Duvar", icon: "🧱", description: "" }];
       p.settings = ["ssh", "duvar"].map(c => ({ id: "x" + c, card: c, label: c, var: "h_" + c, applyVia: ["apply"], desired: ["1"], actual: [], status: "unreadable" })); return d; },

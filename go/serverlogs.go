@@ -74,3 +74,18 @@ func (a *App) bansHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, out)
 }
+
+// GET /api/firewall?server= → {server, firewall|null, error?, action}: ufw'nin son okunan kuralları ("Güvenlik duvarı" penceresi)
+func (a *App) firewallHandler(w http.ResponseWriter, r *http.Request) {
+	name, action, ok := a.readTarget(w, r, logsPkg, "firewall_status")
+	if !ok {
+		return
+	}
+	out := map[string]any{"server": name, "firewall": nil, "action": action}
+	if f, err := findings.LoadFirewall(a.stateDir, logsPkg, name); err != nil {
+		out["error"] = err.Error()
+	} else if f != nil {
+		out["firewall"] = f
+	}
+	writeJSON(w, out)
+}

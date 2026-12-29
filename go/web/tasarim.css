@@ -537,6 +537,10 @@ a{color:var(--accent)}
 .ban-list li{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px solid var(--border)}
 .ban-list b{overflow-wrap:anywhere}
 .ban-list .grow{flex:1}
+.fw-info{flex:1;min-width:min(220px,100%);overflow-wrap:anywhere}
+.fw-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md,10px)}
+.fw-form label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fw-form .fw-wide{grid-column:1/-1}
 .set-field input:disabled{opacity:.45;cursor:not-allowed}
 .set-multi{display:flex;flex-direction:column;gap:6px;width:100%}
 .set-optl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
