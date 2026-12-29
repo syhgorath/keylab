@@ -19,33 +19,58 @@ func (a *App) logSummary(server string) *findings.ServerLogs {
 	return l
 }
 
-// GET /api/server-logs?server= → {server, logs|null, error?, action: "ready"|"blocked"|"missing"}
-func (a *App) serverLogsHandler(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("server")
+// readTarget: "bu bilgisayarda duran son okuma" uçlarının ortak girişi. Ad geçersizse yanıtı yazar ve ok=false döner. action: okuma eylemi "ready",
+// bu sunucuda koşamıyorsa "blocked", kurulu paket sürümü tanımıyorsa "missing".
+func (a *App) readTarget(w http.ResponseWriter, r *http.Request, pkg, id string) (name, action string, ok bool) {
+	name = r.URL.Query().Get("server")
 	if !reName.MatchString(name) {
 		http.Error(w, "geçersiz", http.StatusBadRequest)
-		return
+		return "", "", false
 	}
-	s, ok := a.findServerQuiet(name)
-	if !ok {
+	s, found := a.findServerQuiet(name)
+	if !found {
 		http.Error(w, "sunucu yok", http.StatusNotFound)
-		return
+		return "", "", false
 	}
-	out := map[string]any{"server": name, "logs": nil, "action": "missing"} // missing: kurulu paket sürümü bu eylemi tanımıyor
 	for _, p := range a.packageInfos(s) {
 		for _, x := range p.Actions {
-			if p.ID == logsPkg && x.ID == logsAction {
-				out["action"] = "ready"
+			if p.ID == pkg && x.ID == id {
 				if !x.Applicable || !s.Valid {
-					out["action"] = "blocked"
+					return name, "blocked", true
 				}
+				return name, "ready", true
 			}
 		}
 	}
+	return name, "missing", true
+}
+
+// GET /api/server-logs?server= → {server, logs|null, error?, action: "ready"|"blocked"|"missing"}
+func (a *App) serverLogsHandler(w http.ResponseWriter, r *http.Request) {
+	name, action, ok := a.readTarget(w, r, logsPkg, logsAction)
+	if !ok {
+		return
+	}
+	out := map[string]any{"server": name, "logs": nil, "action": action}
 	if l, err := findings.LoadServerLogs(a.stateDir, logsPkg, name); err != nil {
 		out["error"] = err.Error()
 	} else if l != nil {
 		out["logs"] = l
+	}
+	writeJSON(w, out)
+}
+
+// GET /api/bans?server= → {server, bans|null, error?, action}: fail2ban'ın son okunan durumu ("Saldırı engelleme" penceresi)
+func (a *App) bansHandler(w http.ResponseWriter, r *http.Request) {
+	name, action, ok := a.readTarget(w, r, logsPkg, "fail2ban_status")
+	if !ok {
+		return
+	}
+	out := map[string]any{"server": name, "bans": nil, "action": action}
+	if b, err := findings.LoadBans(a.stateDir, logsPkg, name); err != nil {
+		out["error"] = err.Error()
+	} else if b != nil {
+		out["bans"] = b
 	}
 	writeJSON(w, out)
 }

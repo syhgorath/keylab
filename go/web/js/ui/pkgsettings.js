@@ -7,6 +7,7 @@
 import { $, $$, esc, json, toast, ago, localTime } from "../lib/util.js";
 import { appState } from "../state.js";
 import { initSshKey } from "./sshkey.js";
+import { initBans, hasBanSection, optionName } from "./bans.js";
 
 const ST = { match: ["ok", "✔ uyumlu"], drift: ["warn", "⚠ sapma"], unknown: ["plain", "bilinmiyor"], absent: ["plain", "sunucuda yok"], unmanaged: ["plain", "yönetilmiyor"], unreadable: ["plain", "okunamaz"], na: ["plain", "uygulanmaz"] };
 const RISK = { "access-loss": ["danger", "erişimi kesebilir"], "restarts-service": ["warn", "servisi yeniden başlatır"], "time-jump": ["warn", "saati sıçratır"], "data-loss": ["danger", "veriyi etkiler"] };
@@ -73,7 +74,7 @@ function whenHtml(p, c) {
 // hooks: { openChain, openCheck — gömülü terminalde zincir / okuma; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
 //   →  { cards(paket) → kart HTML'i, open(paket, kart), refresh() }
 export function initPkgSettings(hooks) {
-  const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask });
+  const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask }), bans = initBans({ openAction: (s, p, a) => hooks.openCheck(s, p, a) });
   let cur = null; // { srv, pkg, card, vars, ack: Set, closeAsked }
   const isOpen = () => modal.classList.contains("open");
 
@@ -128,6 +129,8 @@ export function initPkgSettings(hooks) {
     if (!v) return `<span class="small muted">değişken bulunamadı: <span class="mono">${esc(x.var)}</span></span>`;
     const val = valueOf(v), attr = `data-var="${esc(v.name)}" aria-label="${esc(x.label)}"`;
     if (v.type === "bool") return `<input type="checkbox" ${attr}${val.toLowerCase() === "true" ? " checked" : ""}>`;
+    // çok seçimli liste: kutucuklar, değeri virgüllü metin olarak gizli alanda tutar (Kaydet ve değişti denetimi o alanı okur)
+    if (v.values && v.values.length && /^list/.test(v.type)) return `<div class="set-multi" role="group" data-multi="${esc(v.name)}" aria-label="${esc(x.label)}"><input type="hidden" ${attr} value="${esc(val)}">${v.values.map(o => `<label class="set-optl"><input type="checkbox" data-opt="${esc(o)}"> <span>${esc(optionName(v.name, o))}</span> <span class="small muted" data-note></span></label>`).join("")}</div>`;
     if (v.values && v.values.length) return `<select ${attr}>${v.values.map(o => `<option value="${esc(o)}"${o === val ? " selected" : ""}>${esc(valueText(x, o))}</option>`).join("")}</select>`;
     const type = /^(int|integer|number|float)$/.test(v.type) ? "number" : "text";
     return `<input type="${type}" ${attr} value="${esc(val)}" placeholder="${esc(v.default || "boş = dokunma")}" spellcheck="false" autocomplete="off">${/^list/.test(v.type) ? '<div class="small muted">Birden çok değeri virgülle ayırın.</div>' : ""}`;
@@ -142,14 +145,23 @@ export function initPkgSettings(hooks) {
   // erişimi kesebilen ayarın notu açılır açıklamada saklanmaz
   const cutNote = x => (x.riskNote && (x.risk || []).includes("access-loss") ? `<div class="small set-warn set-cut">⚠ ${esc(x.riskNote)}</div>` : "");
 
+  const listOf = s => s.split(",").map(x => x.trim()).filter(Boolean);
+  const paintMulti = () => $$("#set-body [data-multi]").forEach(m => { const on = listOf($("[data-var]", m).value); $$("[data-opt]", m).forEach(o => { o.checked = on.includes(o.dataset.opt); }); });
+
   function paintBody(c) {
     const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption);
-    const keyBox = $("#set-key"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
-    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
+    const banBox = $("#set-bans"), keyBox = $("#set-key"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
+    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (hasBanSection(cur.pkg, c.id) ? '<div class="set-field" id="set-bans"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") + fields.map(x => `<div class="set-field" data-set="${esc(x.id)}">
         <div class="set-fhead">${nameHtml(x)}${risks(x)}<span class="grow"></span><span data-live="state"></span></div>
         ${control(x)}${cutNote(x)}<div data-live="have"></div><div data-live="acts"></div></div>`).join("") +
       (opts.length ? `<div class="set-field set-optbox${fields.length ? "" : " set-solo"}"><div class="small muted">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => `<div class="set-opt" data-set="${esc(x.id)}">${fields.length ? control(x) + nameHtml(x) + risks(x) : `<div class="set-fhead">${nameHtml(x)}${risks(x)}</div>${control(x)}`}${cutNote(x)}</div>`).join("")}</div>` : "");
     if (keyBox && $("#set-key")) $("#set-key").replaceWith(keyBox); else if ($("#set-key")) sshKey.mount($("#set-key"), cur.srv);
+    if (banBox && $("#set-bans")) $("#set-bans").replaceWith(banBox); else if ($("#set-bans")) bans.mount($("#set-bans"), cur.srv);
+    $$("#set-body [data-multi]").forEach(m => $$("[data-opt]", m).forEach(o => o.addEventListener("change", () => {
+      const el = $("[data-var]", m);
+      el.value = $$("[data-opt]", m).filter(y => y.checked).map(y => y.dataset.opt).join(",");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })));
     $$("#set-body [data-var]").forEach(el => {
       let last = ctlValue(el); // "input"tan sonra kutudan çıkınca gelen aynı değerli "change" hiçbir şeyi değiştirmez
       const on = () => { if (ctlValue(el) === last) return; last = ctlValue(el); cur.ack.clear(); cur.closeAsked = false; cur.dropAsked = false; say("", ""); paintLive(); };
@@ -165,6 +177,7 @@ export function initPkgSettings(hooks) {
   function paintLive() {
     const p = pkgNow(), c = cardNow(p);
     if (!c) return;
+    paintMulti(); bans.sync();
     put($("#set-sub"), `<span>Sunucu: ${esc(cur.srv)}</span>${whenHtml(p, c) ? " · " + whenHtml(p, c) : ""}`);
     if ($("#set-health")) put($("#set-health"), healthHtml(c));
     for (const x of c.rows) {
@@ -280,7 +293,9 @@ export function initPkgSettings(hooks) {
   async function chain(action, only, setting) {
     const mine = cur;
     if (dirty(only).length && !(await save(only))) return;
-    if (cur === mine) hooks.openChain(mine.srv, mine.pkg, action, setting);
+    if (cur !== mine) return;
+    say("", ""); // "Kaydedildi, sunucu değişmedi" yazısı uygulama bittikten sonra kalmasın
+    hooks.openChain(mine.srv, mine.pkg, action, setting);
   }
 
   // ayar kendi akışını bildirmişse kimliği (Kur o akışı koşar), yoksa boş (kartın akışı)
