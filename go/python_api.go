@@ -15,6 +15,7 @@ import (
 type pythonStatus struct {
 	Needed bool     `json:"needed"` // paket Python/Ansible gerektiriyor
 	OK     bool     `json:"ok"`     // gerekmiyorsa ya da uygun Python varsa true
+	Ready  bool     `json:"ready"`  // gerekmiyor ya da paketin ortamı kurulu: eylem kurulum sorusu sormadan başlar
 	Range  string   `json:"range"`
 	Found  []string `json:"found"` // bulunan ama aralığa uymayan sürümler
 	Stub   bool     `json:"stub"`  // macOS saplaması (Command Line Tools yok) görüldü
@@ -32,7 +33,11 @@ func (a *App) pythonStatusFor(pkg string) pythonStatus {
 		return st
 	}
 	info, _, code := manifest.ValidateFile(mf, pkg, ver)
-	if code != 0 || manifest.InfoGet(info, "runner") != "ansible" {
+	if code != 0 {
+		return st
+	}
+	if manifest.InfoGet(info, "runner") != "ansible" {
+		st.Ready = true
 		return st
 	}
 	st.Needed = true
@@ -41,6 +46,7 @@ func (a *App) pythonStatusFor(pkg string) pythonStatus {
 		st.Range = ">=3.12"
 	}
 	if _, ok := runner.PickPython(st.Range); ok {
+		_, st.Ready = runner.VenvLookup(pkg, filepath.Dir(mf), st.Range)
 		return st
 	}
 	st.OK = false

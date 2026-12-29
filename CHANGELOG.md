@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
+- **Ortak oturum açılınca durum kendiliğinden okunur:** knock ya da iki adımlı giriş isteyen sunucuda giriş yapıldıktan sonra kartların salt okunur ve sudo istemeyen okumaları bir kez koşar (ör. Erişim koruması). Son 10 dakikada okunan bilgi atlanır; başlattığınız eylem önce gelir, okuma ondan sonraya kalır. Paketin Python ortamı henüz kurulmadıysa (misafir modda her açılışta böyledir) okuma, o sunucudaki ilk eylemden sonra yapılır.
 - **Terminalde sudo parolasını kasadan gönder:** gömülü terminalde `sudo` parola sorunca, o sunucunun sudo parolası kasadaysa terminalin üstünde bir düğme çıkar. Parola tarayıcıya gelmeden doğrudan açık SSH oturumuna yazılır. Kendiliğinden gönderilmez, her soru için bir kez basılır.
 - **Kasa penceresi:** üst çubuktaki anahtar düğmesi şifreli kasayı küçük bir pencerede açar. Bütün sunucular listelenir; passphrase, knock dizisi ve sudo parolası hücreden eklenir, değiştirilir ya da silinir. Kayıtlı passphrase ve parola hep aynı sayıda noktayla, knock dizisi yalnız her portun ilk ve son rakamıyla görünür. Ayarlar'da ana parolayı değiştirme ve kasayı kaldırma kaldı.
 - **Paket eylemleri kart oldu:** Hardening ve Utility sayfasında eylemler liste yerine ayar kartlarıyla aynı görünümde, simgeli ve okunur adlı kartlardır. Simgenin ya da adın üzerinde bekleyince eylemin ne yaptığı yazar. Sunucuyu değiştiren eylemin ilk uyarısı açıkta, tamamı tek tıkla açılan listededir. Paket bilgisi ve Değişkenler kartları da aynı görünüme geçti.

@@ -676,3 +676,63 @@ test("zaten kurdum: 2FA önce işaretlenir, sonra gerçek durum okunur; ayar anc
   const off = await listeOpen({ totp: "false" }); await openCard(off, "erisim");
   assert.equal(off.$("[data-have2fa]"), null, "okuma kapalı diyorsa sorulmaz"); assert.equal(off.$("[data-adopt]"), null); off.close();
 });
+
+// ortak oturum (knock / iki adımlı giriş) açılınca kartların okumaları bir kez kendiliğinden koşar
+const sessionOpen = async (h, code = 0) => { h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server: "web1", pkg: "", action: "session", code } })); await h.settle(); };
+const ses = async ({ active = true, last = {}, run = fakeRun(), python, ...opts } = {}) => {
+  const w = world({ run, ...opts, f: p => { for (const a of p.actions) a.lastTime = last[a.id] || ""; if (opts.f) opts.f(p); } }), server = w.overrides["/api/server"];
+  w.overrides["/api/server"] = u => ({ ...server(u), session: { supported: true, twofa: true, needed: true, active, idleMin: 15 } });
+  if (python) w.overrides["/api/python"] = () => python;
+  const h = await boot({ hash: "#s=web1&p=utility", overrides: w.overrides });
+  h.w = w; h.now = h.win.Date.now(); return h;
+};
+
+test("ortak oturum açılınca okumalar kendiliğinden koşar; başarısız girişte ya da kapanmış oturumda koşmaz", async () => {
+  const h = await ses();
+  await sessionOpen(h); assert.deepEqual(reads(h), []); await advance(h, 5000); await finishRound(h, 2);
+  assert.deepEqual(reads(h), ["durum", "ntp_durum"]); assert.match(toastText(h), /✔ durum güncellendi/);
+  await advance(h, 120000); assert.equal(reads(h).length, 2, "bir kez"); assert.deepEqual(h.errors, []); h.close();
+  const fail = await ses(); await sessionOpen(fail, 1); await advance(fail, 20000); assert.deepEqual(reads(fail), []); fail.close();
+  const kapali = await ses({ active: false }); await sessionOpen(kapali); await advance(kapali, 20000); assert.deepEqual(reads(kapali), []); kapali.close();
+});
+
+test("ortak oturum: yeni okunan bilgi atlanır; ortamı kurulu olmayan pakette ve sudo isteyen okumada hiç koşmaz", async () => {
+  const probe = await ses(), now = probe.now; probe.close();
+  const at = min => new Date(now - min * 60000).toISOString();
+  const h = await ses({ last: { durum: at(9), ntp_durum: at(11) } });
+  await sessionOpen(h); await advance(h, 5000); await finishRound(h, 1);
+  assert.deepEqual(reads(h), ["ntp_durum"]); h.close();
+  const kurulu = await ses({ python: { needed: true, ok: true, ready: false } });
+  await sessionOpen(kurulu); await advance(kurulu, 20000); assert.deepEqual(reads(kurulu), [], "kurulum sorusu yanıtsız kalmasın"); assert.doesNotMatch(toastText(kurulu), /okunuyor/); kurulu.close();
+  const sudo = await ses({ f: p => { for (const a of p.actions) if (/durum/.test(a.id)) Object.assign(a, { runnable: false, terminal: true }); } });
+  await sessionOpen(sudo); await advance(sudo, 20000); assert.deepEqual(reads(sudo), []); assert.deepEqual(sudo.errors, []); sudo.close();
+});
+
+test("ortak oturum: sunucuda görev sürerken okunmaz, bitince okunur; meşgul sunucu (409) sessiz geçilir", async () => {
+  const h = await ses(); let running = true; h.win.KeyLabTerminal.taskRunning = s => s === "web1" && running;
+  await sessionOpen(h); await advance(h, 5000); await advance(h, 5000); assert.deepEqual(reads(h), []);
+  running = false; await advance(h, 5000); await finishRound(h, 2); assert.deepEqual(reads(h), ["durum", "ntp_durum"]); h.close();
+  const dolu = await ses({ run: { status: 409, body: "bu sunucuda başka bir eylem çalışıyor" } });
+  await sessionOpen(dolu); await advance(dolu, 5000); assert.equal(runs(dolu).length, 1); assert.doesNotMatch(toastText(dolu), /okunamadı/); dolu.close();
+});
+
+test("ortak oturum: okuma sürerken başlatılan eylem onu bekler, kalan okumalar eylemden sonraya kalır", async () => {
+  const h = await ses({ run: fakeRun({ busy: 2 }), last: {} });
+  const tasks = []; let running = false;
+  h.win.KeyLabTerminal.taskRunning = () => running;
+  h.win.KeyLabTerminal.openTask = async spec => { tasks.push(spec.action); running = true; return { ok: true, id: "t1" }; };
+  await sessionOpen(h); await advance(h, 5000); assert.deepEqual(reads(h), ["durum"]);
+  await openCard(h, "sistem"); await h.click(btns(h).includes("Uygula") ? btn(h, "Uygula") : h.$("#set-acts .btn"));
+  assert.deepEqual(tasks, [], "okuma bitmeden başlamaz"); assert.match(toastText(h), /süren durum okuması bitince/);
+  await finishRound(h, 3); assert.equal(tasks.length, 1); assert.deepEqual(reads(h), ["durum"], "ikinci okuma araya girmez");
+  await advance(h, 10000); assert.deepEqual(reads(h), ["durum"]);
+  running = false; await advance(h, 5000); await finishRound(h, 6); assert.ok(reads(h).includes("ntp_durum")); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("ortak oturum: ortam hazır değilse okuma sunucudaki ilk eylemden sonra yapılır", async () => {
+  const py = { needed: true, ok: true, ready: false }, h = await ses({ python: py });
+  await sessionOpen(h); await advance(h, 20000); assert.deepEqual(reads(h), []);
+  py.ready = true; await advance(h, 20000); assert.deepEqual(reads(h), []);
+  await exitEvent(h, "preview"); await advance(h, 5000); await finishRound(h, 2); assert.deepEqual(reads(h), ["durum", "ntp_durum"]);
+  await exitEvent(h, "preview"); await advance(h, 20000); assert.equal(reads(h).length, 2, "bir kez"); assert.deepEqual(h.errors, []); h.close();
+});

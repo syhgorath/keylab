@@ -393,5 +393,6 @@
   initQuick();
   adopt();
 
-  window.KeyLabTerminal = { open, openTask, openShared, close: () => active && closeSession(active), minimize };
+  const taskRunning = server => sessions.some(s => s.kind === "task" && !s.closed && s.server === server);
+  window.KeyLabTerminal = { open, openTask, openShared, taskRunning, close: () => active && closeSession(active), minimize };
 })();

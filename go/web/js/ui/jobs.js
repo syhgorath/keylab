@@ -150,7 +150,14 @@ export function initJobs(hooks) {
   }
   // verilen okumalardan hangilerinin sağlık özeti uyarı veriyor
   const ailing = (p, actions) => actions.filter(id => ((p && p.settingCards) || []).some(c => c.readAction === id && (c.health || []).some(h => h.state === "warn")));
+  // sunucuda süren kendiliğinden okuma: okumalar birbirini, kullanıcının eylemi de onları bekler ("sunucuda başka eylem var" diye reddedilmesin)
+  const readingNow = new Map(); // sunucu -> söz
   async function readOnce(server, pkg, action) {
+    const before = readingNow.get(server), run = before ? before.then(() => readAction(server, pkg, action)) : readAction(server, pkg, action), settled = run.catch(() => {});
+    readingNow.set(server, settled);
+    try { return await run; } finally { if (readingNow.get(server) === settled) readingNow.delete(server); }
+  }
+  async function readAction(server, pkg, action) {
     const { id } = await json("/api/run", { server, package: pkg, action });
     let d = { next: 0 };
     for (let i = 0; !d.done; i++) {
@@ -190,6 +197,53 @@ export function initJobs(hooks) {
     } finally { if (!dropped()) autoReading.delete(key); }
   }
 
+  /* Ortak oturum (knock / iki adımlı giriş) açılınca kartların okumaları bir kez kendiliğinden koşar. Yalnız cardReads'in seçtikleri, son 10
+     dakikada okunmamış ya da eskimiş olanlar ve Python ortamı kurulu paketler (kurulum sorusu yanıtsız kalırdı; misafir modda ortam her açılışta yeniden kurulur, bu yüzden
+     okuma sunucudaki sonraki eylemin ardından yeniden denenir). Kullanıcının işi
+     önce gelir: sunucuda görev sürerken beklenir, yeni eylem kalan okumaları o eylemin sonrasına bırakır. */
+  const SESSION_FRESH_MS = 10 * 60 * 1000;
+  const sessionDue = new Map(); // sunucu -> sıra belirteci
+  const awaitingEnv = new Set(); // ortamı hazır olmayan paket yüzünden okuması eksik kalan sunucular
+  const isAutoReading = server => [...autoReading.keys()].some(k => k.startsWith(server + "|"));
+  const dueReads = r => (r.packages || []).flatMap(p => {
+    const ids = cardReads(p), old = new Set(outdated(p, ids));
+    return ids.filter(id => old.has(id) || !(Date.now() - Date.parse(p.actions.find(a => a.id === id).lastTime) < SESSION_FRESH_MS)).map(action => ({ pkg: p.id, action }));
+  });
+  async function sessionRead(server) {
+    const token = {};
+    sessionDue.set(server, token);
+    awaitingEnv.delete(server);
+    const dropped = () => sessionDue.get(server) !== token;
+    const busy = () => window.KeyLabTerminal.taskRunning(server) || isAutoReading(server) || (runBusy() && runSrv === server);
+    do { await wait(SETTLE_MS); if (dropped()) return; } while (busy());
+    let ran = 0, failed = 0;
+    try {
+      const r = await json("/api/server?name=" + encodeURIComponent(server));
+      if (!r.session || !r.session.active) return;
+      const ready = new Map();
+      for (const { pkg, action } of dueReads(r)) {
+        if (!ready.has(pkg)) ready.set(pkg, !!(await json("/api/python?package=" + encodeURIComponent(pkg))).ready);
+        if (dropped()) break;
+        if (!ready.get(pkg)) { awaitingEnv.add(server); continue; }
+        if (!ran++) toast(`${server}: durum okunuyor…`);
+        if (await readOnce(server, pkg, action) !== 0) failed++;
+        if (dropped()) break;
+      }
+      if (!ran) return;
+      await refreshServer(server);
+      if (!dropped()) toast(failed ? `${server}: durum okunamadı; ayrıntı Günlükler sayfasında` : `${server}: ✔ durum güncellendi`);
+    } catch (err) {
+      if (!dropped() && err.status !== 409) toast(`${server}: durum kendiliğinden okunamadı (${err.message}); "Kontrol et" ile okuyun`); // 409: sunucu başka işle meşgul
+    } finally { if (!dropped()) sessionDue.delete(server); }
+  }
+  // kullanıcının görevi: süren okuma biter, kalanlar görevden sonraya kalır
+  async function openTaskFirst(spec) {
+    const server = spec.server, later = sessionDue.has(server);
+    if (later) sessionRead(server);
+    if (readingNow.has(server)) { toast(`${server}: süren durum okuması bitince başlayacak…`); while (readingNow.has(server)) await readingNow.get(server); }
+    return window.KeyLabTerminal.openTask(spec);
+  }
+
   /* Paket eylemleri ayrı onay penceresi olmadan doğrudan gömülü terminalde açılır: sudo parolası ve motorun onayları (değiştiren eylemde
      e/h, yıkıcı eylemde sunucu adı) orada yazılır; sunucu ve yürütücü kapıları yeniden denetler. Ayar kartlarının "Kur" zinciri ayrıca
      önizleme → eylem → kontrol adımlarını tek koşuda yürütür. */
@@ -201,7 +255,7 @@ export function initJobs(hooks) {
     starting.add(key);
     if (chain) chained.add(key); else chained.delete(key);
     let started;
-    try { started = await window.KeyLabTerminal.openTask({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}), ...(setting ? { setting } : {}) }); }
+    try { started = await openTaskFirst({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}), ...(setting ? { setting } : {}) }); }
     finally { starting.delete(key); }
     if (!started.ok) { chained.delete(key); toast("Eylem başlatılamadı: " + started.error); return; }
     autoReading.delete(`${server}|${pkg}`); // bekleyen arka plan okuması yeni eylemle çakışmasın; bitince yeniden kurulur
@@ -210,15 +264,15 @@ export function initJobs(hooks) {
 
   // Sunucu hazırlık görevi (anahtar üret/gönder, ajana ekle, Keychain, knock): motorun soruları terminalde yanıtlanır
   async function openServerTask(server, task, hint) {
-    const started = await window.KeyLabTerminal.openTask({ server, task });
+    const started = await openTaskFirst({ server, task });
     if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return; }
     toast(hint ? `${server}: ${hint}` : `${server}: ${task} terminalde çalışıyor — parola ve onayları orada yazın`);
   }
   // Sunucu silme: onay penceresinden sonra motor terminalde koşar; hata (ör. çalışan eylem) onay penceresinde gösterilsin diye sonuç döner
-  const openRemoval = (name, confirm, ack) => window.KeyLabTerminal.openTask({ server: name, task: "remove", confirm, ack });
+  const openRemoval = (name, confirm, ack) => openTaskFirst({ server: name, task: "remove", confirm, ack });
   // uygulama parolasını panoya alma: sudo parolası terminalde yazılır, değer arayüze hiç gelmez
   async function openSecret(server, pkg, card) {
-    const started = await window.KeyLabTerminal.openTask({ server, task: "secret", package: pkg, card });
+    const started = await openTaskFirst({ server, task: "secret", package: pkg, card });
     if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return; }
     toast(`${server}: sudo parolasını terminalde yazın; değer panoya kopyalanacak`);
   }
@@ -243,7 +297,9 @@ export function initJobs(hooks) {
   window.addEventListener("keylab:taskexit", async e => {
     const d = e.detail || {}; if (!d.server || !d.action) return;
     if (d.action === "secret") { toast(d.code === 0 ? `${d.server}: parola görevi bitti` : `${d.server}: ✖ parola kopyalanamadı; ayrıntı terminal sekmesinde`); return; }
+    if (d.action === "session" && !d.pkg && d.code === 0) sessionRead(d.server);
     if (!d.pkg) { await serverTaskDone(d); return; }
+    if (awaitingEnv.has(d.server)) sessionRead(d.server);
     let r = null;
     try { r = await refreshServer(d.server); } catch (err) { /* sunucu yanıt vermezse sayfa bir sonraki yenilemede toparlanır */ }
     const label = `${d.action} · ${TAB_LABEL[d.pkg] || d.pkg}`;

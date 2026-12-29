@@ -28,7 +28,7 @@ func TestPythonHandlerValidatesInput(t *testing.T) {
 func TestPythonStatusUnknownPackageDoesNotBlock(t *testing.T) {
 	a := &App{compDir: filepath.Join(t.TempDir(), "components")}
 	st := a.pythonStatusFor("utility")
-	if !st.OK || st.Needed {
+	if !st.OK || st.Needed || st.Ready { // Ready yanlış: kendiliğinden okuma yapılmaz
 		t.Fatalf("%+v", st)
 	}
 	w := httptest.NewRecorder()
