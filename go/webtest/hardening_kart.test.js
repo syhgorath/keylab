@@ -59,3 +59,35 @@ test("geri alma şeridi: süre dolunca kendiliğinden kaybolur; yarıda kalan uy
   const m = await open(p => { p.rollback = { until: soon(300), maybe: true, now: "rollback_now", read: "rollback_status" }; });
   assert.deepEqual(m.$$("#srv-rollback [data-rb]").map(txt), ["Durumu oku", "Şimdi geri al"]); assert.match(txt(m.$("#srv-rollback")), /çalışıyor olabilir/); m.close();
 });
+
+test("Sertleştirme kartındaki sayaç satırı: yalnız sayaç çalışırken; şeritle aynı süre; süre dolunca kaybolur", async () => {
+  const R = x => p => { p.rollback = { until: soon(90), confirm: "rollback_disarm", now: "rollback_now", read: "rollback_status", ...x }; }, line = h => h.$(".grp-rb"), acts = h => [...line(h).querySelectorAll("button")].map(b => b.dataset.rb.split("|")[1]);
+  const none = await open(() => {}); assert.equal(line(none), null); none.close();
+  const h = await open((p, d) => { p.actions.push(...["kaldir_onizle", "kaldir"].map(id => ({ ...p.actions.find(x => x.id === "audit"), id }))); R()(p, d); }); assert.ok(h.$$(".grp-grid > .grp").length > 1); assert.deepEqual(h.$$(".grp-rb").map(x => x.closest(".grp").dataset.group), ["sertlestirme"], "sayaç yalnız kendi kartında"); assert.equal(txt(h.$(".grp-rb [data-left]")), "1:30"); assert.deepEqual(acts(h), ["rollback_disarm", "rollback_now"]); assert.equal(txt(h.$(".grp-head > .badge")), "geri alma sayacı çalışıyor");
+  h.win.Date.now = () => NOW + 30000; await h.timers.run(1000); assert.equal(txt(h.$(".grp-rb [data-left]")), "1:00"); assert.equal(txt(h.$("#srv-rollback [data-left]")), "1:00");
+  await h.click('.grp-rb [data-rb$="rollback_now"]'); assert.deepEqual(tasks(h).map(t => t.action), ["rollback_now"], "tek tık tek eylem");
+  h.win.Date.now = () => NOW + 90000; await h.timers.run(1000); assert.equal(line(h), null); h.close();
+  const m = await open(R({ maybe: true, confirm: "" })); assert.match(txt(line(m)), /çalışıyor olabilir/); assert.equal(m.$(".grp-rb [data-left]"), null); assert.deepEqual(acts(m), ["rollback_status", "rollback_now"]); m.close();
+});
+
+test("Ayarlar kartı: konular tek kartta kutu; bütün kutu pencereyi açar, açıklama ipucunda; durumu okunan kart büyük kalır", async () => {
+  const two = p => { withCard(p); p.settingCards.push({ id: "duvar", label: "Güvenlik duvarı", icon: "🧱", description: "Gelen <trafik> kapalı." }); p.settings.push({ ...p.settings[1], id: "port", card: "duvar", var: "h_port" }); p.vars = [{ name: "h_ag", needed: true, set: false, value: "", default: "", description: "" }]; };
+  const h = await open(two), tiles = h.$$(".set-board .set-tile");
+  assert.deepEqual(tiles.map(t => [t.dataset.setcard, txt(t.querySelector(".set-tname")), [...t.querySelectorAll(".badge")].map(txt)]), [["ssh", "SSH girişi", ["değer eksik", "erişimi kesebilir"]], ["duvar", "Güvenlik duvarı", []]]);
+  assert.equal(h.$(".store-grid [data-setcard]"), null, "aynı konu ayrıca büyük kart olmaz");
+  assert.equal(txt(h.$("#" + tiles[1].getAttribute("aria-describedby"))), "Gelen <trafik> kapalı.");
+  await h.click('.set-tile[data-setcard="duvar"]'); assert.ok(h.$("#setmodal").classList.contains("open")); assert.match(txt(h.$("#setmodal")), /Güvenlik duvarı/); assert.deepEqual(tasks(h), []); h.close();
+  const ok = await open(p => { two(p); p.vars[0].set = true; }); assert.doesNotMatch(txt(ok.$('.set-tile[data-setcard="ssh"]')), /değer eksik/); ok.close();
+  const read = await open(p => { two(p); p.settingCards.push({ id: "okunan", label: "Okunan", description: "" }); p.actions.push({ ...p.actions.find(a => a.id === "audit"), id: "oku" }); p.settings.push({ ...p.settings[1], id: "o", card: "okunan", var: "h_o", readAction: "oku" }); });
+  assert.deepEqual(read.$$(".store-grid [data-setcard]").map(c => c.dataset.setcard), ["okunan"]); assert.equal(read.$$(".set-tile").length, 2); read.close();
+});
+
+test("paket bilgisi ve Değişkenler ince satır: kapalı başlar, eksik sayısı satırda, Düzenle doğrudan açar; eylem süzgeci dokunmaz", async () => {
+  const h = await open(p => { p.vars = ["a", "b"].map((name, i) => ({ name, needed: true, set: i === 1, value: "x", default: "", description: "" })); });
+  const info = h.$("details.pk-info"), vars = h.$("details.vars-card"); assert.equal(info.open, false); assert.equal(vars.open, false);
+  assert.equal(txt(vars.querySelector("summary .badge")), "1 eksik"); assert.match(txt(info.querySelector("summary")), /linux-hardening/);
+  assert.ok(h.$("#act-list").compareDocumentPosition(info) & 4, "eylemlerin altında");
+  await h.click('[data-actcat="danger"]'); assert.equal(info.hidden || vars.hidden || info.open || vars.open, false);
+  await h.click(".vars-card summary [data-vars]"); assert.ok(h.$("#varsmodal").classList.contains("open")); h.close();
+  const none = await open(p => { p.vars = []; }); assert.match(txt(none.$(".vars-card summary")), /ayarlı değişken yok/); none.close();
+});

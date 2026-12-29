@@ -84,6 +84,18 @@ export function initPkgSettings(hooks) {
       ${healthHtml(c)}<div class="app-foot"><span class="small muted">${whenHtml(p, c)}</span><div class="app-btns">${a && a.st === "on" && c.secret ? `<button class="btn sm" data-secret="${esc(p.id)}|${esc(c.id)}" title="${esc(c.secret)}: sunucudan okunur, ekrana yazılmaz, panoya kopyalanır ve kısa süre sonra silinir">Parolayı kopyala</button>` : ""}${rm ? `<button class="btn sm dangerbtn" data-review="${esc(p.id)}|${esc(rm.id)}" title="Önce kaldırma önizlemesi koşar; terminalde e yazarsanız kaldırılır (Enter: hayır)">Kaldır</button>` : ""}<button class="btn sm primary" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}">Ayarlar</button></div></div></div>`;
   }).join("");
 
+  // paket sayfası: yalnız ayar penceresi açan kartlar tek "Ayarlar" kartında küçük kutulardır; sunucudan okunan durumu olan kart büyük kalır
+  function board(p, pick) {
+    const list = cardsOf(p).filter(pick), small = list.filter(c => !readsOf(p, c).length), big = list.filter(c => !small.includes(c)).map(c => c.id);
+    if (small.length < 2) return list.length ? `<div class="store-grid">${cards(p, {}, pick)}</div>` : "";
+    const missing = c => (p.vars || []).some(v => v.needed && !v.set && c.rows.some(x => x.var === v.name));
+    const tile = c => `<div class="set-cell"><button type="button" class="set-tile" data-setcard="${esc(c.id)}" data-setopen="${esc(c.id)}" data-setpkg="${esc(p.id)}"${c.description ? ` aria-describedby="set-tip-${esc(c.id)}"` : ""}>
+        <span class="app-ico" aria-hidden="true">${esc(c.icon || "⚙️")}</span><span class="set-tname">${esc(c.label)}</span><span class="set-badges">${missing(c) ? '<span class="badge danger">değer eksik</span>' : ""}${cardBadge(c)}${cuts(c)}</span></button>
+        ${c.description ? `<div class="act-tip deck-tip" role="tooltip" id="set-tip-${esc(c.id)}">${esc(c.description)}</div>` : ""}</div>`;
+    return (big.length ? `<div class="store-grid">${cards(p, {}, c => big.includes(c.id))}</div>` : "") +
+      `<section class="card grp set-board" aria-label="Ayarlar"><div class="grp-head"><span class="app-ico" aria-hidden="true">⚙️</span><div class="app-titles"><b>Ayarlar</b><p class="app-desc">Değerleri görmek ve değiştirmek için bir konuya tıklayın.</p></div></div><div class="set-tiles">${small.map(tile).join("")}</div></section>`;
+  }
+
   // başka paketin kurulum listesinde gösterilen kartları ("catalog"): kurulu bilgisi aç/kapa ayarlarının sunucudaki değerinden gelir
   const guestState = c => {
     const seen = c.rows.filter(x => x.bool).map(x => (x.actual || [])[0]);
@@ -345,5 +357,5 @@ export function initPkgSettings(hooks) {
   // yakalama aşaması: üstteki pencerenin Esc işleyicisi onu kapatmadan ÖNCE bakılır; Esc bu pencereye yalnız üstte pencere yokken ulaşır
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !covered()) close(); }, true);
 
-  return { cards, guestCards, guestLine, open, refresh };
+  return { cards, board, guestCards, guestLine, open, refresh };
 }
