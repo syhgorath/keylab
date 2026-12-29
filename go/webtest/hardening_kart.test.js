@@ -9,6 +9,7 @@ const soon = s => new Date(NOW + s * 1000).toISOString();
 
 const open = (edit, hash = "#s=web1&p=linux-hardening") => boot({ hash, overrides: {
   "/api/server": u => { const d = fixture("server-" + u.searchParams.get("name")); d.server.up = true; edit(d.packages.find(p => p.id === "linux-hardening"), d); return d; },
+  "/api/server-key": { name: "web1", current: { path: "~/k", type: "ED25519", fp: "SHA256:x" }, exists: true, tested: true, keys: [] },
   "/api/vars": () => ({ vars: [{ name: "h_ag", type: "list[cidr]", default: "", value: "192.0.2.0/24", set: true }, { name: "h_deneme", type: "int", default: "3", value: "", set: false }] }),
   "/api/term/task": { id: "k1", kind: "task", title: "x" }, "/api/term/close": { ok: true }, "/api/term/resize": { ok: true }, "/api/term/input": { ok: true },
 } });

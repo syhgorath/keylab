@@ -11,10 +11,10 @@ import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
 import { initRollback, rollbackLine, rollbackOn } from "./rollback.js";
 import { logsLine } from "./srvlogs.js";
-import { initPkgSettings, cardsOf } from "./pkgsettings.js";
+import { initPkgSettings, cardsOf, hasKeySection } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
-//          openTask(sunucu, görev) — hazırlık görevi; openCtx(x, y, ad) — sunucu bağlam menüsü; showView, load, renderSrvTree, setHash, stateText;
+//          openTask(sunucu, görev, ipucu?, ek alanlar?) — hazırlık görevi; openCtx(x, y, ad) — sunucu bağlam menüsü; showView, load, renderSrvTree, setHash, stateText;
 //          logs, lynis — Günlükler/Lynis sayfası API'leri }
 //   →  { openServer, renderServer, goLogs, goLynis, openEditAddr, resetCatalog }
 export function initServer(hooks) {
@@ -156,9 +156,10 @@ export function initServer(hooks) {
       ...(knockOn ? [["knock", k.hasSeq ? "ok" : "warn"]] : []),
     ];
     const done = steps.filter(x => x[1] === "ok").length;
+    const keyPkg = s.valid && pk.find(p => cardsOf(p).some(c => hasKeySection(p.id, c.id)));
     const btn = (task, label) => `<button class="btn sm" data-task="${task}" ${s.valid ? "" : "disabled"}>${label}</button>`;
     const prep = [
-      prepRow(1, s.hasKey ? "ok" : "todo", "SSH anahtarı", s.hasKey ? "var" : "", s.hasKey ? "Anahtar bu sunucunun klasöründe mevcut." : "Yeni bir ed25519 anahtarı üretir (var olan anahtarın üzerine yazılmaz).", s.hasKey ? "" : btn("keygen", "Anahtar üret")),
+      prepRow(1, s.hasKey ? "ok" : "todo", "SSH anahtarı", s.hasKey ? "var" : "", s.hasKey ? "Eylemler ve terminal bu anahtarla bağlanır." : "Yeni bir ed25519 anahtarı üretir (var olan anahtarın üzerine yazılmaz).", (s.hasKey ? "" : btn("keygen", "Anahtar üret")) + (keyPkg ? ` <button class="btn sm" data-setopen="ssh" data-setpkg="${esc(keyPkg.id)}">${s.hasKey ? "Değiştir…" : "Var olanı kullan…"}</button>` : "")),
       prepRow(2, "idle", "Anahtarı sunucuya gönder", "", 'Genel anahtarı sunucudaki <span class="mono">authorized_keys</span> dosyasına ekler (ssh-copy-id). Sunucuda olup olmadığı bağlanmadan bilinemez.', s.hasKey ? btn("keycopy", "Gönder…") : ""),
       prepRow(3, steps[1][1], "ssh-agent'a ekle", pr.agent ? "ajanda" : "", guest ? t("srv_sshadd_guest", "Eylemlerin parola sormadan bağlanması için anahtarı bu oturumun özel ajanına yükler. Passphrase terminalde sorulur; şifreli kasaya eklediyseniz açılışta kendiliğinden yüklenir.") : "Eylemlerin parola sormadan bağlanması için anahtarı ajana yükler (macOS Keychain).", s.hasKey ? btn("sshadd", pr.agent ? "Yeniden ekle…" : "Ekle…") : ""),
       useVault
@@ -195,6 +196,7 @@ export function initServer(hooks) {
     $("#srv-body [data-go-srvlogs]")?.addEventListener("click", () => srvlogs.go(appState.srvName));
     $("#srv-body [data-go-lynis]")?.addEventListener("click", () => goLynis(appState.srvName, s.lynis && s.lynis.warnings > 0 ? "uyari" : "all"));
     $$("#srv-body [data-task]").forEach(b => b.addEventListener("click", () => (b.dataset.task === "knock" ? openKnock(appState.srvName) : openTask(appState.srvName, b.dataset.task))));
+    $$("#srv-body .prep-list [data-setopen]").forEach(b => b.addEventListener("click", () => pkgSettings.open(b.dataset.setpkg, b.dataset.setopen)));
     $("#srv-body [data-test]")?.addEventListener("click", () => openRun(appState.srvName, "utility", "durum"));
     $("#srv-body [data-twofa]")?.addEventListener("click", e => sessionPost({ action: "twofa", enabled: e.currentTarget.dataset.twofa === "1" }));
     $("#srv-body [data-session]")?.addEventListener("click", async e => {
@@ -243,7 +245,7 @@ export function initServer(hooks) {
   const knock = initKnock({ openDlg, closeDlg, reloadServer });
   const openKnock = knock.open;
   // paket ayar kartları ve ayar penceresi (js/ui/pkgsettings.js)
-  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
+  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, openTask, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
 
   const rollback = initRollback({ openAction: openWrite });
 

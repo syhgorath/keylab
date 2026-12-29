@@ -71,16 +71,6 @@ func (a *App) serverTaskCmd(kind, server string) (program string, args []string,
 	}
 	sv := list[0]
 	key := sv.keyPath
-	if env := parseEnv(filepath.Join(a.serversDir, server, "server.env")); env["KEY"] != "" {
-		k := env["KEY"]
-		if strings.HasPrefix(k, "~") {
-			h, _ := os.UserHomeDir()
-			k = h + k[1:]
-		}
-		if filepath.IsAbs(k) && !strings.ContainsAny(k, "\n\r") {
-			key = k
-		}
-	}
 	switch kind {
 	case "keygen":
 		if _, err := os.Stat(key); err == nil {

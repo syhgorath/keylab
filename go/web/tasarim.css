@@ -531,6 +531,9 @@ a{color:var(--accent)}
 .set-modal #set-body > .small,.set-modal #set-body > .notice{margin:var(--sp-4)}
 .set-field{display:flex;flex-direction:column;gap:6px;padding:12px var(--sp-4);border-bottom:1px solid var(--border)}
 .set-field:last-child{border-bottom:0}
+.key-fp{overflow-wrap:anywhere}
+.key-change > summary{cursor:pointer}
+.key-pick{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .set-field[data-st="drift"]{box-shadow:inset 3px 0 0 var(--warn-border)}
 .set-fhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .set-field input:not([type="checkbox"]),.set-field select{width:100%}
