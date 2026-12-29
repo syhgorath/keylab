@@ -61,6 +61,9 @@ func TestHostKeyHelpers(t *testing.T) {
 	if got := KnownHostsFile([]string{"-o", "UserKnownHostsFile=/x/kh"}); got != "/x/kh" {
 		t.Errorf("seçenek: %q", got)
 	}
+	if got := KnownHostsFile([]string{"-o", `UserKnownHostsFile="/Volumes/USB DISK/kh"`}); got != "/Volumes/USB DISK/kh" {
+		t.Errorf("tırnaklı yol: %q", got)
+	}
 	if got := KnownHostsFile([]string{"-o", "ServerAliveInterval=30", "-o", "UserKnownHostsFile=~/kh2"}); got != filepath.Join(home, "kh2") {
 		t.Errorf("~ açılmalı: %q", got)
 	}

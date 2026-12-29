@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,16 @@ func TestTermSSHWrapperProcess(t *testing.T) {
 			t.Errorf("yoklama argümanlarında %q yok: %q", want, logged)
 		}
 	}
+	// boşluklu kayıt yolu yoklamaya tırnaklı gider (yoksa ssh iki dosya sayar)
+	{
+		os.Remove(log)
+		cmd := exec.Command(os.Args[0], "term-ssh", "-user", "admin", "-host", "10.1.10.187", "-known", "/USB DISK/kh", "--", "-tt", "admin@10.1.10.187")
+		cmd.Env = append(os.Environ(), "FAKE_EXIT=255")
+		cmd.CombinedOutput()
+		if l, _ := os.ReadFile(log); !strings.Contains(string(l), `-o UserKnownHostsFile="/USB DISK/kh" `) {
+			t.Errorf("boşluklu -known tırnaklanmadı: %q", l)
+		}
+	}
 	// sinyalle öldürülen ssh: kod 1, yoklama YOK (uygulama terminali kapatırken fazladan bağlantı denenmemeli)
 	if code, _, logged := runWrapper("kill"); code != 1 || strings.Contains(logged, "PROBE") {
 		t.Errorf("sinyalle ölme: kod=%d günlük=%q", code, logged)
@@ -215,6 +226,17 @@ func TestOpenTermUsesTermSSHWrapper(t *testing.T) {
 	got, _ := os.ReadFile(log)
 	if g := strings.TrimSpace(string(got)); g != "-tt -o ServerAliveInterval=30 -o UserKnownHostsFile="+kh+" -i "+keyFile+" -p 2222 admin@192.0.2.10" {
 		t.Errorf("ssh'a giden argümanlar değişti: %q", g)
+	}
+	// boşluklu yol: sarmalayıcı dosya yolunu TIRNAKSIZ alır (tırnağı ssh seçeneğini kurarken kendisi ekler)
+	kh = filepath.Join(t.TempDir(), "USB DISK", "known_hosts")
+	t.Setenv("KEYLAB_KNOWN_HOSTS", kh)
+	ts, code, err = a.openTerm("kvm", 24, 80)
+	if err != nil {
+		t.Fatalf("açılamadı (%d): %v", code, err)
+	}
+	waitDone(t, ts, 5*time.Second)
+	if i := slices.Index(ts.cmd.Args, "-known"); i < 0 || ts.cmd.Args[i+1] != kh {
+		t.Errorf("boşluklu yolda -known yanlış: %q", ts.cmd.Args)
 	}
 }
 

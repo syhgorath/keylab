@@ -20,7 +20,7 @@ func ansibleExtraArgsEnv(pkgDir string) (string, bool) {
 	if !ok {
 		base = iniSSHExtraArgs(filepath.Join(pkgDir, "ansible.cfg"))
 	}
-	opt := "-o UserKnownHostsFile=" + shQuoteArg(kh)
+	opt := "-o " + shQuoteArg(envx.KnownHostsArg(kh)) // iç çift tırnak ssh için, dış tek tırnak Ansible'ın shlex'i için
 	if strings.TrimSpace(base) == "" {
 		return opt, true
 	}
@@ -50,7 +50,7 @@ func iniSSHExtraArgs(path string) string {
 	return ""
 }
 
-// shQuoteArg: Ansible argümanları shlex ile böler; boşluk içeren yol tek tırnakla korunur.
+// shQuoteArg: Ansible argümanları shlex ile böler; boşluk ya da tırnak içeren argüman tek tırnakla korunur.
 func shQuoteArg(s string) string {
 	if !strings.ContainsAny(s, " \t'\"\\$`") {
 		return s
