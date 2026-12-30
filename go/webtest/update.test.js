@@ -14,7 +14,7 @@ test("güncelleme: kurulu sürüm kenar çubuğunda ve Güncelleme kartında gö
   let h = await boot({ hash: "", overrides: base() });
   assert.equal(h.$("#brand-sub").textContent, "v4.0.10"); assert.equal(h.$("#appupd-cur").textContent, "v4.0.10"); assert.deepEqual(h.errors, []); h.close();
   h = await boot({ hash: "", overrides: base({ "/api/about": about("") }) });
-  assert.equal(h.$("#brand-sub").textContent, "yerel · taslak"); h.close();
+  assert.equal(h.$("#brand-sub").textContent, "yerel"); h.close();
 });
 
 test("güncelleme: açılışta ağ isteği YOK; 'Güncellemeyi denetle' yeni sürümü, notları (güvenli DOM) ve rozeti gösterir", async () => {

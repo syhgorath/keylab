@@ -1,5 +1,5 @@
 "use strict";
-/* Refaktör 2c: js/ui/wizard.js ve js/ui/knock.js için davranış + birim testleri. */
+/* Refaktör 2c: js/ui/knock.js için davranış + birim testleri. */
 process.env.TZ = "UTC";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -16,60 +16,6 @@ test("knockSeqOK: 1-10 port, virgülle, her biri 1-65535, boşluksuz", async () 
   const { knockSeqOK } = await import(pathToFileURL(path.join(__dirname, "..", "web", "js", "ui", "knock.js")).href);
   for (const ok of ["1", "65535", "7000,8000", "7000,8000,9000", "1,2,3,4,5,6,7,8,9,10", "007"]) assert.equal(knockSeqOK(ok), true, ok);
   for (const bad of ["", "0", "65536", "1,,2", "1,2,", ",1", " 1", "1 ", "1, 2", "a", "1,a", "1,2,3,4,5,6,7,8,9,10,11", "1;2", "-1", "1.5", "99999999999"]) assert.equal(knockSeqOK(bad), false, JSON.stringify(bad));
-});
-
-// ---------------- sihirbaz ----------------
-const tileOf = (h, name) => h.$$("#servers [data-name]").find(el => el.dataset.name === name);
-const openWizard = async (h, name) => {
-  tileOf(h, name).dispatchEvent(new h.win.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); await h.settle();
-  await h.click('#ctx button[data-ctx="draft"]');
-};
-const visibleStep = h => [1, 2, 3].filter(i => !h.$("#step-" + i).hidden);
-
-test("sihirbaz: açılışta paket/sunucu bilgisi, çevrimiçi/çevrimdışı durumu, 1. adım", async () => {
-  const status = () => ({ db1: { up: true, conn: "up" }, vm1: { up: false, conn: "down" }, web1: { up: true, conn: "up" } }); // durum, /api/status'tan gelir
-  const h = await boot({ overrides: { "/api/home": mixedHome, "/api/status": status } });
-  await openWizard(h, "web1");
-  assert.ok(isOpen(h, "#wizard")); assert.deepEqual(visibleStep(h), [1]);
-  assert.equal(h.$("#wiz-desc").textContent, "Paket: linux-hardening · Sunucu: web1");
-  assert.equal(h.$("#w-pkg").textContent, `ad:     linux-hardening\nsürüm:  ${fixture("home").packages.find(p => p.id === "linux-hardening").version}\nkaynak: USB`);
-  assert.equal(h.$("#w-srv").textContent, "ad:     web1\ndurum:  çevrimiçi");
-  assert.equal(h.$("#wiz-confirm-name").textContent, "web1"); assert.equal(h.$("#confirm-input").placeholder, "web1");
-  assert.ok(!h.$("#next-btn").hidden); assert.ok(h.$("#apply-btn").hidden); assert.ok(h.$("#finish-btn").hidden);
-  await h.click("#wizard [data-close]"); assert.ok(!isOpen(h, "#wizard"));
-  await openWizard(h, "vm1");   // son çalıştırması yok → ilk paket; çevrimdışı
-  assert.equal(h.$("#wiz-desc").textContent, "Paket: kurulum · Sunucu: vm1"); assert.match(h.$("#w-srv").textContent, /durum:  bağlantı yok/);
-  assert.deepEqual(h.errors, []); h.close();
-});
-
-test("sihirbaz: paket yoksa '?' gösterilir", async () => {
-  const h = await boot({ overrides: { "/api/home": () => ({ ...mixedHome(), packages: [] }) } });
-  await openWizard(h, "vm1");
-  assert.equal(h.$("#wiz-desc").textContent, "Paket: ? · Sunucu: vm1"); assert.match(h.$("#w-pkg").textContent, /ad:     \?\nsürüm:  \?/);
-  assert.deepEqual(h.errors, []); h.close();
-});
-
-test("sihirbaz: adım akışı; onay için sunucu adı birebir yazılmalı (boşluklar kırpılır); bitince kapanır; yeniden açınca 1. adım", async () => {
-  const h = await boot({ overrides: { "/api/home": mixedHome } });
-  await openWizard(h, "web1");
-  await h.click("#next-btn"); assert.deepEqual(visibleStep(h), [2]); assert.ok(!h.$("#apply-btn").hidden); assert.equal(h.$("#apply-btn").disabled, true);
-  assert.ok(h.$$("#wiz-steps .step")[0].classList.contains("done")); assert.ok(h.$$("#wiz-steps .step")[1].classList.contains("active"));
-  await h.type("#confirm-input", "web"); assert.equal(h.$("#apply-btn").disabled, true, "eksik ad");
-  await h.type("#confirm-input", "WEB1"); assert.equal(h.$("#apply-btn").disabled, true, "büyük/küçük harf duyarlı");
-  await h.type("#confirm-input", "  web1  "); assert.equal(h.$("#apply-btn").disabled, false, "kırpılmış ad eşleşir");
-  await h.click("#apply-btn"); assert.deepEqual(visibleStep(h), [3]); assert.ok(!h.$("#finish-btn").hidden); assert.ok(h.$("#next-btn").hidden);
-  await h.click("#finish-btn"); assert.ok(!isOpen(h, "#wizard"));
-  await openWizard(h, "db1"); assert.deepEqual(visibleStep(h), [1], "yeniden açınca 1. adım"); assert.equal(h.$("#wiz-confirm-name").textContent, "db1");
-  await h.click("#next-btn"); assert.equal(h.$("#confirm-input").value, "", "2. adıma geçince onay kutusu temizlenir");
-  await h.type("#confirm-input", "web1"); assert.equal(h.$("#apply-btn").disabled, true, "önceki sunucunun adı kabul edilmez");
-  await h.click("#apply-btn"); assert.deepEqual(visibleStep(h), [2], "devre dışıyken uygulanmaz");
-  assert.deepEqual(h.errors, []); h.close();
-});
-
-test("sihirbaz: Esc kapatır", async () => {
-  const h = await boot({ overrides: { "/api/home": mixedHome } });
-  await openWizard(h, "web1"); await key(h, "Escape"); assert.ok(!isOpen(h, "#wizard"));
-  assert.deepEqual(h.errors, []); h.close();
 });
 
 // ---------------- port knocking formu ----------------

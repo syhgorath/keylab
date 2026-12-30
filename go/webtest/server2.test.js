@@ -17,7 +17,7 @@ const cards = h => h.$$("#act-list > .act").map(a => a.querySelector(".act-name"
 test("hardening: kahraman kartı (skor, uyarı/öneri, ölçüm sayısı, önceki skor, grafik)", async () => {
   const h = await open("#s=web1&p=linux-hardening");
   const k = txt(h, ".hero-card");
-  assert.match(k, /Lynis skoru — web1/); assert.match(k, /Son denetim: 2026-11-10/); assert.equal(txt(h, ".hero-score b"), "74"); assert.match(k, /Uyarı1/); assert.match(k, /İyileştirme önerisi12/); assert.match(k, /orta seviye/); assert.deepEqual(h.$$("#srv-tabs button[data-n]").map(b => b.dataset.p), ["linux-hardening", "utility", "kurulum"]);
+  assert.match(k, /Lynis skoru — web1/); assert.match(k, /Son denetim: 2026-11-10/); assert.equal(txt(h, ".hero-score b"), "74"); assert.match(k, /Uyarı1/); assert.match(k, /İyileştirme önerisi12/); assert.match(k, /orta seviye/); assert.deepEqual(h.$$("#srv-tabs button:not([data-p=ozet])").map(b => b.dataset.p), ["linux-hardening", "utility", "kurulum"]);
   assert.match(k, /Toplam 3 ölçüm/); assert.match(k, /Önceki: 68 \(▲ \+6\)/); assert.ok(h.$(".hero-chart svg")); assert.match(k, /Yeniden denetle/); assert.ok(h.$('.hero-card [data-write="linux-hardening|audit"]'), "audit eylemi write → onay düğmesi");
   assert.equal(h.$(".hero-card .stale-flag"), null); assert.deepEqual(h.errors, []); h.close();
 });

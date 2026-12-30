@@ -796,3 +796,18 @@ test("ayrı düğmeli kartta (iki adımlı giriş) kendi düğmesi olan ayarda v
   assert.deepEqual([...h.$$('#set-body .set-field [data-live="chg"] .badge, #set-body .set-field [data-todef]')], []); await edit(h, "g_sn", "40");
   await h.click("#set-acts [data-save]"); assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["g_sn", "40"]]); h.close();
 });
+
+test("Yükselt: kurulu değilse çizilmez, hiç okunmadıysa kapalı durur, kuruluysa açılır", async () => {
+  const at = async kurulu => {
+    const h = await open({ settings: [set("port", "drift", { card: "nginx", desired: ["8080"], applyVia: ["nginx_kur", "nginx_yukselt"], readAction: "nginx_durum" })],
+      cards: [{ id: "nginx", label: "nginx", description: "web" }, CARDS[1]], catalog: true, vars: [V("v_port", { value: "8080", set: true })], f: p => {
+        const b = p.actions.find(a => a.id === "ntp_ayarla"), r = p.actions.find(a => a.id === "ntp_durum");
+        p.actions.push({ ...b, id: "nginx_kur" }, { ...b, id: "nginx_yukselt", destructive: true, effects: ["destructive"] },
+          { ...r, id: "nginx_durum", outKeys: ["nginx_kurulu"], ...(kurulu ? { keys: { nginx_kurulu: kurulu }, lastTime: "2026-11-14T09:00:00Z", lastResult: "ok" } : {}) });
+      } });
+    await openCard(h, "nginx"); return h;
+  };
+  let h = await at("hayir"); assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Kur"]); h.close();
+  h = await at(""); assert.ok(btn(h, "Yükselt").disabled); assert.match(btn(h, "Yükselt").title, /önce Kontrol et/); assert.ok(!btn(h, "Kur").disabled); h.close();
+  for (const on of ["evet", "durmus"]) { h = await at(on); assert.ok(!btn(h, "Yükselt").disabled, on); h.close(); }
+});

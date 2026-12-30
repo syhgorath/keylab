@@ -18,6 +18,7 @@ const uniq = l => [...new Set(l)];
 // SSH anahtarı bölümü bu kartın penceresinde durur (parola girişini kapatma ayarının üstünde)
 export const hasKeySection = (pkg, card) => pkg === "linux-hardening" && card === "ssh";
 const isOff = id => /_(disable|kapat)$/.test(id);
+const isUp = id => /_yukselt$/.test(id);
 const ONOFF = { true: "açık", false: "kapalı" };
 // seçenek değerinin yanında paketin açıklaması ("agdan — ağdaki herkes"); değer değişmez
 const valueText = (x, v) => (x.bool && Object.hasOwn(ONOFF, v) ? ONOFF[v] : x.valueLabels && Object.hasOwn(x.valueLabels, v) ? `${v} — ${x.valueLabels[v]}` : v);
@@ -74,7 +75,7 @@ function whenHtml(p, c) {
   return when ? `<span>Son okuma:</span> ${when}` : "";
 }
 
-// hooks: { openChain, openCheck — gömülü terminalde zincir / okuma; openVars(sunucu, paket) — bütün değişkenler penceresi; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
+// hooks: { installedOf(paket, kart) — "on" | "off" | "?" | ""; openChain, openCheck — gömülü terminalde zincir / okuma; openVars(sunucu, paket) — bütün değişkenler penceresi; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
 //   →  { cards(paket) → kart HTML'i, open(paket, kart), refresh() }
 export function initPkgSettings(hooks) {
   const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask }), openAction = (s, p, a) => hooks.openCheck(s, p, a), bans = initBans({ openAction }), fw = initFwRules({ openAction });
@@ -241,8 +242,10 @@ export function initPkgSettings(hooks) {
       put($('[data-live="have"]', el), `<div class="set-have"><span class="small muted">Sunucuda:</span>${chips((have || []).map(v => valueText(x, v)))}</div>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ""}`);
     }
     const byId = id => p.actions.find(a => a.id === id);
+    // kurulu olmayan uygulamada Yükselt çizilmez; hiç okunmadıysa kapalı durur
+    const inst = hooks.installedOf ? hooks.installedOf(p, c.id) : "";
     const managed = rows => rows.some(x => x.status !== "unmanaged" && (x.desired || []).length);
-    const appliesOf = rows => (managed(rows) ? uniq(rows.flatMap(x => x.applyVia || [])).map(byId).filter(a => a && a.applicable) : []);
+    const appliesOf = rows => (managed(rows) ? uniq(rows.flatMap(x => x.applyVia || [])).map(byId).filter(a => a && a.applicable && !(isUp(a.id) && inst === "off")) : []);
     const btn = (a, text, cls, attr, why) => (why ? `<button class="btn sm" disabled title="${esc(why)}">${text}</button>`
       : `<button class="btn sm ${cls}" ${attr} data-action="${esc(a.id)}" title="${esc(a.id)}">${text}</button>`);
     const reads = readsOf(p, c);
@@ -250,10 +253,10 @@ export function initPkgSettings(hooks) {
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
     const ownFlows = rowsApart(c) && c.rows.some(x => (x.flow || []).length); // ayar kendi akışını bildirmiş: adımlar her ayarın altında yazar
     const inFlow = a => (c.flow || []).includes(a.id) || ownFlows && c.rows.some(x => (x.flow || []).includes(a.id));
-    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : a.askAfter ? "Önizle ve hepsini uygula" : "Uygula");
+    const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : isUp(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : a.askAfter ? "Önizle ve hepsini uygula" : "Uygula");
     // kutuya yazılmış ama kaydedilmemiş değer eksik sayılmaz: düğme önce kaydeder (chain). Ayarı kendi düğmesiyle uygulanan kartta yalnız o ayar kaydedilir.
     const lacks = (a, only) => { const typed = dirty(only).filter(el => ctlValue(el) !== "").map(el => el.dataset.var); return (a.missingVars || []).filter(v => !typed.includes(v)); };
-    const missing = (a, only) => { const l = lacks(a, only); return l.length ? `gerekli değişken eksik: ${l.join(", ")}` : ""; };
+    const missing = (a, only) => { const l = lacks(a, only); return l.length ? `gerekli değişken eksik: ${l.join(", ")}` : isUp(a.id) && inst === "?" ? "kurulu mu bilinmiyor: önce Kontrol et" : ""; };
     const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
       return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
     const actBtns = (list, off, why = () => "") => list.map(a => btn(a, list.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a),

@@ -59,6 +59,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - Geliştirici komutu `components install-local [--force] <paket> <arşiv> <imza>`: kilitteki sürümü **ağsız**, yerel bir arşivden kurar (paket geliştirme deneme döngüsü için). Güven kapıları indirmeyle aynıdır (`InstallArchive`: sürüm kilitle aynı, sha256 kilitteki, imza kilitteki imzacıyla geçerli, geri sürüm yok, arşiv içeriği güvenli); yalnız bayt kaynağı değişir. `--force` aynı sürüm kuruluysa eskisini `<sürüm>.bozuk-<zaman>` olarak kenara alıp (silmez) yenisini kurar.
 
 ### Düzeltildi
+- **Kurulu olmayan uygulamada Yükselt düğmesi çıkmaz;** kurulu olup olmadığı hiç okunmadıysa düğme kapalı durur ve önce Kontrol et'i ister.
+- Özet sayfasındaki durum rozeti başlıktakiyle aynı şeyi söyler (biri "port kapalı", öteki "erişilemiyor" diyebiliyordu).
+- Sunucu menüsündeki hiçbir şey çalıştırmayan "Paket eylemi (taslak)" penceresi ve sekmelerdeki eylem sayıları kaldırıldı.
 - **Ayar penceresinde eksik değeri yazınca uygulama düğmesi hemen açılır:** alan doluyken de "Önce doldurun" yazıyor, önce ayrıca Kaydet'e basmak gerekiyordu. Düğme değeri kendisi kaydeder, sonra önizlemeyi başlatır.
 - **Adında boşluk olan USB'de (ör. "USB DISK") SSH bağlantısı kurulamıyordu:** taşınabilir modda KeyLab'ın USB'deki `known_hosts` dosyasını ssh bulamıyor, kabul edilmiş sunucuda bile "Host key verification failed" diyordu. Terminal, paket eylemleri ve anahtar ekleme artık boşluklu yolla da doğru dosyayı kullanır.
 - `~/.ssh/config` dosyasından alınan ya da `server.env` içinde `KEY` yazılı sunucular arayüzde "anahtar yok" görünüyordu; kopyalanan SSH komutu, ajan durumu ve Bağlantı hazırlığı artık bu anahtarı kullanır.

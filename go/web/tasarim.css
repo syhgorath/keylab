@@ -923,29 +923,6 @@ svg.spark{width:100%;height:64px;display:block;overflow:visible}
   display:flex;gap:var(--sp-2);justify-content:flex-end;
   background:var(--surface-2);
 }
-.steps{display:flex;gap:6px;margin:0 0 var(--sp-1)}
-.step{
-  flex:1;padding:4px 8px;border-radius:8px;
-  border:1px solid var(--border);background:var(--surface-2);
-  font-size:11.5px;color:var(--muted);text-align:center;font-weight:600;
-}
-.step.active{border-color:var(--accent);background:var(--accent-weak);color:var(--accent-ink)}
-.step.done{border-color:var(--ok-border);background:var(--ok-weak);color:var(--ok)}
-
-.diff{
-  display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);
-  font-family:var(--mono);font-size:12px;
-}
-@media (max-width:460px){.diff{grid-template-columns:1fr}}
-.diff pre{
-  margin:0;padding:10px 12px;
-  background:var(--surface-2);border:1px solid var(--border);
-  border-radius:var(--radius-sm);overflow:auto;line-height:1.55;
-  white-space:pre-wrap;
-}
-.diff .lbl{font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600}
-.diff .old{color:var(--danger)}
-.diff .new{color:var(--ok)}
 
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-size:12px;font-weight:600;color:var(--text-2)}
@@ -1456,7 +1433,6 @@ td.diff-val{box-shadow:inset 3px 0 0 var(--warn)}
 .sx-d17f9e{font-size:13px;font-weight:700}
 .sx-d2c171{margin-top:10px}
 .sx-d6f2af{margin-top:14px}
-.sx-d870e8{margin:12px 0 0}
 .sx-d87ce2{gap:8px;margin-top:10px}
 .sx-da12f2{margin-bottom:12px}
 .sx-df6718{margin:0 0 8px}
@@ -1774,7 +1750,6 @@ body.dock-open{padding-bottom:276px}
 .vault-msg.bad{color:var(--danger,#e5484d)}
 
 /* Taslak v2'den: sekme sayaçları, Lynis ölçüm kutuları, "Öne çıkan öneriler" */
-#srv-tabs button[data-n]::after{content:attr(data-n);margin-left:7px;padding:1px 7px;border-radius:var(--radius-pill);font:600 10.5px var(--mono);color:var(--accent-ink);background:var(--accent-weak)}
 .hero-tiles{margin-top:12px}
 .hero-tiles .st-val{font-size:22px}
 .recs-card{margin-bottom:16px;padding:14px 16px}

@@ -14,7 +14,7 @@
 
   <div class="brandbar">
     <div class="logo" aria-hidden="true"><img src="logo.jpg" alt="" width="36" height="36"></div>
-    <div class="brand-text">KeyLab<small id="brand-sub">yerel · taslak</small></div>
+    <div class="brand-text">KeyLab<small id="brand-sub">yerel</small></div>
   </div>
 
   <header class="topbar">
@@ -455,8 +455,6 @@
   <button role="menuitem" data-ctx="edit">Bağlantı bilgilerini düzenle…</button>
   <button role="menuitem" data-ctx="rename">Yeniden adlandır…</button>
   <button class="sx-497726" role="menuitem" data-ctx="delete">Sil…</button>
-  <hr>
-  <button role="menuitem" data-ctx="draft">Paket eylemi (taslak)…</button>
 </div>
 
 <div class="modal-back" id="setmodal" role="dialog" aria-modal="true" aria-labelledby="set-title">
@@ -469,48 +467,6 @@
     </div>
     <div class="modal-body" id="set-body"></div>
     <div class="modal-foot set-mfoot"><span id="set-msg" class="small" role="status"></span><div class="app-btns" id="set-reads"></div><span class="grow"></span><span id="set-dirty" class="small set-warn"></span><div class="app-btns" id="set-acts"></div></div>
-  </div>
-</div>
-
-<div class="modal-back" id="wizard" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
-  <div class="modal">
-    <div class="modal-head">
-      <div>
-        <h3 id="wiz-title">Paket eylemi <span class="draft-tag">taslak</span></h3>
-        <div class="sub" id="wiz-desc"></div>
-      </div>
-      <div class="spacer"></div>
-      <button class="icon-btn" data-close aria-label="Kapat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-    </div>
-    <div class="modal-body">
-      <div class="steps" id="wiz-steps">
-        <div class="step active" data-step="1">1 · Önizleme</div>
-        <div class="step" data-step="2">2 · Onay</div>
-        <div class="step" data-step="3">3 · Uygula</div>
-      </div>
-      <div id="step-1">
-        <div class="notice"><span class="ico" aria-hidden="true">ℹ</span><div><b>Önizleme henüz bağlı değil.</b> Gerçek sürümde burada, sunucuya hiçbir şey yazmadan, değişecek öğelerin sayısı ve farkı görünür.</div></div>
-        <div class="diff sx-56f435"><div><div class="lbl">paket</div><pre id="w-pkg"></pre></div><div><div class="lbl">sunucu</div><pre id="w-srv"></pre></div></div>
-        <p class="row-flex sx-d870e8"><span class="badge plain">snapshot hatırlatması</span></p>
-      </div>
-      <div id="step-2" hidden>
-        <div class="notice"><span class="ico" aria-hidden="true">⚠</span><div>Gerçek sürümde bu eylem <b>gerçek bir sunucuya yazar</b>. Onaylamak için sunucu adını yazın: <span class="mono" id="wiz-confirm-name"></span></div></div>
-        <div class="field sx-56f435">
-          <label for="confirm-input">Sunucu adı</label>
-          <input id="confirm-input" type="text" autocomplete="off" spellcheck="false">
-          <div class="hint">Eşleşme büyük/küçük harf duyarlıdır.</div>
-        </div>
-      </div>
-      <div id="step-3" hidden>
-        <div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div><b>Hiçbir komut çalıştırılmadı.</b> Bu bir arayüz taslağıdır: eylem çalıştırma bağlandığında bu adımda alan alan ilerleme, geri alma sayacı ve canlı günlük görünecek.</div></div>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <button class="btn ghost" data-close>Vazgeç</button>
-      <button class="btn primary" id="next-btn">Devam · onay</button>
-      <button class="btn primary" id="apply-btn" hidden disabled>Onayla (taslak)</button>
-      <button class="btn primary" id="finish-btn" hidden data-close>Kapat</button>
-    </div>
   </div>
 </div>
 

@@ -3,7 +3,6 @@ import { initShortcuts } from "./js/ui/shortcuts.js";
 import { initEvidence } from "./js/ui/evidence.js"; // Evidence adaptörü (isteğe bağlı; Evidence açık değilse düğme görünmez)
 import { initContextMenu } from "./js/ui/context-menu.js";
 import { initSshImport } from "./js/ui/ssh-import.js";
-import { initWizard } from "./js/ui/wizard.js";
 import { initJobs } from "./js/ui/jobs.js";
 import { initLynis, chart } from "./js/ui/lynis.js";
 import { initServerLogs } from "./js/ui/srvlogs.js";
@@ -38,7 +37,7 @@ import { appState } from "./js/state.js";
   // aynı sunucudaki sekme değişimi ve geçmişten uygulanan gezinme geçmişi ÇOĞALTMAZ (replace).
   const VIEWS = ["dash", "servers", "packages", "compare", "reports", "lynis", "srvlogs", "logs", "monitor", "settings", "add"];
   const monitor = initMonitor({ json }); // Kaynaklar sayfası (KeyLab'ın kendi CPU/RAM/disk kullanımı); yalnız sayfa açıkken ölçer
-  const brandSub = () => (appState.version ? "v" + appState.version : "yerel · taslak"); // kenar çubuğunda KeyLab adının altında kurulu sürüm
+  const brandSub = () => (appState.version ? "v" + appState.version : "yerel"); // kenar çubuğunda KeyLab adının altında kurulu sürüm
   function setHash(h, replace) {
     if (location.hash === h || (h === "" && location.hash === "")) return;
     try { (replace || appState.routing ? history.replaceState : history.pushState).call(history, null, "", h || location.pathname); } catch (e) { /* adres çubuğu güncellenemezse sayfa yine çalışır */ }
@@ -363,7 +362,6 @@ import { appState } from "./js/state.js";
       else if (a === "refresh") { await load(); toast("Yenilendi"); }
       else if (a === "logs") goLogs(name);
       else if (a === "lynis") goLynis(name, "");
-      else if (a === "draft") openWizard(name);
       else if (a === "edit") openEditAddr(name);
       else if (a === "rename") openRename(name);
       else if (a === "delete") openDelete(name);
@@ -396,7 +394,7 @@ import { appState } from "./js/state.js";
       if (m) m.addEventListener("click", e => { e.stopPropagation(); const r = m.getBoundingClientRect(); openCtx(r.right - 240, r.bottom + 4, el.dataset.name); });
     });
   }
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeCtx(); closeWizard(); closeRun(); closeVars(); closeShortcuts(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeCtx(); closeRun(); closeVars(); closeShortcuts(); } });
 
   /* ---------------- Sunucu karşılaştırma (js/compare.js) ---------------- */
   window.KeyLabCompare.init({
@@ -434,9 +432,6 @@ import { appState } from "./js/state.js";
 
   $("#refresh-all").addEventListener("click", async () => { const b = $("#refresh-all"); b.disabled = true; await load(); b.disabled = false; toast("Yenilendi"); });
 
-  /* ---------------- Sihirbaz (js/ui/wizard.js) ---------------- */
-  const { open: openWizard, close: closeWizard, isOpen: isWizardOpen } = initWizard({ getHome: () => appState.home });
-
   let rz = 0;
   window.addEventListener("resize", () => {
     clearTimeout(rz);
@@ -467,7 +462,7 @@ import { appState } from "./js/state.js";
     else if (appState.view === "srvlogs") srvlogs.load();
   });
   setInterval(() => {
-    if (document.hidden || isWizardOpen()) return;
+    if (document.hidden) return;
     load();
     if (appState.view === "server" && appState.srvName) json("/api/server?name=" + encodeURIComponent(appState.srvName)).then(r => { appState.srv = r; renderServer(); }).catch(() => {});
   }, 10000);

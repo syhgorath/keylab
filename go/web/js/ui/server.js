@@ -121,6 +121,8 @@ export function initServer(hooks) {
   }
 
   /* ---------------- Sunucu özeti ---------------- */
+  // başlıktaki durum ile Özet kartındaki rozet aynı rengi ve aynı yazıyı (stateText) kullanır
+  const stateCls = s => (!s.valid ? "warn" : !s.checked ? "plain" : s.up ? "ok" : s.knock || s.conn === "refused" ? "warn" : "danger");
   const COPY_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
   const GAUGE_PATH = "M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831";
   const gauge = score => { const v = Math.max(0, Math.min(100, score)), c = v >= 80 ? "ok" : v >= 60 ? "warn" : "danger"; return `<div class="gauge ${c}"><svg viewBox="0 0 36 36" aria-hidden="true"><path class="g-bg" stroke-width="3" fill="none" d="${GAUGE_PATH}"/><path class="g-fg" stroke-dasharray="${v}, 100" stroke-width="3.2" stroke-linecap="round" fill="none" d="${GAUGE_PATH}"/></svg><div class="g-num"><b>${v}</b><span>/100</span></div></div>`; };
@@ -170,14 +172,14 @@ export function initServer(hooks) {
     ].join("");
     const test = pk.some(p => p.id === "utility") ? `<div class="prep-test"><div class="prep-dot test" aria-hidden="true">⚡</div><div class="prep-txt"><div class="prep-title">Bağlantıyı dene</div><div class="small muted">Salt okunur <span class="mono">utility durum</span> çalıştırır: ssh bağlantısı, platform ve saat denetlenir.</div></div><button class="btn primary" data-test ${s.valid && s.hasKey ? "" : "disabled"}>Dene ve doğrula</button></div>` : "";
 
-    const tcp = !s.valid ? ["warn", "yapılandırma geçersiz"] : !s.checked ? ["plain", "denetleniyor"] : s.up ? ["ok", "TCP erişilebilir"] : s.knock ? ["warn", s.conn === "ping" ? "🔒 ayakta · knock bekliyor" : "🔒 kapalı · knock gerekir"] : ["danger", "erişilemiyor"];
+    const st = [stateCls(s), stateText(s)];
     const kvr = (a, b) => `<div class="kv"><span class="muted">${a}</span><span>${b}</span></div>`;
     const l = s.lynis;
     const pkgRows = pk.map(p => `<div class="mini-row"><div class="mini-txt"><div class="mini-title" title="${esc(p.name || p.id)}">${esc(p.name || p.id)}</div><div class="small muted mono">v${esc(p.version)}</div></div><button class="btn sm" data-goto="${esc(p.id)}">Aç</button></div>`).join("") || '<div class="small muted">Bu sunucu için paket yok.</div>';
     const rec = (s.recent || []).slice(0, 4).map(a => `<div class="feed-row ${isOk(a.result) ? "ok" : "fail"}"><div class="feed-top small muted"><span class="mono">${esc(a.package)} ${esc(a.version)}</span><span title="${esc(localTime(a.time))}">${esc(ago(a.time))} önce</span></div><div class="feed-msg">${isOk(a.result) ? "✓" : "✖"} ${esc(a.action)}</div></div>`).join("") || '<div class="small muted">Henüz işlem yok.</div>';
 
     $("#srv-body").innerHTML = `<div class="ozet4">
-      <div class="card oz-card"><div class="oz-top"><span class="oz-title">Durum &amp; ağ</span><span class="badge ${tcp[0]}">${tcp[1]}</span></div>
+      <div class="card oz-card"><div class="oz-top"><span class="oz-title">Durum &amp; ağ</span><span class="badge ${st[0]}">${esc(st[1])}</span></div>
         <div class="oz-body">${kvr("Sistem", esc((OS_LABEL[s.os] || "Linux") + (s.platform ? " · " + s.platform : "")))}${kvr("SSH anahtarı", s.hasKey ? '<span class="badge ok">var</span>' : '<span class="badge warn">yok</span>')}${kvr("Port knocking", !k.enabled ? '<span class="muted">kapalı</span>' : k.hasSeq ? `açık · ${esc(k.proto)}` : '<span class="sj-81fa6c">açık · dizi yok</span>')}</div>
         <div class="oz-foot">Durum TCP bağlantı denemesiyle ölçülür${s.knock ? "; knock'lı sunucuya ayrıca ping atılır" : ""}; sunucuya giriş yapılmaz.</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Sertleştirme</span><span class="oz-tag">Lynis</span></div>
@@ -245,7 +247,7 @@ export function initServer(hooks) {
   const knock = initKnock({ openDlg, closeDlg, reloadServer });
   const openKnock = knock.open;
   // paket ayar kartları ve ayar penceresi (js/ui/pkgsettings.js)
-  const pkgSettings = initPkgSettings({ openChain, openCheck, openKnock, openTask, openVars, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
+  const pkgSettings = initPkgSettings({ installedOf: (p, id) => installedOf(p, id), openChain, openCheck, openKnock, openTask, openVars, reload: reloadServer, saved: () => { catSrv = ""; window.KeyLabCompare?.invalidate(); } });
 
   const rollback = initRollback({ openAction: openWrite });
 
@@ -422,6 +424,8 @@ export function initServer(hooks) {
     return null;
   }
 
+  const overviewOf = p => p.actions.find(a => a.id === (p.id === "utility" ? "kurulum_durum" : "durum"));
+
   async function loadCatVars(pkg) {
     catSrv = appState.srvName; catPkg = pkg; // başarısız olsa da yeniden denemeyi bir sonraki tazelemeye bırak (döngü olmasın)
     try { catVars = (await json(`/api/vars?server=${encodeURIComponent(appState.srvName)}&package=${encodeURIComponent(pkg)}`)).vars || []; } catch (e) { return; }
@@ -432,6 +436,14 @@ export function initServer(hooks) {
   const appCards = (p, items) => cardsOf(p).filter(c => !items.some(it => it.id === c.id) && p.actions.some(a => !(a.effects || []).length && (a.outKeys || []).includes(c.id + "_kurulu")))
     .map(c => ({ id: c.id, label: c.label, own: true }));
 
+  // ayar kartı bir uygulamaya aitse kurulu bilgisi: "on" | "off" | "?" (hiç okunmadı); uygulama değilse ""
+  function installedOf(p, id) {
+    const listed = catalogItems(p) || [], it = listed.concat(appCards(p, listed)).find(x => x.id === id);
+    if (!it) return "";
+    const st = itemState(p, overviewOf(p), id, !it.own);
+    return !st ? "?" : st.on ? "on" : "off";
+  }
+
   // başka paketlerin kurulum listesinde gösterilmek istenen kartları (ör. linux-hardening: Erişim koruması)
   const guestCards = p => ((appState.srv && appState.srv.packages) || []).filter(q => q.id !== p.id).map(pkgSettings.guestCards);
   // kurulum listesi (uygulama kataloğu) olan başka bir paket var mı: varsa "catalog" kartları orada durur
@@ -441,7 +453,7 @@ export function initServer(hooks) {
     const guests = guestCards(p), gSt = guests.flatMap(g => g.states);
     const legacy = !(p.items && p.items.length);
     const items = listed.concat(appCards(p, listed));
-    const d = p.actions.find(a => a.id === (p.id === "utility" ? "kurulum_durum" : "durum"));
+    const d = overviewOf(p);
     const states = Object.fromEntries(items.map(it => [it.id, itemState(p, d, it.id, !it.own)]));
     const known = items.some(it => states[it.id]);
     const dattr = d ? actBtnAttr(d, p) : "";
@@ -536,7 +548,7 @@ export function initServer(hooks) {
     if (!appState.srv) return;
     pkgSettings.refresh(); rollback.render();
     const s = appState.srv.server;
-    const stCls = !s.valid ? "warn" : !s.checked ? "plain" : s.up ? "ok" : s.knock || s.conn === "refused" ? "warn" : "danger";
+    const stCls = stateCls(s);
     const addr = s.valid ? `${s.user}@${s.host}:${s.port}` : "";
     $("#srv-head").innerHTML = `<nav class="sv-crumb" aria-label="Konum"><a href="#" id="srv-back">Sunucular</a><span aria-hidden="true">/</span><span>${esc(s.name)}</span></nav>
       <div class="sv-bar">
@@ -562,7 +574,7 @@ export function initServer(hooks) {
     const pk = [...appState.srv.packages].sort((a, b) => ti(a.id) - ti(b.id));
     const tabs = [{ id: "ozet" }, ...pk];
     if (!tabs.some(p => p.id === appState.srvTab)) appState.srvTab = "ozet";
-    $("#srv-tabs").innerHTML = tabs.map(p => `<button role="tab" id="tab-${esc(p.id)}" aria-selected="${p.id === appState.srvTab}" data-p="${esc(p.id)}"${p.id === "ozet" ? "" : ` data-n="${p.actions.filter(a => a.applicable).length}"`}>${esc(p.id === "ozet" ? "Özet" : TAB_LABEL[p.id] || p.name || p.id)}</button>`).join("");
+    $("#srv-tabs").innerHTML = tabs.map(p => `<button role="tab" id="tab-${esc(p.id)}" aria-selected="${p.id === appState.srvTab}" data-p="${esc(p.id)}">${esc(p.id === "ozet" ? "Özet" : TAB_LABEL[p.id] || p.name || p.id)}</button>`).join("");
     $$("#srv-tabs button").forEach(b => b.addEventListener("click", () => { appState.srvTab = b.dataset.p; history.replaceState(null, "", `#s=${encodeURIComponent(appState.srvName)}&p=${encodeURIComponent(appState.srvTab)}`); renderServer(); }));
 
     const p = pk.find(x => x.id === appState.srvTab);
