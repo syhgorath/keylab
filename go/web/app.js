@@ -325,7 +325,7 @@ import { appState } from "./js/state.js";
   /* ---------------- Paketler sayfası (js/ui/packages.js) ---------------- */
   const packages = initPackages({ openDlg, closeDlg, isDlgOpen: () => dlg.classList.contains("open"), jobs });
 
-  /* ---------------- Lynis ve Günlükler sayfaları (js/ui/lynis.js, js/ui/logs.js) ---------------- */
+  /* ---------------- Lynis ve KeyLab kayıtları sayfaları (js/ui/lynis.js, js/ui/logs.js) ---------------- */
   const lynis = initLynis({ showView: n => showView(n) });
   const logs = initLogs({ showView: n => showView(n) });
   const srvlogs = initServerLogs({ showView: n => showView(n), openAction: (s, p, a) => openRun(s, p, a) });

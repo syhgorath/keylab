@@ -9,7 +9,7 @@ import { TAB_LABEL } from "../lib/labels.js";
 
 // hooks: { load, renderServer, showView, loadPackages, checkUpdatesUI, renderAddSteps  — uygulama düzeyi yenileme/gezinme;
 //          markTaskDone(anahtar) — Sunucu ekle sihirbazına "bu görev bitti" bilgisi; getRemoval() → {name, purge} — silme onayından;
-//          openLastLog(paket, sunucu) — son günlüğü Günlükler sayfasında aç }
+//          openLastLog(paket, sunucu) — son günlüğü KeyLab kayıtları sayfasında aç }
 export function initJobs(hooks) {
   const { load, renderServer, showView, loadPackages, checkUpdatesUI, renderAddSteps, markTaskDone, getRemoval, openLastLog } = hooks;
   const pyGate = hooks.pyGate || (async () => true); // Python ön denetimi (js/ui/python.js): uygun Python yoksa pencere gösterir, eylem başlamaz
@@ -137,7 +137,7 @@ export function initJobs(hooks) {
     return r;
   };
 
-  /* Değiştiren bir eylem başarıyla bitince ayar kartlarının okumaları kendiliğinden koşar; kullanıcı ayrıca "Kontrol et" demek zorunda kalmaz.
+  /* Değiştiren bir eylem başarıyla bitince ayar kartlarının okumaları kendiliğinden koşar; kullanıcı ayrıca "Sunucudan oku" demek zorunda kalmaz.
      Yalnız arayüzün doğrudan çalıştırabildiği okumalar (salt okunur, sudo'suz, onaysız, önkoşulsuz): parola isteyen okuma elle kalır.
      Kısa bekleme, yeniden başlatılan hizmetin (ör. chrony) toparlanması içindir. Sunucu aynı anda tek iş çalıştırdığından sırayla koşarlar.
      Sağlık özeti hâlâ uyarı veriyorsa (hizmet henüz toparlanmamış olabilir) yalnız o özetin okuması RETRY_MS aralıklarıyla yeniden koşar. */
@@ -185,7 +185,7 @@ export function initJobs(hooks) {
           if (dropped()) return;
         }
         const r = await refreshServer(server);
-        if (failed) { toast(`${server}: durum okunamadı; ayrıntı Günlükler sayfasında`); return; }
+        if (failed) { toast(`${server}: durum okunamadı; ayrıntı KeyLab kayıtları sayfasında`); return; }
         todo = ailing((r.packages || []).find(x => x.id === pkg), todo);
         if (!todo.length) { toast(`${server}: ✔ durum güncellendi`); return; }
         if (round >= RETRY_MS.length) { toast(`${server}: durum güncellendi; sağlık özetinde uyarı sürüyor`); return; }
@@ -193,7 +193,7 @@ export function initJobs(hooks) {
         toast(`${server}: sağlık henüz toparlanmadı; birazdan yeniden okunacak`);
       }
     } catch (err) {
-      if (!dropped()) toast(`${server}: durum kendiliğinden okunamadı (${err.message}); "Kontrol et" ile okuyun`);
+      if (!dropped()) toast(`${server}: durum kendiliğinden okunamadı (${err.message}); "Sunucudan oku" ile yeniden deneyin`);
     } finally { if (!dropped()) autoReading.delete(key); }
   }
 
@@ -231,9 +231,9 @@ export function initJobs(hooks) {
       }
       if (!ran) return;
       await refreshServer(server);
-      if (!dropped()) toast(failed ? `${server}: durum okunamadı; ayrıntı Günlükler sayfasında` : `${server}: ✔ durum güncellendi`);
+      if (!dropped()) toast(failed ? `${server}: durum okunamadı; ayrıntı KeyLab kayıtları sayfasında` : `${server}: ✔ durum güncellendi`);
     } catch (err) {
-      if (!dropped() && err.status !== 409) toast(`${server}: durum kendiliğinden okunamadı (${err.message}); "Kontrol et" ile okuyun`); // 409: sunucu başka işle meşgul
+      if (!dropped() && err.status !== 409) toast(`${server}: durum kendiliğinden okunamadı (${err.message}); "Sunucudan oku" ile yeniden deneyin`); // 409: sunucu başka işle meşgul
     } finally { if (!dropped()) sessionDue.delete(server); }
   }
   // kullanıcının görevi: süren okuma biter, kalanlar görevden sonraya kalır
@@ -280,7 +280,7 @@ export function initJobs(hooks) {
   async function serverTaskDone(d) {
     if (d.action === "remove") {
       const wanted = getRemoval(), purge = wanted.name === d.server && wanted.purge;
-      if (d.code === 0 && purge) { try { await json("/api/server-purge", { name: d.server }); } catch (e) { toast("Günlükler silinemedi: " + e.message); } }
+      if (d.code === 0 && purge) { try { await json("/api/server-purge", { name: d.server }); } catch (e) { toast("KeyLab kayıtları silinemedi: " + e.message); } }
       await load();
       if (d.code !== 0) { toast(`${d.server}: ✖ silme başarısız (çıkış kodu ${d.code}); ayrıntı terminal sekmesinde`); return; }
       appState.srvName = ""; appState.srv = null; showView("servers");
@@ -437,7 +437,7 @@ export function initJobs(hooks) {
       const chips = all.slice(i + 1).filter(l => /^\s{2}[A-Za-z0-9_]+=/.test(l)).map(l => `<span class="chip">${esc(l.trim())}</span>`).join("");
       if (chips) $("#run-result").innerHTML = `<div class="small muted sj-4e420a">Sonuç</div><div class="chips">${chips}</div>`;
     }
-    if (!ok) $("#run-result").insertAdjacentHTML("beforeend", `<div class="notice danger sj-d2c171"><span class="ico" aria-hidden="true">✕</span><div>Eylem başarısız oldu. Ayrıntı için yukarıdaki çıktıya bakın; tam günlük <b>Günlükler</b> sayfasında.</div></div>`);
+    if (!ok) $("#run-result").insertAdjacentHTML("beforeend", `<div class="notice danger sj-d2c171"><span class="ico" aria-hidden="true">✕</span><div>Eylem başarısız oldu. Ayrıntı için yukarıdaki çıktıya bakın; tam günlük <b>KeyLab kayıtları</b> sayfasında.</div></div>`);
     $("#run-close").hidden = false; $("#run-close").textContent = "Kapat";
     // kartları yenile (sonuç dosyaları motor tarafından yazıldı)
     if (runMode === "upgrade") { if (appState.view === "packages") { await loadPackages(); checkUpdatesUI(); } load(); return; }

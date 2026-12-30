@@ -13,7 +13,7 @@
     tr: {
       nav_general: "Genel", nav_security: "Güvenlik", nav_system: "Sistem",
       nav_dash: "Pano", nav_servers: "Sunucular", nav_packages: "Paketler",
-      nav_lynis: "Lynis denetimi", nav_srvlogs: "Sunucu logları", nav_logs: "Günlükler", nav_settings: "Ayarlar",
+      nav_lynis: "Lynis denetimi", nav_srvlogs: "Sunucu logları", nav_logs: "KeyLab kayıtları", nav_settings: "Ayarlar",
       nav_compare: "Karşılaştır",
       nav_reports: "Raporlar",
       search_ph: "Sunucu, paket ara…",
@@ -139,7 +139,7 @@
     en: {
       nav_general: "General", nav_security: "Security", nav_system: "System",
       nav_dash: "Dashboard", nav_servers: "Servers", nav_packages: "Packages",
-      nav_lynis: "Lynis audit", nav_srvlogs: "Server logs", nav_logs: "Logs", nav_settings: "Settings",
+      nav_lynis: "Lynis audit", nav_srvlogs: "Server logs", nav_logs: "KeyLab logs", nav_settings: "Settings",
       nav_compare: "Compare",
       nav_reports: "Reports",
       search_ph: "Search servers, packages…",

@@ -20,7 +20,7 @@
     const G = { page: L("Sayfalar", "Pages"), srv: L("Sunucular", "Servers"), act: L("Sunucu eylemleri", "Server actions"), cmd: L("Komutlar", "Commands") };
     [["dash", "Pano", "Dashboard", "ana sayfa home"], ["servers", "Sunucular", "Servers", "liste"], ["packages", "Paketler", "Packages", "components"],
      ["compare", "Karşılaştır", "Compare", "drift fark matris"], ["reports", "Raporlar", "Reports", "rapor yazdir pdf"], ["lynis", "Lynis denetimi", "Lynis audit", "guvenlik skor"],
-     ["srvlogs", "Sunucu logları", "Server logs", "log giris fail2ban hata journal"], ["logs", "Günlükler", "Logs", "log kayit"], ["settings", "Ayarlar", "Settings", "tema dil yedek kilit vurgu"], ["add", "Sunucu ekle", "Add server", "yeni ssh config ice aktar"]]
+     ["srvlogs", "Sunucu logları", "Server logs", "log giris fail2ban hata journal"], ["logs", "KeyLab kayıtları", "KeyLab logs", "log kayit gunluk"], ["settings", "Ayarlar", "Settings", "tema dil yedek kilit vurgu"], ["add", "Sunucu ekle", "Add server", "yeni ssh config ice aktar"]]
       .forEach(([v, tr, en, k]) => add(G.page, L(tr, en), "", k, () => hooks.showView(v)));
     for (const s of home.servers) {
       const addr = s.valid ? `${s.user}@${s.host}:${s.port}` : "";
@@ -30,7 +30,7 @@
       if (!s.valid) continue;
       add(G.act, `${s.name} · ${L("Terminal", "Terminal")}`, L("gömülü ssh", "embedded ssh"), "ssh baglan shell", () => window.KeyLabTerminal.open(s.name));
       add(G.act, `${s.name} · Lynis`, L("denetim sonuçları", "audit results"), "guvenlik", () => hooks.goLynis(s.name, ""));
-      add(G.act, `${s.name} · ${L("Günlükler", "Logs")}`, "", "log kayit", () => hooks.goLogs(s.name));
+      add(G.act, `${s.name} · ${L("KeyLab kayıtları", "KeyLab logs")}`, "", "log kayit gunluk", () => hooks.goLogs(s.name));
     }
     add(G.cmd, L("Dili değiştir (TR/EN)", "Switch language (TR/EN)"), "", "language dil turkce english", () => $("#lang-btn").click());
     add(G.cmd, L("Temayı değiştir", "Change theme"), "", "tema koyu acik dark light", () => $("#theme-btn").click());

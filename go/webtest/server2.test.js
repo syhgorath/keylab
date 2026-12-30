@@ -78,9 +78,9 @@ test("değişken kartı: boş durum; ayarlı/eksik/varsayılan rozetleri, uzun a
 
 /* ---------------- Son durum kartı (utility durum) ---------------- */
 const durum = (keys, extra = {}) => d => { Object.assign(act(d, "utility", "durum"), { keys, lastTime: "2026-11-10T11:00:00Z", lastResult: "ok", ...extra }); };
-test("son durum: durum eylemi yoksa kart yok; hiç çalışmadıysa 'henüz okunmadı' + 'Durumu oku'", async () => {
+test("son durum: durum eylemi yoksa kart yok; hiç çalışmadıysa 'henüz okunmadı' + 'Sunucudan oku'", async () => {
   let h = await open("#s=web1&p=utility", d => { pkg(d, "utility").actions = pkg(d, "utility").actions.filter(a => a.id !== "durum"); }); assert.equal(h.$(".st-card"), null); h.close();
-  h = await open("#s=web1&p=utility"); const c = txt(h, ".st-card"); assert.match(c, /henüz okunmadı/); assert.match(c, /Durumu oku/); assert.match(c, /durum eylemi henüz çalıştırılmadı/); assert.ok(h.$('.st-card [data-run="utility|durum"]')); h.close();
+  h = await open("#s=web1&p=utility"); const c = txt(h, ".st-card"); assert.match(c, /henüz okunmadı/); assert.match(c, /Sunucudan oku/); assert.match(c, /durum eylemi henüz çalıştırılmadı/); assert.ok(h.$('.st-card [data-run="utility|durum"]')); h.close();
 });
 
 test("son durum: kutular, NTP senkron tonları, sapma tonu, 'Diğer değerler', yaş ve başarısızlık rozeti", async () => {
@@ -88,7 +88,7 @@ test("son durum: kutular, NTP senkron tonları, sapma tonu, 'Diğer değerler', 
   const tiles = h.$$(".st-tile").map(t => t.textContent.replace(/\s+/g, " ").trim());
   assert.deepEqual(tiles, ["Sistem dili (LANG)tr_TR.UTF-8", "Saat dilimiEurope/Istanbul", "NTP senkronSenkronizeServis: chrony", "NTP kaynağı4 kaynak✓ seçili kaynak var", "Zaman ofseti3.2 msSapma: 12 ms"]);
   assert.ok(h.$$(".st-val")[2].classList.contains("ok")); assert.ok(h.$$(".st-val")[4].classList.contains("ok"));
-  assert.match(txt(h, ".st-more summary"), /Diğer değerler \(4\)/); assert.match(txt(h, ".st-more"), /ekstra: 1/); assert.match(txt(h, ".st-more"), /NTP servisi: chrony/); assert.match(txt(h, ".st-more"), /Sapma: 12/); assert.match(txt(h, ".st-card .st-meta"), /Son kontrol: .* önce/); assert.match(txt(h, ".st-card .st-meta"), /Şimdi yenile/); assert.equal(h.$(".st-card .badge.danger"), null); h.close();
+  assert.match(txt(h, ".st-more summary"), /Diğer değerler \(4\)/); assert.match(txt(h, ".st-more"), /ekstra: 1/); assert.match(txt(h, ".st-more"), /NTP servisi: chrony/); assert.match(txt(h, ".st-more"), /Sapma: 12/); assert.match(txt(h, ".st-card .st-meta"), /Son kontrol: .* önce/); assert.match(txt(h, ".st-card .st-meta"), /Sunucudan oku/); assert.equal(h.$(".st-card .badge.danger"), null); h.close();
   h = await open("#s=web1&p=utility", durum({ ntp_senkron: "no", ntp_servis: "unknown", kaynak_sayisi: "unknown", secili_kaynak: "no", offset_ms: "", sapma_ms: "5000" }, { lastResult: "fail" }));
   assert.ok(h.$$(".st-val")[0] === undefined || true); const t2 = h.$$(".st-tile");
   assert.match(t2[0].textContent, /Senkron değil/); assert.match(t2[0].textContent, /Servis: bilinmiyor/); assert.ok(t2[0].querySelector(".st-val.warn")); assert.match(h.$$(".st-tile").find(t => /NTP kaynağı/.test(t.textContent)).textContent, /—/);

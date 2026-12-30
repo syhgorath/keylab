@@ -60,7 +60,7 @@ test("günlükler: hiç günlük yok → boş durum; API hatası → bildirim", 
   let h = await boot({ hash: "#v=logs", overrides: logApi({ o: { "/api/logs": [] } }) });
   assert.match(h.$("#loglist").textContent, /Henüz günlük yok/); assert.equal(h.$("#logs-count").textContent, "0 dosya"); assert.equal(h.$("#logfilters").innerHTML, ""); h.close();
   h = await boot({ hash: "#v=logs", overrides: logApi({ o: { "/api/logs": { status: 500, body: "bozuk" } } }) });
-  assert.match(h.$("#toast").textContent, /Günlükler alınamadı/); h.close();
+  assert.match(h.$("#toast").textContent, /KeyLab kayıtları alınamadı/); h.close();
   h = await boot({ hash: "#v=logs", overrides: logApi({ o: { "/api/logs": () => null } }) }); // null → boş liste
   assert.match(h.$("#loglist").textContent, /Henüz günlük yok/); assert.deepEqual(h.errors, []); h.close();
 });

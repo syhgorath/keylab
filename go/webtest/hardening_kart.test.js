@@ -71,13 +71,13 @@ test("geri alma şeridi: yalnız sayaç çalışırken durur, her sekmede görü
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("geri alma şeridi: süre dolunca kendiliğinden kaybolur; yarıda kalan uygulamada Onayla değil Durumu oku çıkar", async () => {
+test("geri alma şeridi: süre dolunca kendiliğinden kaybolur; yarıda kalan uygulamada Onayla değil Sunucudan oku çıkar", async () => {
   const h = await open(p => { p.rollback = { until: soon(90), confirm: "rollback_disarm", now: "rollback_now", read: "rollback_status" }; });
   assert.ok(h.$("#srv-rollback"));
   h.win.Date.now = () => NOW + 30000; await h.timers.run(1000); assert.equal(txt(h.$("#srv-rollback [data-left]")), "1:00");
   h.win.Date.now = () => NOW + 90000; await h.timers.run(1000); assert.equal(h.$("#srv-rollback"), null); h.close();
   const m = await open(p => { p.rollback = { until: soon(300), maybe: true, now: "rollback_now", read: "rollback_status" }; });
-  assert.deepEqual(m.$$("#srv-rollback [data-rb]").map(txt), ["Durumu oku", "Şimdi geri al"]); assert.match(txt(m.$("#srv-rollback")), /çalışıyor olabilir/); m.close();
+  assert.deepEqual(m.$$("#srv-rollback [data-rb]").map(txt), ["Sunucudan oku", "Şimdi geri al"]); assert.match(txt(m.$("#srv-rollback")), /çalışıyor olabilir/); m.close();
 });
 
 test("Sertleştirme kartındaki sayaç satırı: yalnız sayaç çalışırken; şeritle aynı süre; süre dolunca kaybolur", async () => {

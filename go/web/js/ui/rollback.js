@@ -13,7 +13,7 @@ export function rollbackLine(p) {
   if (!rollbackOn(p)) return "";
   const r = p.rollback, b = (act, text, cls) => (act ? `<button class="btn sm ${cls}" data-rb="${esc(p.id)}|${esc(act)}" title="${esc(act)}">${text}</button>` : "");
   const text = r.maybe ? "<span>sayaç çalışıyor olabilir</span>" : `<b class="mono" data-left>${clock(left(r.until))}</b> <span>içinde onaylanmazsa geri alınır</span>`;
-  return `<div class="grp-rb" data-rbline data-until="${esc(r.until)}"><span aria-hidden="true">⏱️</span><b>Geri alma</b>${text}<span class="grow"></span><div class="app-btns">${r.maybe ? b(r.read, "Durumu oku", "primary") : b(r.confirm, "Onayla", "primary")}${b(r.now, "Şimdi geri al", "dangerbtn")}</div></div>`;
+  return `<div class="grp-rb" data-rbline data-until="${esc(r.until)}"><span aria-hidden="true">⏱️</span><b>Geri alma</b>${text}<span class="grow"></span><div class="app-btns">${r.maybe ? b(r.read, "Sunucudan oku", "primary") : b(r.confirm, "Onayla", "primary")}${b(r.now, "Şimdi geri al", "dangerbtn")}</div></div>`;
 }
 
 // hooks: { openAction(sunucu, paket, eylem) }  →  { render() } (sunucu sayfası her çizildiğinde)
@@ -47,7 +47,7 @@ export function initRollback({ openAction }) {
         ? `<b>${name}: son uygulama yarıda kaldı.</b> Geri alma sayacı çalışıyor olabilir; çalışıyorsa sunucu kendini önceki hâline döndürür.`
         : `<b>${name}: onay bekleniyor.</b> Onaylamazsanız sunucu en geç <b class="mono" data-left></b> içinde önceki hâline döner.`;
       return `<div class="notice warn rb-strip" data-until="${esc(r.until)}"><span class="ico" aria-hidden="true">⏱</span><div class="rb-text">${text}</div>
-        <div class="app-btns">${r.maybe ? b(r.read, "Durumu oku", "primary") : b(r.confirm, "Onayla", "primary")}${b(r.now, "Şimdi geri al", "dangerbtn")}</div></div>`;
+        <div class="app-btns">${r.maybe ? b(r.read, "Sunucudan oku", "primary") : b(r.confirm, "Onayla", "primary")}${b(r.now, "Şimdi geri al", "dangerbtn")}</div></div>`;
     }).join("");
     $$("#srv-rollback [data-rb]").forEach(el => { el.onclick = () => { const [pkg, act] = el.dataset.rb.split("|"); openAction(appState.srvName, pkg, act); }; });
     tick(); timer = setInterval(tick, 1000);

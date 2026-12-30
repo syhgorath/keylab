@@ -102,7 +102,7 @@
   }
   async function fetchOut(id, n) {
     try { const r = await hooks.json(`/api/run?id=${encodeURIComponent(id)}&from=0`); outCache[n] = (r.text || "").trim().split("\n").slice(-40).join("\n") || L("(çıktı yok)", "(no output)"); }
-    catch (e) { outCache[n] = L("Çıktı bellekte yok (en son 20 iş tutulur); ayrıntı için Günlükler'e bakın.", "Output is no longer in memory (only the last 20 jobs are kept); see Logs."); }
+    catch (e) { outCache[n] = L("Çıktı bellekte yok (en son 20 iş tutulur); ayrıntı için KeyLab kayıtları sayfasına bakın.", "Output is no longer in memory (only the last 20 jobs are kept); see KeyLab logs."); }
   }
 
   let lastBatch = null;

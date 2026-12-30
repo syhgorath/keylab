@@ -22,7 +22,7 @@
         <ol class="ob-steps">
           <li><b>${L("1. Sunucu ekle", "1. Add a server")}</b><span class="muted">${L("IP + kullanıcı ile server.env oluşturulur", "server.env is created from IP + user")}</span></li>
           <li><b>${L("2. SSH anahtarı", "2. SSH key")}</b><span class="muted">${L("ed25519 anahtar üret, ssh-agent'a ekle", "Generate an ed25519 key, add it to ssh-agent")}</span></li>
-          <li><b>${L("3. İlk eylem", "3. First action")}</b><span class="muted">${L("Durumu oku, Lynis ile skorunuzu ölçün", "Read the status, measure your score with Lynis")}</span></li>
+          <li><b>${L("3. İlk eylem", "3. First action")}</b><span class="muted">${L("Sunucudan okuyun, Lynis ile skorunuzu ölçün", "Read the status, measure your score with Lynis")}</span></li>
         </ol>
       </div>
       <div class="ob-actions">
