@@ -195,83 +195,29 @@
       <button aria-selected="false" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
     <div id="srv-body" role="tabpanel">
-      <div class="card hero-card">
-        <div class="hero-top">
-          <div>
-            <div class="hero-kicker">
-              "Lynis skoru — web1"
-              <span aria-hidden="true" class="hero-sep">
-              <span class="muted">
-                "Son denetim: 2026-11-10"
-            <div class="hero-score">
-              <b>
-                "74"
-              <span class="hero-of">
-                "/ 100"
-              <span class="badge warn" title="KeyLab ölçeği: 80+ iyi, 60–79 orta, 60 altı zayıf">
-                "orta seviye"
-          <div class="hero-side">
-            <div class="hero-meta">
-              <b>
-                "Toplam 3 ölçüm"
-              <span class="muted">
-                "Önceki: 68 (▲ +6)"
-            <button class="btn" data-write="linux-hardening|audit">
-              "Yeniden denetle"
-        <div class="st-grid hero-tiles">
-          <div class="st-tile">
-            <div class="st-label">
-              "Uyarı"
-            <div class="st-val warn">
-              "1"
-          <div class="st-tile">
-            <div class="st-label">
-              "İyileştirme önerisi"
-            <div class="st-val">
-              "12"
-          <div class="st-tile">
-            <div class="st-label">
-              "Son denetim"
-            <div class="st-val">
-              "2026-11-10"
-        <div class="chartbox hero-chart">
-          <svg aria-label="Lynis skoru geçmişi: 61, 68, 74" role="img" viewBox="0 0 630 190">
-            <line class="gl" x1="30" x2="620" y1="168" y2="168">
-            <text class="axis" text-anchor="end" x="24" y="171">
-              "0"
-            <line class="gl" x1="30" x2="620" y1="128.5" y2="128.5">
-            <text class="axis" text-anchor="end" x="24" y="131.5">
-              "25"
-            <line class="gl" x1="30" x2="620" y1="89" y2="89">
-            <text class="axis" text-anchor="end" x="24" y="92">
-              "50"
-            <line class="gl" x1="30" x2="620" y1="49.5" y2="49.5">
-            <text class="axis" text-anchor="end" x="24" y="52.5">
-              "75"
-            <line class="gl" x1="30" x2="620" y1="10" y2="10">
-            <text class="axis" text-anchor="end" x="24" y="13">
-              "100"
-            <path class="ar" d="M30,72 L325,61 L620,51 L620,168 L30,168 Z">
-            <polyline class="ln" points="30,72 325,61 620,51">
-            <circle class="pt" cx="30" cy="72" r="3">
-              <title>
-                "2026-11-01 · skor 61"
-            <circle class="pt" cx="325" cy="61" r="3">
-              <title>
-                "2026-11-05 · skor 68"
-            <circle class="pt last" cx="620" cy="51" r="4">
-              <title>
-                "2026-11-10 · skor 74"
-            <text class="axis" text-anchor="start" x="30" y="184">
-              "11-01"
-            <text class="axis" text-anchor="end" x="620" y="184">
-              "11-10"
-        <div class="oz-foot oz-foot-row">
+      <div class="card set-line lyn-line">
+        <span aria-hidden="true">
+          "🔍"
+        <b>
+          "Lynis skoru"
+        <span class="lyn-num">
+          <b>
+            "74"
+          <span class="muted">
+            "/100"
+        <span class="badge warn" title="KeyLab ölçeği: 80+ iyi, 60–79 orta, 60 altı zayıf">
+          "orta seviye"
+        <span class="badge warn">
+          "1 uyarı"
+        <span class="badge info">
+          "12 öneri"
+        <span class="small muted">
           <span>
-            "Geçmiş, bu kontrolcüde kayıtlı tüm ölçümleri içerir."
-          <button class="link" data-go-lynis-p="">
-            "Bulguları gör →"
-      <div id="lyn-recs">
+            "Son denetim:"
+          "2026-11-10"
+        <span class="grow">
+        <button class="link" data-go-lynis-p="">
+          "Bulguları gör →"
       <div class="act-section">
         <div class="act-bar">
           <h2>
