@@ -3,7 +3,7 @@
    Kart yalnız durum özetini gösterir; "Ayarlar" penceresi istenen değeri düzenler (Kaydet yalnız bu bilgisayardaki .vars dosyasını yazar) ve altında
    sunucudan SON OKUNAN değeri gösterir. Durumu arka uç hesaplar (pkgsettings.go).
    Kapatma eylemi olan kartta (`…_disable` / `…_kapat`) düğmeler ortak değildir: her ayar kendi Kaydet / Kur / Sunucuda kapat düğmelerini taşır (rowActs).
-   Tek tık: "Kontrol et" okumayı, "Kur" / "Uygula" / "Yükselt" önizleme → eylem → kontrol zincirini doğrudan gömülü terminalde açar (ayrı onay penceresi
+   Tek tık: "Sunucudan oku" okumayı, "Kur" / "Uygula" / "Yükselt" önizleme → eylem → kontrol zincirini doğrudan gömülü terminalde açar (ayrı onay penceresi
    yok; parola ve gereken onaylar terminalde yazılır; jobs.js). Terminal açıkken bu pencere gizlenir, kapanınca geri gelir. Testler: go/webtest/ayar_kart.test.js */
 import { $, $$, esc, json, toast, ago, localTime } from "../lib/util.js";
 import { appState } from "../state.js";
@@ -249,14 +249,14 @@ export function initPkgSettings(hooks) {
     const btn = (a, text, cls, attr, why) => (why ? `<button class="btn sm" disabled title="${esc(why)}">${text}</button>`
       : `<button class="btn sm ${cls}" ${attr} data-action="${esc(a.id)}" title="${esc(a.id)}">${text}</button>`);
     const reads = readsOf(p, c);
-    put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Kontrol et: ${esc(a.id)}` : "Kontrol et", "", "data-check",
+    put($("#set-reads"), reads.map(a => btn(a, reads.length > 1 ? `Sunucudan oku: ${esc(a.id)}` : "Sunucudan oku", "", "data-check",
       a.runnable || a.terminal ? "" : a.reason || "şimdi çalıştırılamaz")).join(""));
     const ownFlows = rowsApart(c) && c.rows.some(x => (x.flow || []).length); // ayar kendi akışını bildirmiş: adımlar her ayarın altında yazar
     const inFlow = a => (c.flow || []).includes(a.id) || ownFlows && c.rows.some(x => (x.flow || []).includes(a.id));
     const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : isUp(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : a.askAfter ? "Önizle ve hepsini uygula" : "Uygula");
     // kutuya yazılmış ama kaydedilmemiş değer eksik sayılmaz: düğme önce kaydeder (chain). Ayarı kendi düğmesiyle uygulanan kartta yalnız o ayar kaydedilir.
     const lacks = (a, only) => { const typed = dirty(only).filter(el => ctlValue(el) !== "").map(el => el.dataset.var); return (a.missingVars || []).filter(v => !typed.includes(v)); };
-    const missing = (a, only) => { const l = lacks(a, only); return l.length ? `gerekli değişken eksik: ${l.join(", ")}` : isUp(a.id) && inst === "?" ? "kurulu mu bilinmiyor: önce Kontrol et" : ""; };
+    const missing = (a, only) => { const l = lacks(a, only); return l.length ? `gerekli değişken eksik: ${l.join(", ")}` : isUp(a.id) && inst === "?" ? "kurulu mu bilinmiyor: önce Sunucudan oku" : ""; };
     const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
       return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
     const actBtns = (list, off, why = () => "") => list.map(a => btn(a, list.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a),
@@ -285,7 +285,7 @@ export function initPkgSettings(hooks) {
     const list = applies.filter(a => isOff(a.id) || !wantOff);
     const why = a => (isOff(a.id) ? (known === "false" ? "sunucuda zaten kapalı" : "") : noSeq ? "önce vuruş dizisini kaydedin" : "");
     const seq = !k ? "" : `<div class="set-have"><span class="small muted">Vuruş dizisi:</span>${noSeq ? "<b>kayıtlı değil</b>" : `<span class="mono">${esc(k.hint || "kayıtlı")}</span>`}
-        <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>${noSeq ? '<div class="small muted">Sunucuda zaten kuruluysa onun dizisini girin, sonra Kontrol et ile doğrulayın.</div>' : ""}`;
+        <button class="btn sm" data-seqset>${noSeq ? "Diziyi gir…" : "Değiştir…"}</button>${noSeq ? "" : `<button class="btn sm" data-seqdrop${on ? ' disabled title="Sunucu hâlâ vuruş istiyor: önce Sunucuda kapat"' : ""}>${cur.dropAsked ? "Emin misiniz? Tekrar tıklayın" : "Diziyi sil"}</button>`}</div>${noSeq ? '<div class="small muted">Sunucuda zaten kuruluysa onun dizisini girin, sonra Sunucudan oku ile doğrulayın.</div>' : ""}`;
     // sunucuda KeyLab dışında ya da başka bilgisayardan kurulmuş 2FA: KeyLab kodu soracağını bilmeden giremez, bu yüzden önce işaretlenir, sonra okunur
     const have = x.twofa && !known && !(appState.srv.session || {}).twofa && x.readAction
       ? `<div class="set-have"><span class="small muted">Bu sunucuda iki adımlı giriş zaten var mı?</span><button class="btn sm" data-have2fa="${esc(x.readAction)}">Zaten kurdum</button></div>` : "";

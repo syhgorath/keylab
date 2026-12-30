@@ -1,7 +1,7 @@
 "use strict";
 /* Paket ayar kartları ve ayar penceresi (component.json "settings" / "setting_cards"). Kart yalnız durum özetini gösterir; pencerede istenen değer
    düzenlenir (Kaydet yalnız .vars dosyasını yazar) ve altında sunucudan okunan değer durur. Durum arka uçtan gelir (pkgsettings.go).
-   Tek tık: Kontrol et ve Kur / Uygula / Yükselt gömülü terminalde açılır (ayrı onay penceresi yok). */
+   Tek tık: Sunucudan oku ve Kur / Uygula / Yükselt gömülü terminalde açılır (ayrı onay penceresi yok). */
 process.env.TZ = "UTC";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -118,7 +118,7 @@ test("pencere: istenen değer kutuda, sunucudaki değer ve durum altında; seçe
   assert.match(txt(field(h, "platform")), /okunamaz.*bu sunucuda okunamıyor/);
   const opts = h.$("#set-body .set-optbox");
   assert.deepEqual([...opts.querySelectorAll(".set-opt")].map(o => o.dataset.set), ["adim"]); assert.doesNotMatch(txt(opts), /okunamaz/);
-  assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Uygula"]);
+  assert.deepEqual(btns(h), ["Sunucudan oku", "Kaydet", "Uygula"]);
   assert.ok(btn(h, "Kaydet").disabled); assert.ok(!btn(h, "Uygula").disabled, "önizleme önkoşulu aranmaz: zincirin içinde");
   assert.equal(btn(h, "Uygula").dataset.action, "ntp_ayarla");
   await h.click("#set-x"); assert.ok(!isOpen(h));
@@ -133,7 +133,7 @@ test("değişiklik: Kaydet açılır; sayfa tazelenince yazılan silinmez, durum
   await openCard(h, "saat");
   await edit(h, "v_kaynak", "yeni.example.org");
   assert.ok(!btn(h, "Kaydet").disabled);
-  assert.ok(!btn(h, "Uygula").disabled, "Uygula önce kendisi kaydeder"); assert.ok(!btn(h, "Kontrol et").disabled);
+  assert.ok(!btn(h, "Uygula").disabled, "Uygula önce kendisi kaydeder"); assert.ok(!btn(h, "Sunucudan oku").disabled);
   h.w.settings[0].status = "match"; h.w.settings[0].desired = ["a"]; h.w.settings[0].actual = ["a"];
   await h.click('#srv-tabs [data-p="linux-hardening"]'); await h.click('#srv-tabs [data-p="utility"]');
   h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server: "web1", pkg: "utility", action: "preview", code: 0 } })); await h.settle();
@@ -148,10 +148,10 @@ test("düğmeler yerinde kalır: kutudan çıkışta gelen 'change' ve sayfa taz
   const h = await open();
   await openCard(h, "saat");
   await edit(h, "v_kaynak", "yeni.example.org");
-  const save = btn(h, "Kaydet"), check = btn(h, "Kontrol et");
+  const save = btn(h, "Kaydet"), check = btn(h, "Sunucudan oku");
   ctl(h, "v_kaynak").dispatchEvent(new h.win.Event("change", { bubbles: true })); await h.settle();
   h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server: "web1", pkg: "utility", action: "preview", code: 0 } })); await h.settle();
-  assert.equal(btn(h, "Kaydet"), save); assert.equal(btn(h, "Kontrol et"), check);
+  assert.equal(btn(h, "Kaydet"), save); assert.equal(btn(h, "Sunucudan oku"), check);
   await h.click(save); assert.equal(h.w.posts.length, 1); h.close();
 });
 
@@ -209,10 +209,10 @@ test("kaydedilmemiş değişiklikle kapatma ikinci tıklama ister; Esc de aynı"
 const tasks = h => h.calls.filter(c => c.method === "POST" && c.path === "/api/term/task").map(c => { const { rows, cols, ...x } = JSON.parse(JSON.stringify(c.body)); return x; });
 const termOpen = h => h.$("#termmodal").classList.contains("open");
 
-test("Kontrol et: ayrı onay penceresi olmadan doğrudan terminalde açılır; ayar penceresi gizlenir", async () => {
+test("Sunucudan oku: ayrı onay penceresi olmadan doğrudan terminalde açılır; ayar penceresi gizlenir", async () => {
   const h = await open();
   await openCard(h, "saat");
-  await h.click(btn(h, "Kontrol et"));
+  await h.click(btn(h, "Sunucudan oku"));
   assert.deepEqual(tasks(h), [{ server: "web1", package: "utility", action: "ntp_durum" }]);
   assert.ok(termOpen(h)); assert.ok(!h.$("#runmodal").classList.contains("open"));
   assert.ok(modal(h).classList.contains("behind")); assert.ok(isOpen(h));
@@ -247,7 +247,7 @@ test("zincir başlatılamazsa söylenir; yıkıcı ve adlı düğmeler; eksik de
     const base = p.actions.find(a => a.id === "ntp_ayarla");
     p.actions.push({ ...base, id: "nginx_kur" }, { ...base, id: "nginx_yukselt", destructive: true, effects: ["destructive"] });
   } });
-  await openCard(k, "saat"); assert.deepEqual(btns(k), ["Kontrol et", "Kaydet", "Kur", "Yükselt"]);
+  await openCard(k, "saat"); assert.deepEqual(btns(k), ["Sunucudan oku", "Kaydet", "Kur", "Yükselt"]);
   assert.ok(btn(k, "Yükselt").classList.contains("dangerbtn")); await k.click(btn(k, "Yükselt"));
   assert.deepEqual(tasks(k), [{ server: "web1", package: "utility", action: "nginx_yukselt", chain: true }]); k.close();
   const e = await open({ f: p => { p.actions.find(a => a.id === "ntp_ayarla").missingVars = ["v_zorunlu"]; } });
@@ -277,7 +277,7 @@ test("kapatma eylemi olan kartta her ayarın kendi düğmeleri var; altta ortak 
   const h = await korumaOpen();
   assert.deepEqual(acts(h, "totp"), ["Kaydet (kapalı)", "Kur", "Sunucuda kapat"]);
   assert.deepEqual(acts(h, "knock"), ["Değiştir…", "Diziyi sil (kapalı)", "Kaydet (kapalı)", "Kur", "Sunucuda kapat"]);
-  assert.deepEqual(btns(h), ["Kontrol et"]); assert.equal(txt(h.$("#set-acts [data-flow]")), "Kur sırasıyla: preview → x_apply");
+  assert.deepEqual(btns(h), ["Sunucudan oku"]); assert.equal(txt(h.$("#set-acts [data-flow]")), "Kur sırasıyla: preview → x_apply");
   assert.equal(act(h, "totp", "Sunucuda kapat").dataset.action, "x_disable"); assert.equal(act(h, "knock", "Sunucuda kapat").dataset.action, "x_knock_disable");
   assert.ok(act(h, "knock", "Sunucuda kapat").classList.contains("dangerbtn"), "kapatma düğmesi Kur ile aynı görünmez"); assert.ok(act(h, "knock", "Kur").classList.contains("primary"));
   assert.match(txt(field(h, "totp").querySelector('[data-live="have"]')), /Sunucuda:\s*açık/); assert.match(txt(field(h, "knock")), /Vuruş dizisi:\s*7••1/);
@@ -345,7 +345,7 @@ test("vuruş dizisi: yokken Kur kapalı ve girme düğmesi formu açar; silme ik
 test("ayrı düğmeli kartta seçenek satırları alttaki ortak Kaydet ile yazılır; aynı adlı iki kapatma eylemi adıyla", async () => {
   const h = await korumaOpen({ totp: { applyVia: ["x_apply", "x_disable", "x_knock_disable"] }, extra: [set("sec", "unreadable", { desired: ["true"], readAction: "" })], vars: [V("v_sec", { type: "bool", default: "true" })] });
   assert.deepEqual(acts(h, "totp").slice(2), ["Sunucuda kapat: x_disable", "Sunucuda kapat: x_knock_disable"]);
-  assert.deepEqual(btns(h), ["Kontrol et", "Kaydet"]); await edit(h, "v_sec", false); await h.click("#set-acts [data-save]");
+  assert.deepEqual(btns(h), ["Sunucudan oku", "Kaydet"]); await edit(h, "v_sec", false); await h.click("#set-acts [data-save]");
   assert.deepEqual(h.w.posts.map(p => [p.name, p.value]), [["v_sec", "false"]]); h.close();
 });
 
@@ -394,10 +394,10 @@ test("üstte ortak iletişim penceresi (ör. Python denetimi) varken Esc yalnız
 
 test("yönetilmeyen kartta uygulama düğmesi yok; birden çok uygulama eylemi adıyla; eskimiş okuma kartta uyarılır", async () => {
   const h = await open({ settings: [set("kaynak", "unmanaged", { readAction: "ntp_durum" })] });
-  await openCard(h, "saat"); assert.deepEqual(btns(h), ["Kontrol et", "Kaydet"]); h.close();
+  await openCard(h, "saat"); assert.deepEqual(btns(h), ["Sunucudan oku", "Kaydet"]); h.close();
   const iki = await open({ settings: [set("kaynak", "match", { desired: ["a"], actual: ["a"], stale: true }), set("adim", "drift", { desired: ["2"], applyVia: ["apply"] })] });
   assert.deepEqual([...cardEl(iki, "saat").querySelectorAll(".app-title .badge")].map(txt), ["1 sapma", "güncel olmayabilir"]);
-  await openCard(iki, "saat"); assert.deepEqual(btns(iki), ["Kontrol et", "Kaydet", "Uygula: ntp_ayarla", "Uygula: apply"]); iki.close();
+  await openCard(iki, "saat"); assert.deepEqual(btns(iki), ["Sunucudan oku", "Kaydet", "Uygula: ntp_ayarla", "Uygula: apply"]); iki.close();
 });
 
 const H = (label, value, state, unit) => ({ label, value, state, unit });
@@ -421,14 +421,14 @@ test("sağlık özeti kartta ve pencerede: sözcükler okunur yazılır, birim e
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("sağlık yoksa nedeni yazılır; özetin okuma eylemi 'Kontrol et' ile çalıştırılabilir; eskimiş özet uyarılır", async () => {
+test("sağlık yoksa nedeni yazılır; özetin okuma eylemi 'Sunucudan oku' ile çalıştırılabilir; eskimiş özet uyarılır", async () => {
   const only = [set("adim", "unreadable", { desired: ["true"], readAction: "" })].concat(SETTINGS.slice(3));
   const h = await open({ settings: only, cards: healthCards({ note: "son okuma başarısız", stale: true }, []) });
   assert.match(txt(cardEl(h, "saat")), /Sağlık bilgisi: son okuma başarısız.*Son okuma: henüz okunmadı/);
   assert.deepEqual([...cardEl(h, "saat").querySelectorAll(".app-title .badge")].map(txt), ["güncel olmayabilir"]);
   await openCard(h, "saat");
   assert.match(txt(h.$("#set-health")), /son okuma başarısız/);
-  assert.equal(btn(h, "Kontrol et").dataset.action, "ntp_durum"); h.close();
+  assert.equal(btn(h, "Sunucudan oku").dataset.action, "ntp_durum"); h.close();
 });
 
 test("sağlık metni HTML olarak yorumlanmaz", async () => {
@@ -464,7 +464,7 @@ test("sunucuda yok: ayrı durum, sapma sayılmaz; kurmak için uygulama düğmes
   await openCard(h, "saat");
   assert.equal(txt(field(h, "kaynak").querySelector('[data-live="state"]')), "sunucuda yok");
   assert.match(txt(field(h, "kaynak").querySelector('[data-live="have"]')), /Sunucuda:\s*—/);
-  assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Uygula"]); h.close();
+  assert.deepEqual(btns(h), ["Sunucudan oku", "Kaydet", "Uygula"]); h.close();
 });
 
 test("uygulanmaz: karşılaştırılmaz, sapma sayılmaz; yanında uyumlu ayar varsa kart uyumlu kalır", async () => {
@@ -503,7 +503,7 @@ const runs = h => h.calls.filter(c => c.path === "/api/run" && c.method === "POS
 const fakeRun = (opts = {}) => { let n = 0, polls = 0; return (u, { method }) => method === "POST" ? { id: "j" + ++n } : { done: ++polls > (opts.busy || 0), exit: opts.exit || 0, next: 0 }; };
 const toastText = h => h.$("#toast").textContent;
 
-test("uygulama bitince: kısa beklemeden sonra okumalar sırayla koşar, sayfa yenilenir, 'Kontrol et' gerekmez", async () => {
+test("uygulama bitince: kısa beklemeden sonra okumalar sırayla koşar, sayfa yenilenir, 'Sunucudan oku' gerekmez", async () => {
   const h = await open({ run: fakeRun({ busy: 2 }) });
   await exitEvent(h, "ntp_ayarla");
   assert.match(toastText(h), /✔ ntp_ayarla/); await advance(h, 4000); assert.deepEqual(runs(h), [], "hizmet toparlanmadan okunmaz");
@@ -536,7 +536,7 @@ test("kendiliğinden okuma: art arda iki bitiş tek okuma; başlatılamazsa ya d
   assert.equal(runs(h).length, 1); h.close();
   const dolu = await open({ run: { status: 409, body: "bu sunucuda zaten çalışan bir eylem var" } });
   await exitEvent(dolu, "ntp_ayarla"); await advance(dolu, 5000);
-  assert.equal(runs(dolu).length, 1); assert.match(toastText(dolu), /durum kendiliğinden okunamadı \(bu sunucuda zaten çalışan bir eylem var\); "Kontrol et" ile okuyun/); dolu.close();
+  assert.equal(runs(dolu).length, 1); assert.match(toastText(dolu), /durum kendiliğinden okunamadı \(bu sunucuda zaten çalışan bir eylem var\); "Sunucudan oku" ile yeniden deneyin/); dolu.close();
   const bozuk = await open({ run: fakeRun({ exit: 4 }) });
   await exitEvent(bozuk, "ntp_ayarla"); await advance(bozuk, 5000); await advance(bozuk, 700); await advance(bozuk, 700);
   assert.equal(runs(bozuk).length, 2, "biri başarısız olsa da diğeri okunur"); assert.match(toastText(bozuk), /durum okunamadı/); bozuk.close();
@@ -807,7 +807,7 @@ test("Yükselt: kurulu değilse çizilmez, hiç okunmadıysa kapalı durur, kuru
       } });
     await openCard(h, "nginx"); return h;
   };
-  let h = await at("hayir"); assert.deepEqual(btns(h), ["Kontrol et", "Kaydet", "Kur"]); h.close();
-  h = await at(""); assert.ok(btn(h, "Yükselt").disabled); assert.match(btn(h, "Yükselt").title, /önce Kontrol et/); assert.ok(!btn(h, "Kur").disabled); h.close();
+  let h = await at("hayir"); assert.deepEqual(btns(h), ["Sunucudan oku", "Kaydet", "Kur"]); h.close();
+  h = await at(""); assert.ok(btn(h, "Yükselt").disabled); assert.match(btn(h, "Yükselt").title, /önce Sunucudan oku/); assert.ok(!btn(h, "Kur").disabled); h.close();
   for (const on of ["evet", "durmus"]) { h = await at(on); assert.ok(!btn(h, "Yükselt").disabled, on); h.close(); }
 });

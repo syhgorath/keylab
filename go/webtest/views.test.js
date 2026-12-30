@@ -37,7 +37,7 @@ const driftVars = u => {
 test("Karşılaştır", t => page(t, "compare", { hash: "#v=compare", overrides: { "/api/vars": driftVars } }));
 test("Raporlar", t => page(t, "reports", { hash: "#v=reports" }));
 test("Lynis", t => page(t, "lynis", { hash: "#v=lynis" }));
-test("Günlükler", t => page(t, "logs", { hash: "#v=logs" }));
+test("KeyLab kayıtları", t => page(t, "logs", { hash: "#v=logs" }));
 test("Ayarlar", t => page(t, "settings", { hash: "#v=settings" }));
 test("Sunucu ekle", t => page(t, "add", { hash: "#v=add" }));
 test("Sunucu sayfası: özet", t => page(t, "server-web1", { hash: "#s=web1" }));

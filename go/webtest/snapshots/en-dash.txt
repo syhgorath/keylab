@@ -722,7 +722,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Sources"
+          "Folders and version"
         <span class="hint">
           "read-only"
       <div class="card-body tight" id="set-paths">
@@ -810,7 +810,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Logs"
+          "KeyLab logs"
         <div class="spacer">
         <span class="hint" id="logs-count">
       <div class="card-body sx-100841" id="logfilters">

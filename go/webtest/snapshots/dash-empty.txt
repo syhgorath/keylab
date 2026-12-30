@@ -23,7 +23,7 @@
             <b>
               "3. İlk eylem"
             <span class="muted">
-              "Durumu oku, Lynis ile skorunuzu ölçün"
+              "Sunucudan okuyun, Lynis ile skorunuzu ölçün"
       <div class="ob-actions">
         <button class="btn primary" id="ob-add" type="button">
           "Sunucu ekle →"
@@ -596,7 +596,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Kaynaklar"
+          "Klasörler ve sürüm"
         <span class="hint">
           "salt okunur"
       <div class="card-body tight" id="set-paths">
@@ -684,7 +684,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Günlükler"
+          "KeyLab kayıtları"
         <div class="spacer">
         <span class="hint" id="logs-count">
       <div class="card-body sx-100841" id="logfilters">

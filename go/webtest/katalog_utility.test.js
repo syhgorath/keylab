@@ -28,7 +28,7 @@ test("birleşik utility: kurulum_durum varsa uygulama kartları çizilir, kurulu
   assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.st), ["on", "on", "off", "off"]);
   const adv = h.$("#srv-body > .adv-card"); assert.equal(adv, h.$("#srv-body").lastElementChild, "katalogun altında tek satır"); assert.equal(adv.open, false); assert.equal(h.$("#store-grid").nextElementSibling, adv);
   for (const s of ["#act-list", ".pk-info", ".vars-card"]) { assert.ok(adv.querySelector(s), s + " Gelişmiş'in içinde"); assert.equal(h.$$("#srv-body " + s).length, 1, s + " bir kez"); }
-  assert.equal(h.$(".gen-card"), null, "utility'de Değişkenler kartı varken Genel ayarlar yinelenmez"); assert.match(txt(h, ".store-read"), /Son durum: .*Durumu yenile/);
+  assert.equal(h.$(".gen-card"), null, "utility'de Değişkenler kartı varken Genel ayarlar yinelenmez"); assert.match(txt(h, ".store-read"), /Son durum: .*Sunucudan oku/);
   assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -61,7 +61,7 @@ test("'Gelişmiş' açıksa sayfa yeniden çizilince (başka sekmeye gidip dön�
 test("'Gelişmiş' içinde kısa bilgiler önce, eylemler en sonda; 'Son durum' İngilizcede de çevrilir", async () => {
   let h = await open(merged); const body = [...h.$(".adv-card .slim-body").children]; assert.ok(body.findIndex(x => x.matches(".pk-top")) < body.findIndex(x => x.matches(".act-section"))); assert.ok(body.at(-1).matches(".act-section"));
   h.close();
-  for (const [at, want] of [[T1, /^Latest status: \d+ d ago · Refresh status$/], ["2026-11-14T10:00:00Z", /^Latest status: just now · Refresh status$/], ["", /^Latest status: not read · Refresh status$/]]) { h = await open(compose(overview(at)), "en"); h.win.KeyLabI18n.translateTree(); assert.match(txt(h, ".store-read"), want); h.close(); }
+  for (const [at, want] of [[T1, /^Latest status: \d+ d ago · Read from server$/], ["2026-11-14T10:00:00Z", /^Latest status: just now · Read from server$/], ["", /^Latest status: not read · Read from server$/]]) { h = await open(compose(overview(at)), "en"); h.win.KeyLabI18n.translateTree(); assert.match(txt(h, ".store-read"), want); h.close(); }
 });
 
 test("'Gelişmiş' kapalıyken eksik zorunlu değer satırda görünür; eksik yoksa rozet yok", async () => {
@@ -170,3 +170,9 @@ test("kartta Parolayı kopyala: yalnız kurulu ve sır bildiren uygulamada; gör
   }
 });
 
+test("adlar: sunucudan okuyan düğme her yerde 'Sunucudan oku', KeyLab'ın kendi kayıt sayfası 'KeyLab kayıtları'; eski adlar arayüzde yok", () => {
+  const fs = require("node:fs"), path = require("node:path"), web = path.join(__dirname, "..", "web"), bad = [];
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => { const f = path.join(d, e.name);
+    if (e.isDirectory()) { if (e.name !== "vendor") walk(f); } else if (/\.(js|html)$/.test(e.name)) for (const old of ["Kontrol et", "Durumu oku", "Durumu yenile", "Şimdi yenile", "Günlükler"]) if (fs.readFileSync(f, "utf8").includes(old)) bad.push(`${e.name}: ${old}`); });
+  walk(web); assert.deepEqual(bad, []);
+});

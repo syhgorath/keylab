@@ -14,7 +14,7 @@ import { initPkgSettings, cardsOf, hasKeySection } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
 //          openTask(sunucu, görev, ipucu?, ek alanlar?) — hazırlık görevi; openCtx(x, y, ad) — sunucu bağlam menüsü; showView, load, renderSrvTree, setHash, stateText;
-//          logs, lynis — Günlükler/Lynis sayfası API'leri }
+//          logs, lynis — KeyLab kayıtları/Lynis sayfası API'leri }
 //   →  { openServer, renderServer, goLogs, goLynis, openEditAddr, resetCatalog }
 export function initServer(hooks) {
   const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis, srvlogs } = hooks;
@@ -186,7 +186,7 @@ export function initServer(hooks) {
         <div class="oz-foot oz-foot-row"><span>${l ? "Ölçüm: " + esc((l.date || "").slice(0, 10)) + (auditStale(s) ? ' <span class="stale-flag" title="Son ölçümden sonra sertleştirme uygulandı; yeniden denetleyin">⚠ güncel değil</span>' : "") : ""}</span>${l ? '<button class="link" data-go-lynis>Raporu gör →</button>' : '<button class="link" data-goto="linux-hardening">Hardening →</button>'}</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Paketler</span><span class="oz-tag">bu USB'de</span></div><div class="oz-body">${pkgRows}</div></div>
       <div class="card oz-card"><div class="oz-top"><span class="oz-title">Son işlemler</span></div><div class="oz-body">${rec}</div>
-        <div class="oz-foot oz-foot-row">${appState.srv.logs ? `<button class="link" data-go-srvlogs>${logsLine(appState.srv.logs)}</button>` : "<span></span>"}<button class="link" data-go-logs>Bu sunucunun günlükleri →</button></div></div>
+        <div class="oz-foot oz-foot-row">${appState.srv.logs ? `<button class="link" data-go-srvlogs>${logsLine(appState.srv.logs)}</button>` : "<span></span>"}<button class="link" data-go-logs>KeyLab kayıtları →</button></div></div>
     </div>
     <div class="card prep-card"><div class="prep-head"><div><h2>Bağlantı hazırlığı</h2><div class="small muted">Her adım isteğe bağlıdır ve yeniden yapılabilir.</div></div><span class="prep-count" title="${useVault ? "Anahtar, ajan ve şifreli kasadaki passphrase" : "Anahtar, ajan, Keychain parolası"}${knockOn ? " ve knock" : ""} sayılır; ssh-copy-id sayılmaz">${done}/${steps.length} adım hazır</span></div>
       <div class="prep-list">${prep}${test}</div></div>`;
@@ -208,7 +208,7 @@ export function initServer(hooks) {
   }
 
   /* ---------------- Süzgeçli geçişler ve bağlantı bilgisi ---------------- */
-  // Günlükler sayfasını yalnızca bu sunucunun günlükleri süzülmüş olarak aç.
+  // KeyLab kayıtları sayfasını yalnızca bu sunucunun günlükleri süzülmüş olarak aç.
   const goLogs = server => logs.go(server);
   // Lynis sayfasını bu sunucu seçili ve (verilmişse) bulgu türü süzülmüş olarak aç.
   const goLynis = (server, kind) => lynis.go(server, kind);
@@ -285,7 +285,7 @@ export function initServer(hooks) {
     if (!a) return "";
     const attr = actBtnAttr(a, p), k = a.keys || {}, has = Object.keys(k).length > 0;
     const stale = a.lastTime && p.actions.some(x => (x.effects || []).length > 0 && x.lastTime && Date.parse(x.lastTime) > Date.parse(a.lastTime));
-    const btn = attr ? `<button class="link" ${attr}>${has ? "Şimdi yenile" : "Durumu oku"}</button>` : "";
+    const btn = attr ? `<button class="link" ${attr}>Sunucudan oku</button>` : "";
     const head = `<div class="oz-top"><span class="oz-title">Son durum</span><span class="st-meta">${a.lastTime ? `Son kontrol: ${esc(ago(a.lastTime))} önce` : "henüz okunmadı"}${a.lastResult === "fail" ? ' <span class="badge danger">son çalıştırma başarısız</span>' : ""}${stale ? ' <span class="badge warn" title="Bu okumadan sonra bu sunucuda değişiklik yapan bir eylem çalıştı.">güncel olmayabilir</span>' : ""}${btn ? " · " + btn : ""}</span></div>`;
     if (!has) return `<div class="card st-card">${head}<div class="small muted">Bu sunucuda <span class="mono">durum</span> eylemi henüz çalıştırılmadı; sonucu burada kutular olarak görünür.</div></div>`;
     const unk = v => v === undefined || v === "" || v === "unknown";
@@ -481,9 +481,9 @@ export function initServer(hooks) {
     const itemVar = p.itemVar || (legacy && isKurulumCat(p) ? "kurulum_yazilim" : "");
     const sub = legacy ? "Kurulum motoru" : esc(p.name || p.id);
     return `<div class="store-head"><div><h2>Uygulama kataloğu</h2><div class="small muted">${sub} <span class="mono">v${esc(p.version)}</span> · bu USB'de.${legacy ? " Docker ya da yerel paket (native) olarak kurulur." : p.description ? " " + esc(p.description) : ""}</div>
-        ${known ? `<div class="small muted store-read"><span>Son durum:</span> <span>${!d || !d.lastTime ? "okunmadı" : ago(d.lastTime) === "şimdi" ? "şimdi" : esc(ago(d.lastTime)) + " önce"}</span>${dattr ? ` · <button class="link" ${dattr}>Durumu yenile</button>` : ""}</div>` : ""}</div>
+        ${known ? `<div class="small muted store-read"><span>Son durum:</span> <span>${!d || !d.lastTime ? "okunmadı" : ago(d.lastTime) === "şimdi" ? "şimdi" : esc(ago(d.lastTime)) + " önce"}</span>${dattr ? ` · <button class="link" ${dattr}>Sunucudan oku</button>` : ""}</div>` : ""}</div>
         <div class="fchips2">${chip("all", "Tümü", items.length + cardsOf(p).length - Object.keys(merged).length + gSt.length)}${known || onN + offN ? chip("on", "Kurulu", onN) + chip("off", "Kurulabilir", offN) : ""}</div></div>
-      ${known ? "" : `<div class="notice sj-2b583d"><span class="ico" aria-hidden="true">ℹ</span><div>Hangi uygulamaların kurulu olduğu henüz okunmadı. ${dattr ? `<button class="link" ${dattr}>Durumu oku</button> (salt okunur).` : ""}</div></div>`}
+      ${known ? "" : `<div class="notice sj-2b583d"><span class="ico" aria-hidden="true">ℹ</span><div>Hangi uygulamaların kurulu olduğu henüz okunmadı. ${dattr ? `<button class="link" ${dattr}>Sunucudan oku</button> (salt okunur).` : ""}</div></div>`}
       <div class="store-grid" id="store-grid">${pkgSettings.cards(p, merged)}${guests.map(g => g.html).join("")}${cards}</div>
       ${slimCard("adv-card", p.id + "@adv", "🧰", "Gelişmiş", advSide(p), `${p.id === "utility" ? `${statusCard(p)}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>`
         : `<div class="gen-card"><div class="oz-top"><span class="oz-title">Genel ayarlar</span><button class="link" data-kvars-all>Tüm değişkenler…</button></div><div class="gen-grid">${gen}</div></div>`}
@@ -534,7 +534,7 @@ export function initServer(hooks) {
         <div class="sv-actions">
           <button class="btn primary" id="srv-iterm" ${s.valid ? "" : "disabled"} title="Uygulamanın gömülü terminali (ssh -tt); knock etkinse önce knock gönderilir">Terminal'de bağlan</button>
           <button class="btn" id="srv-copy" ${s.valid ? "" : "disabled"} title="knock etkinse önce knock gönderir">SSH komutu</button>
-          <button class="btn icon-only" id="srv-more" type="button" aria-haspopup="menu" aria-label="Daha fazla işlem" title="Yeniden adlandır, sil, günlükler…"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+          <button class="btn icon-only" id="srv-more" type="button" aria-haspopup="menu" aria-label="Daha fazla işlem" title="Yeniden adlandır, sil, KeyLab kayıtları…"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
         </div>
       </div>`;
     $("#srv-back").addEventListener("click", e => { e.preventDefault(); showView("servers"); });

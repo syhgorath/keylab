@@ -180,7 +180,7 @@
             "Terminal'de bağlan"
           <button class="btn" id="srv-copy" title="knock etkinse önce knock gönderir">
             "SSH komutu"
-          <button aria-haspopup="menu" aria-label="Daha fazla işlem" class="btn icon-only" id="srv-more" title="Yeniden adlandır, sil, günlükler…" type="button">
+          <button aria-haspopup="menu" aria-label="Daha fazla işlem" class="btn icon-only" id="srv-more" title="Yeniden adlandır, sil, KeyLab kayıtları…" type="button">
             <svg aria-hidden="true" fill="currentColor" height="16" viewBox="0 0 24 24" width="16">
               <circle cx="5" cy="12" r="1.8">
               <circle cx="12" cy="12" r="1.8">
@@ -1596,7 +1596,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Kaynaklar"
+          "Klasörler ve sürüm"
         <span class="hint">
           "salt okunur"
       <div class="card-body tight" id="set-paths">
@@ -1684,7 +1684,7 @@
     <div class="card">
       <div class="card-head">
         <h2>
-          "Günlükler"
+          "KeyLab kayıtları"
         <div class="spacer">
         <span class="hint" id="logs-count">
       <div class="card-body sx-100841" id="logfilters">

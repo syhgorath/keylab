@@ -1,4 +1,4 @@
-/* KeyLab — Günlükler sayfası: süzgeç düğmeleri, dosya listesi, günlük görüntüleyici (arama, hata satırına git). app.js'ten çıkarıldı
+/* KeyLab — "KeyLab kayıtları" sayfası: süzgeç düğmeleri, dosya listesi, günlük görüntüleyici (arama, hata satırına git). app.js'ten çıkarıldı
    (refaktör 5), kod BİREBİR. Testler: go/webtest/lynlogs.test.js */
 import { $, $$, esc, api, json, toast, ago, localTime } from "../lib/util.js";
 import { appState } from "../state.js";
@@ -15,7 +15,7 @@ export function initLogs(hooks) {
 
   async function loadLogs() {
     try { logAll = (await json("/api/logs")) || []; }
-    catch (e) { toast("Günlükler alınamadı: " + e.message); return; }
+    catch (e) { toast("KeyLab kayıtları alınamadı: " + e.message); return; }
     paintLogs();
   }
 
@@ -89,7 +89,7 @@ export function initLogs(hooks) {
   $("#logerr").addEventListener("click", () => { const e = $("#logview .err"); if (e) { e.scrollIntoView({ block: "center" }); e.classList.add("search-hit"); setTimeout(() => e.classList.remove("search-hit"), 1500); } else toast("Hata satırı yok"); });
 
   function go(server) { logSrv = server; logPkg = ""; logKind = "all"; logQ = ""; showView("logs"); }
-  // paketin bu sunucudaki son çalıştırma günlüğünü Günlükler sayfasında aç
+  // paketin bu sunucudaki son çalıştırma günlüğünü KeyLab kayıtları sayfasında aç
   async function openLast(pkg, server) {
     showView("logs"); logSrv = server; logPkg = pkg; logKind = "last"; logQ = "";
     await loadLogs();
