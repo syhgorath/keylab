@@ -7,11 +7,11 @@ const txt = el => el.textContent.replace(/\s+/g, " ").trim();
 const tasks = h => h.calls.filter(c => c.path === "/api/term/task").map(c => c.body);
 const soon = s => new Date(NOW + s * 1000).toISOString();
 
-const open = (edit, hash = "#s=web1&p=linux-hardening") => boot({ hash, overrides: {
+const open = (edit, hash = "#s=web1&p=linux-hardening", extra = {}) => boot({ hash, overrides: {
   "/api/server": u => { const d = fixture("server-" + u.searchParams.get("name")); d.server.up = true; edit(d.packages.find(p => p.id === "linux-hardening"), d); return d; },
   "/api/server-key": { name: "web1", current: { path: "~/k", type: "ED25519", fp: "SHA256:x" }, exists: true, tested: true, keys: [] },
   "/api/vars": () => ({ vars: [{ name: "h_ag", type: "list[cidr]", default: "", value: "192.0.2.0/24", set: true }, { name: "h_deneme", type: "int", default: "3", value: "", set: false }] }),
-  "/api/term/task": { id: "k1", kind: "task", title: "x" }, "/api/term/close": { ok: true }, "/api/term/resize": { ok: true }, "/api/term/input": { ok: true },
+  "/api/term/task": { id: "k1", kind: "task", title: "x" }, "/api/term/close": { ok: true }, "/api/term/resize": { ok: true }, "/api/term/input": { ok: true }, ...extra,
 } });
 const withCard = p => {
   const a = p.actions.find(x => x.id === "apply"); Object.assign(a, { applicable: true, missingVars: [], askAfter: true });
@@ -39,6 +39,25 @@ test("konu kartı: zorunlu değer eksikse uygulama kapalıdır ve hangi ayarın 
   const h = await open(p => { withCard(p); p.actions.find(x => x.id === "apply").missingVars = ["h_ag", "h_baska"]; });
   await h.click('[data-setopen="ssh"]');
   assert.equal(h.$('#set-acts [data-chain]'), null); assert.equal(txt(h.$("#set-acts [data-needs]")), "Önce doldurun: İzinli ağlar (SSH girişi kartı), h_baska"); h.close();
+});
+
+test("konu kartı: eksik değer kutuya yazılınca uygulama açılır, önce kaydeder; silinince yine kapanır", async () => {
+  const posts = [], order = []; let missing = ["h_ag"];
+  const h = await open(p => { withCard(p); p.actions.find(x => x.id === "apply").missingVars = missing; }, "#s=web1&p=linux-hardening", {
+    "/api/vars": (u, { method, body }) => {
+      if (method === "POST") { posts.push(body); order.push("kaydet"); missing = []; return { ok: true }; }
+      const v = posts.length ? posts.at(-1).value : ""; return { vars: [{ name: "h_ag", type: "list[cidr]", default: "", value: v, set: !!v }, { name: "h_deneme", type: "int", default: "3", value: "", set: false }] };
+    },
+    "/api/term/task": () => { order.push("uygula"); return { id: "k1", kind: "task", title: "x" }; },
+  });
+  await h.click('[data-setopen="ssh"]');
+  const yaz = v => { const el = h.$('#set-body [data-var="h_ag"]'); el.value = v; el.dispatchEvent(new h.win.Event("input", { bubbles: true })); };
+  assert.equal(h.$("#set-acts [data-chain]"), null); assert.match(txt(h.$("#set-acts [data-needs]")), /İzinli ağlar/);
+  yaz("192.0.2.0/24"); assert.equal(h.$("#set-acts [data-needs]"), null, "dolu alan için 'Önce doldurun' yazmaz"); assert.ok(h.$("#set-acts [data-chain]"));
+  yaz("  "); assert.equal(h.$("#set-acts [data-chain]"), null); assert.ok(h.$("#set-acts [data-needs]"), "boşluk değer sayılmaz");
+  yaz("192.0.2.0/24"); await h.click("#set-acts [data-chain]");
+  assert.deepEqual(posts.map(b => [b.name, b.value, b.action]), [["h_ag", "192.0.2.0/24", "set"]]); assert.deepEqual(order, ["kaydet", "uygula"]);
+  assert.deepEqual(h.errors, []); h.close();
 });
 
 test("geri alma şeridi: yalnız sayaç çalışırken durur, her sekmede görünür; Onayla ve Şimdi geri al doğru eylemi açar", async () => {

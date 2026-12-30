@@ -251,16 +251,18 @@ export function initPkgSettings(hooks) {
     const ownFlows = rowsApart(c) && c.rows.some(x => (x.flow || []).length); // ayar kendi akışını bildirmiş: adımlar her ayarın altında yazar
     const inFlow = a => (c.flow || []).includes(a.id) || ownFlows && c.rows.some(x => (x.flow || []).includes(a.id));
     const verb = a => (inFlow(a) || /_kur$/.test(a.id) ? "Kur" : /_yukselt$/.test(a.id) ? "Yükselt" : isOff(a.id) ? "Sunucuda kapat" : a.askAfter ? "Önizle ve hepsini uygula" : "Uygula");
-    const missing = a => ((a.missingVars || []).length ? `gerekli değişken eksik: ${a.missingVars.join(", ")}` : "");
+    // kutuya yazılmış ama kaydedilmemiş değer eksik sayılmaz: düğme önce kaydeder (chain). Ayarı kendi düğmesiyle uygulanan kartta yalnız o ayar kaydedilir.
+    const lacks = (a, only) => { const typed = dirty(only).filter(el => ctlValue(el) !== "").map(el => el.dataset.var); return (a.missingVars || []).filter(v => !typed.includes(v)); };
+    const missing = (a, only) => { const l = lacks(a, only); return l.length ? `gerekli değişken eksik: ${l.join(", ")}` : ""; };
     const saveBtn = (name, primary) => { const rows = name ? [name] : [...cur.ack];
       return `<button class="btn sm${primary ? " primary" : ""}" data-save="${esc(name)}"${dirty(name).length ? "" : " disabled"}>${rows.some(n => cur.ack.has(n)) ? "Onayla ve kaydet" : "Kaydet"}</button>`; };
     const actBtns = (list, off, why = () => "") => list.map(a => btn(a, list.filter(b => verb(b) === verb(a)).length > 1 ? `${verb(a)}: ${esc(a.id)}` : verb(a),
-      a.destructive || isOff(a.id) ? "dangerbtn" : "primary", isOff(a.id) && off ? `data-off="${esc(off)}"` : "data-chain", missing(a) || why(a))).join("");
+      a.destructive || isOff(a.id) ? "dangerbtn" : "primary", isOff(a.id) && off ? `data-off="${esc(off)}"` : "data-chain", missing(a, off) || why(a))).join("");
     const flowHtml = (list, steps = c.flow || []) => (list.some(a => steps.includes(a.id)) ? `<div class="small muted" data-flow>Kur sırasıyla: <span class="mono">${steps.map(id => esc(id) + (byId(id)?.whenVar ? ` (${esc(byId(id).whenVar)} açıksa)` : "")).join(" → ")}</span></div>` : "");
     if (!rowsApart(c)) {
       const applies = appliesOf(c.rows);
       // düğmeyi kapalı tutan zorunlu değer, ayarın adı ve kartıyla yazılır (değişken adı düğmenin ipucunda kalır)
-      const needs = uniq(applies.flatMap(a => a.missingVars || [])).map(v => { const o = cardsOf(p).find(k => k.rows.some(x => x.var === v)); return o ? `${o.rows.find(x => x.var === v).label} (${o.label} kartı)` : v; });
+      const needs = uniq(applies.flatMap(a => lacks(a))).map(v => { const o = cardsOf(p).find(k => k.rows.some(x => x.var === v)); return o ? `${o.rows.find(x => x.var === v).label} (${o.label} kartı)` : v; });
       put($("#set-acts"), saveBtn("", !applies.length) + actBtns(applies) + flowHtml(applies) + (applies.some(a => a.askAfter) ? `<div class="small muted" data-whole>Yalnız bu kartı değil, ${esc(p.name || p.id)} paketinin bütün ayarlarını uygular. Önizlemeden sonra terminalde sorar.</div>` : "") +
         (needs.length ? `<div class="small set-warn" data-needs>Önce doldurun: ${needs.map(esc).join(", ")}</div>` : ""));
       return;
