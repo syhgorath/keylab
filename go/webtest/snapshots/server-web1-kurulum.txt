@@ -245,9 +245,9 @@
             <span class="small muted">
               "Eylemler yakında"
             <div class="app-btns">
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Önizle"
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Kur"
         <div class="card app-card" data-app="nginx" data-st="?">
           <div class="app-top">
@@ -286,9 +286,9 @@
             <span class="small muted">
               "Eylemler yakında"
             <div class="app-btns">
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Önizle"
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Kur"
         <div class="card app-card" data-app="mariadb" data-st="?">
           <div class="app-top">
@@ -327,9 +327,9 @@
             <span class="small muted">
               "Eylemler yakında"
             <div class="app-btns">
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Önizle"
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Kur"
         <div class="card app-card" data-app="redis" data-st="?">
           <div class="app-top">
@@ -368,279 +368,279 @@
             <span class="small muted">
               "Eylemler yakında"
             <div class="app-btns">
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Önizle"
-              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.">
+              <button class="btn sm" disabled="" title="Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.">
                 "Kur"
-      <div class="card gen-card">
-        <div class="oz-top">
-          <span class="oz-title">
-            "Genel ayarlar"
-          <span class="oz-tag">
-            "tüm uygulamalar"
-        <div class="gen-grid">
-          <div class="kv">
-            <span class="muted">
-              "Kurulum modu"
-            <span class="chip" title="kurulum_mod">
-              "native"
-          <div class="kv">
-            <span class="muted">
-              "Ana klasör"
-            <span class="chip" title="kurulum_ana_klasor">
-              "/srv/homelab"
-          <div class="kv">
-            <span class="muted">
-              "Dışarıya açık"
-            <span class="chip" title="kurulum_dis_erisim">
-              "false"
-          <div class="kv">
-            <span class="muted">
-              "Eylem hedefi"
-            <span class="chip" title="kurulum_yazilim">
-              "docker"
-        <div class="oz-foot oz-foot-row">
-          <span>
-            "Son durum: okunmadı"
-          <button class="link" data-kvars-all="">
-            "Tüm değişkenler…"
-      <details class="card store-actions">
-        <summary>
+      <details class="card grp slim adv-card" data-warnkey="kurulum@adv">
+        <summary class="small">
+          <span aria-hidden="true" class="app-ico">
+            "🧰"
           <b>
-            "Genel eylemler"
-          <span class="small muted">
-            "durum, preview, kur, yukselt, kaldir ·"
+            "Gelişmiş"
+          <span class="grow">
+          <span class="muted">
+            "eylemler, değişkenler, paket bilgisi"
+        <div class="slim-body">
+          <div class="gen-card">
+            <div class="oz-top">
+              <span class="oz-title">
+                "Genel ayarlar"
+              <button class="link" data-kvars-all="">
+                "Tüm değişkenler…"
+            <div class="gen-grid">
+              <div class="kv">
+                <span class="muted">
+                  "Kurulum modu"
+                <span class="chip" title="kurulum_mod">
+                  "native"
+              <div class="kv">
+                <span class="muted">
+                  "Ana klasör"
+                <span class="chip" title="kurulum_ana_klasor">
+                  "/srv/homelab"
+              <div class="kv">
+                <span class="muted">
+                  "Dışarıya açık"
+                <span class="chip" title="kurulum_dis_erisim">
+                  "false"
+              <div class="kv">
+                <span class="muted">
+                  "Eylem hedefi"
+                <span class="chip" title="kurulum_yazilim">
+                  "docker"
+          <p class="small muted">
             <span class="mono">
               "kurulum_yazilim"
             "seçimine göre çalışır"
-        <div class="act-section">
-          <div class="act-bar">
-            <h2>
-              "Eylemler"
-              <span class="hint">
-                "5 tanımlı"
-            <div class="fchips2">
-              <button aria-pressed="true" class="fchip" data-actcat="all">
-                "Tümü"
-                <span class="muted">
-                  "5"
-              <button aria-pressed="false" class="fchip" data-actcat="read">
-                "Salt okunur"
-                <span class="muted">
-                  "2"
-              <button aria-pressed="false" class="fchip" data-actcat="change">
-                "Değiştirir"
-                <span class="muted">
-                  "2"
-              <button aria-pressed="false" class="fchip" data-actcat="danger">
-                "Yıkıcı"
-                <span class="muted">
-                  "1"
-          <div class="store-grid" id="act-list">
-            <div class="card app-card act act-card r-read" data-cat="read">
-              <div class="app-top act-head">
-                <span aria-describedby="tip-kurulum-durum" aria-label="Durum" class="app-ico act-ico" role="img" tabindex="0">
-                  "📊"
-                <div class="app-titles">
-                  <div class="act-title">
-                    <b>
-                      "Durum"
-                    <span class="act-name">
-                      "durum"
-                  <div class="set-badges">
-                    <span class="badge ok">
-                      "salt okunur"
-                    <span class="badge plain">
-                      "sudo gerekir"
-                <div class="act-tip" id="tip-kurulum-durum" role="tooltip">
-                  "Sunucudaki güncel değerleri okur. Hiçbir şeyi değiştirmez."
-              <details class="act-more" data-warnkey="kurulum|durum">
-                <summary class="small muted">
-                  "2 not"
-                <ul>
-                  <li>
-                    "Salt okunur: ana klasör işaretini, Docker durumunu, kurulu yazılımları ve portları okur; hiçbir şeyi değiştirmez. İşaret dosyası root'a ait olduğundan sudo ister."
-                  <li>
-                    "Ana klasör sunucuda X, yerelde Y ise ana_durum=uyusmuyor görünür; değiştiren eylemler bu durumda durur."
-              <div class="app-foot act-foot">
-                <span>
+          <div class="act-section">
+            <div class="act-bar">
+              <h2>
+                "Eylemler"
+                <span class="hint">
+                  "5 tanımlı"
+              <div class="fchips2">
+                <button aria-pressed="true" class="fchip" data-actcat="all">
+                  "Tümü"
                   <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span class="grow">
-                <button class="btn sm" data-term="kurulum|durum" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
-                  "Terminal'de çalıştır"
-            <div class="card app-card act act-card r-read" data-cat="read">
-              <div class="app-top act-head">
-                <span aria-describedby="tip-kurulum-preview" aria-label="Önizleme" class="app-ico act-ico" role="img" tabindex="0">
-                  "👁️"
-                <div class="app-titles">
-                  <div class="act-title">
-                    <b>
-                      "Önizleme"
-                    <span class="act-name">
-                      "preview"
-                  <div class="set-badges">
-                    <span class="badge ok">
-                      "salt okunur"
-                    <span class="badge plain">
-                      "sudo gerekir"
-                <div class="act-tip" id="tip-kurulum-preview" role="tooltip">
-                  "Uygulansa nelerin değişeceğini gösterir. Sunucuda hiçbir şeyi değiştirmez."
-              <details class="act-more" data-warnkey="kurulum|preview">
-                <summary class="small muted">
-                  "3 not"
-                <ul>
-                  <li>
-                    "Önizleme dosya farkını ve plan sonucunu gösterir; paket kurulumu, imaj çekme, konteyner başlatma, servis ve parola üretimi --check'te ÇALIŞMAZ, gösterilmez."
-                  <li>
-                    "kurulum_yazilim ve kurulum_mod seçilen yazılımı belirler; kurulu sürüm istenenden farklıysa yukseltme=evet görünür (kur sürümü sessizce değiştirmez, yukselt gerekir)."
-                  <li>
-                    "ufw'ye YAZILMAZ (tek sahibi linux-hardening). Varsayılan yayın 127.0.0.1; kurulum_dis_erisim=true ise gereken ufw kuralı önerisi çıktıda gösterilir, hardening_ufw_extra_allow_host listesine siz eklersiniz. Docker yayınlanan portu ufw'yi atlayarak açar."
-              <div class="app-foot act-foot">
-                <span>
+                    "5"
+                <button aria-pressed="false" class="fchip" data-actcat="read">
+                  "Salt okunur"
                   <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span class="grow">
-                <button class="btn sm" data-term="kurulum|preview" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
-                  "Terminal'de çalıştır"
-            <div class="card app-card act act-card r-change" data-cat="change">
-              <div class="app-top act-head">
-                <span aria-describedby="tip-kurulum-kur" aria-label="Kur" class="app-ico act-ico" role="img" tabindex="0">
-                  "📥"
-                <div class="app-titles">
-                  <div class="act-title">
-                    <b>
-                      "Kur"
-                    <span class="act-name">
-                      "kur"
-                  <div class="set-badges">
-                    <span class="badge warn">
-                      "paket kurar"
-                    <span class="badge warn">
-                      "yapılandırmayı değiştirir"
-                    <span class="badge plain">
-                      "sudo gerekir"
-                    <span class="badge plain">
-                      "e/h onayı"
-                <div class="act-tip" id="tip-kurulum-kur" role="tooltip">
-                  "Seçilen uygulamayı kurar. Önce önizleme gerekir."
-              <p class="app-desc act-warn">
-                "⚠ Seçilen yazılımı kurar (native: apt paketi; docker: <ana>/<yazılım>/compose.yml, sabit imaj etiketi, veri <ana>/<yazılım>/data). Docker kurulu değilse docker modu durur: önce kurulum_yazilim=docker."
-              <details class="act-more" data-warnkey="kurulum|kur">
-                <summary class="small muted">
-                  "7 uyarı"
-                <ul>
-                  <li>
-                    "Seçilen yazılımı kurar (native: apt paketi; docker: <ana>/<yazılım>/compose.yml, sabit imaj etiketi, veri <ana>/<yazılım>/data). Docker kurulu değilse docker modu durur: önce kurulum_yazilim=docker."
-                  <li>
-                    "Kurulu Docker'a (apt) dokunulmaz; snap/farklı Docker uyarılır. Kullanıcı docker grubuna EKLENMEZ."
-                  <li>
-                    "Gizli değerler (parola) sunucuda üretilir, <ana>/<yazılım>/.env içinde 0600 durur; ekrana, günlüğe, bu bilgisayara yazılmaz."
-                  <li>
-                    "Bir yazılım için tek mod vardır; zaten kurulu ve yönetilmeyen paketlere (kayıtsız) dokunulmaz, koşu durur."
-                  <li>
-                    "nginx/mariadb/redis native kurulumunda paketin kurulum betiği servisi dağıtım varsayılanıyla kısaca başlatır; varsayılan port doluysa koşu başlamadan durur."
-                  <li>
-                    "İkinci kur değişiklik yapmaz (idempotent). Aynı sunucuda eşzamanlı iki koşu sunucudaki kilitle engellenir."
-                  <li>
-                    "ufw'ye YAZILMAZ (tek sahibi linux-hardening). Varsayılan yayın 127.0.0.1; kurulum_dis_erisim=true ise gereken ufw kuralı önerisi çıktıda gösterilir, hardening_ufw_extra_allow_host listesine siz eklersiniz. Docker yayınlanan portu ufw'yi atlayarak açar."
-              <div class="app-foot act-foot">
-                <span>
+                    "2"
+                <button aria-pressed="false" class="fchip" data-actcat="change">
+                  "Değiştirir"
                   <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span>
-                  "· önkoşul:"
-                  <span class="warn">
-                    "preview henüz çalışmadı"
-                <span class="grow">
-                <span class="small muted sj-45fcdd">
-                  "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
-            <div class="card app-card act act-card r-danger" data-cat="danger">
-              <div class="app-top act-head">
-                <span aria-describedby="tip-kurulum-yukselt" aria-label="Yükselt" class="app-ico act-ico" role="img" tabindex="0">
-                  "⬆️"
-                <div class="app-titles">
-                  <div class="act-title">
-                    <b>
-                      "Yükselt"
-                    <span class="act-name">
-                      "yukselt"
-                  <div class="set-badges">
-                    <span class="badge warn">
-                      "paket kurar"
-                    <span class="badge warn">
-                      "yapılandırmayı değiştirir"
-                    <span class="badge danger">
-                      "yıkıcı"
-                    <span class="badge plain">
-                      "sudo gerekir"
-                    <span class="badge info">
-                      "sunucu adıyla onay"
-                <div class="act-tip" id="tip-kurulum-yukselt" role="tooltip">
-                  "Seçilen uygulamayı yedek alıp yeni sürüme geçirir."
-              <p class="app-desc act-warn">
-                "⚠ Yalnızca docker modunda kurulu uygulama, daha YENİ bir küratörlü sürüme yükseltilir. Önce döküm/yedek alınır (<ana>/<yazılım>/yedek/<tarih>/, 0700), sonra yeni imaj çekilir ve compose güncellenir."
-              <details class="act-more" data-warnkey="kurulum|yukselt">
-                <summary class="small muted">
-                  "3 uyarı"
-                <ul>
-                  <li>
-                    "Yalnızca docker modunda kurulu uygulama, daha YENİ bir küratörlü sürüme yükseltilir. Önce döküm/yedek alınır (<ana>/<yazılım>/yedek/<tarih>/, 0700), sonra yeni imaj çekilir ve compose güncellenir."
-                  <li>
-                    "GERİ DÜŞÜRME YOKTUR: eski sürüme dönmek için yedeği kendiniz geri yüklersiniz. Native sürüm yükseltme v0.1'de yok (apt'i kendiniz yönetin)."
-                  <li>
-                    "Yükseltme sırasında servis yeniden başlar (kısa kesinti)."
-              <div class="app-foot act-foot">
-                <span>
+                    "2"
+                <button aria-pressed="false" class="fchip" data-actcat="danger">
+                  "Yıkıcı"
                   <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span>
-                  "· önkoşul:"
-                  <span class="warn">
-                    "preview henüz çalışmadı"
-                <span class="grow">
-                <span class="small muted sj-45fcdd">
-                  "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
-            <div class="card app-card act act-card r-change" data-cat="change">
-              <div class="app-top act-head">
-                <span aria-describedby="tip-kurulum-kaldir" aria-label="Kaldır" class="app-ico act-ico" role="img" tabindex="0">
-                  "🗑️"
-                <div class="app-titles">
-                  <div class="act-title">
-                    <b>
-                      "Kaldır"
-                    <span class="act-name">
-                      "kaldir"
-                  <div class="set-badges">
-                    <span class="badge warn">
-                      "yapılandırmayı değiştirir"
-                    <span class="badge plain">
-                      "sudo gerekir"
-                    <span class="badge plain">
-                      "e/h onayı"
-                <div class="act-tip" id="tip-kurulum-kaldir" role="tooltip">
-                  "Seçilen uygulamayı durdurup kaldırır."
-              <p class="app-desc act-warn">
-                "⚠ Servisi durdurur ve kaldırır; VERİYE DOKUNMAZ (veri klasörü, .env ve compose.yml kalır; 'compose down -v' ve 'apt purge' kullanılmaz). Veriyi silmek sizin elinizdedir."
-              <details class="act-more" data-warnkey="kurulum|kaldir">
-                <summary class="small muted">
-                  "2 uyarı"
-                <ul>
-                  <li>
-                    "Servisi durdurur ve kaldırır; VERİYE DOKUNMAZ (veri klasörü, .env ve compose.yml kalır; 'compose down -v' ve 'apt purge' kullanılmaz). Veriyi silmek sizin elinizdedir."
-                  <li>
-                    "Docker taban kaldırma v0.1'de yok. Kaldırılan yazılım işaret dosyasında 'kaldirilan' altında kayıtlı kalır."
-              <div class="app-foot act-foot">
-                <span>
-                  <span class="muted">
-                    "bu sunucuda henüz çalışmadı"
-                <span>
-                  "· önkoşul:"
-                  <span class="warn">
-                    "preview henüz çalışmadı"
-                <span class="grow">
-                <span class="small muted sj-45fcdd">
-                  "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
+                    "1"
+            <div class="store-grid" id="act-list">
+              <div class="card app-card act act-card r-read" data-cat="read">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-kurulum-durum" aria-label="Durum" class="app-ico act-ico" role="img" tabindex="0">
+                    "📊"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Durum"
+                      <span class="act-name">
+                        "durum"
+                    <div class="set-badges">
+                      <span class="badge ok">
+                        "salt okunur"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                  <div class="act-tip" id="tip-kurulum-durum" role="tooltip">
+                    "Sunucudaki güncel değerleri okur. Hiçbir şeyi değiştirmez."
+                <details class="act-more" data-warnkey="kurulum|durum">
+                  <summary class="small muted">
+                    "2 not"
+                  <ul>
+                    <li>
+                      "Salt okunur: ana klasör işaretini, Docker durumunu, kurulu yazılımları ve portları okur; hiçbir şeyi değiştirmez. İşaret dosyası root'a ait olduğundan sudo ister."
+                    <li>
+                      "Ana klasör sunucuda X, yerelde Y ise ana_durum=uyusmuyor görünür; değiştiren eylemler bu durumda durur."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <button class="btn sm" data-term="kurulum|durum" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
+                    "Terminal'de çalıştır"
+              <div class="card app-card act act-card r-read" data-cat="read">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-kurulum-preview" aria-label="Önizleme" class="app-ico act-ico" role="img" tabindex="0">
+                    "👁️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Önizleme"
+                      <span class="act-name">
+                        "preview"
+                    <div class="set-badges">
+                      <span class="badge ok">
+                        "salt okunur"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                  <div class="act-tip" id="tip-kurulum-preview" role="tooltip">
+                    "Uygulansa nelerin değişeceğini gösterir. Sunucuda hiçbir şeyi değiştirmez."
+                <details class="act-more" data-warnkey="kurulum|preview">
+                  <summary class="small muted">
+                    "3 not"
+                  <ul>
+                    <li>
+                      "Önizleme dosya farkını ve plan sonucunu gösterir; paket kurulumu, imaj çekme, konteyner başlatma, servis ve parola üretimi --check'te ÇALIŞMAZ, gösterilmez."
+                    <li>
+                      "kurulum_yazilim ve kurulum_mod seçilen yazılımı belirler; kurulu sürüm istenenden farklıysa yukseltme=evet görünür (kur sürümü sessizce değiştirmez, yukselt gerekir)."
+                    <li>
+                      "ufw'ye YAZILMAZ (tek sahibi linux-hardening). Varsayılan yayın 127.0.0.1; kurulum_dis_erisim=true ise gereken ufw kuralı önerisi çıktıda gösterilir, hardening_ufw_extra_allow_host listesine siz eklersiniz. Docker yayınlanan portu ufw'yi atlayarak açar."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span class="grow">
+                  <button class="btn sm" data-term="kurulum|preview" title="Sudo parolası gerekir; gömülü terminalde yazarsınız">
+                    "Terminal'de çalıştır"
+              <div class="card app-card act act-card r-change" data-cat="change">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-kurulum-kur" aria-label="Kur" class="app-ico act-ico" role="img" tabindex="0">
+                    "📥"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Kur"
+                      <span class="act-name">
+                        "kur"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "paket kurar"
+                      <span class="badge warn">
+                        "yapılandırmayı değiştirir"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                      <span class="badge plain">
+                        "e/h onayı"
+                  <div class="act-tip" id="tip-kurulum-kur" role="tooltip">
+                    "Seçilen uygulamayı kurar. Önce önizleme gerekir."
+                <p class="app-desc act-warn">
+                  "⚠ Seçilen yazılımı kurar (native: apt paketi; docker: <ana>/<yazılım>/compose.yml, sabit imaj etiketi, veri <ana>/<yazılım>/data). Docker kurulu değilse docker modu durur: önce kurulum_yazilim=docker."
+                <details class="act-more" data-warnkey="kurulum|kur">
+                  <summary class="small muted">
+                    "7 uyarı"
+                  <ul>
+                    <li>
+                      "Seçilen yazılımı kurar (native: apt paketi; docker: <ana>/<yazılım>/compose.yml, sabit imaj etiketi, veri <ana>/<yazılım>/data). Docker kurulu değilse docker modu durur: önce kurulum_yazilim=docker."
+                    <li>
+                      "Kurulu Docker'a (apt) dokunulmaz; snap/farklı Docker uyarılır. Kullanıcı docker grubuna EKLENMEZ."
+                    <li>
+                      "Gizli değerler (parola) sunucuda üretilir, <ana>/<yazılım>/.env içinde 0600 durur; ekrana, günlüğe, bu bilgisayara yazılmaz."
+                    <li>
+                      "Bir yazılım için tek mod vardır; zaten kurulu ve yönetilmeyen paketlere (kayıtsız) dokunulmaz, koşu durur."
+                    <li>
+                      "nginx/mariadb/redis native kurulumunda paketin kurulum betiği servisi dağıtım varsayılanıyla kısaca başlatır; varsayılan port doluysa koşu başlamadan durur."
+                    <li>
+                      "İkinci kur değişiklik yapmaz (idempotent). Aynı sunucuda eşzamanlı iki koşu sunucudaki kilitle engellenir."
+                    <li>
+                      "ufw'ye YAZILMAZ (tek sahibi linux-hardening). Varsayılan yayın 127.0.0.1; kurulum_dis_erisim=true ise gereken ufw kuralı önerisi çıktıda gösterilir, hardening_ufw_extra_allow_host listesine siz eklersiniz. Docker yayınlanan portu ufw'yi atlayarak açar."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span>
+                    "· önkoşul:"
+                    <span class="warn">
+                      "preview henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
+              <div class="card app-card act act-card r-danger" data-cat="danger">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-kurulum-yukselt" aria-label="Yükselt" class="app-ico act-ico" role="img" tabindex="0">
+                    "⬆️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Yükselt"
+                      <span class="act-name">
+                        "yukselt"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "paket kurar"
+                      <span class="badge warn">
+                        "yapılandırmayı değiştirir"
+                      <span class="badge danger">
+                        "yıkıcı"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                      <span class="badge info">
+                        "sunucu adıyla onay"
+                  <div class="act-tip" id="tip-kurulum-yukselt" role="tooltip">
+                    "Seçilen uygulamayı yedek alıp yeni sürüme geçirir."
+                <p class="app-desc act-warn">
+                  "⚠ Yalnızca docker modunda kurulu uygulama, daha YENİ bir küratörlü sürüme yükseltilir. Önce döküm/yedek alınır (<ana>/<yazılım>/yedek/<tarih>/, 0700), sonra yeni imaj çekilir ve compose güncellenir."
+                <details class="act-more" data-warnkey="kurulum|yukselt">
+                  <summary class="small muted">
+                    "3 uyarı"
+                  <ul>
+                    <li>
+                      "Yalnızca docker modunda kurulu uygulama, daha YENİ bir küratörlü sürüme yükseltilir. Önce döküm/yedek alınır (<ana>/<yazılım>/yedek/<tarih>/, 0700), sonra yeni imaj çekilir ve compose güncellenir."
+                    <li>
+                      "GERİ DÜŞÜRME YOKTUR: eski sürüme dönmek için yedeği kendiniz geri yüklersiniz. Native sürüm yükseltme v0.1'de yok (apt'i kendiniz yönetin)."
+                    <li>
+                      "Yükseltme sırasında servis yeniden başlar (kısa kesinti)."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span>
+                    "· önkoşul:"
+                    <span class="warn">
+                      "preview henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
+              <div class="card app-card act act-card r-change" data-cat="change">
+                <div class="app-top act-head">
+                  <span aria-describedby="tip-kurulum-kaldir" aria-label="Kaldır" class="app-ico act-ico" role="img" tabindex="0">
+                    "🗑️"
+                  <div class="app-titles">
+                    <div class="act-title">
+                      <b>
+                        "Kaldır"
+                      <span class="act-name">
+                        "kaldir"
+                    <div class="set-badges">
+                      <span class="badge warn">
+                        "yapılandırmayı değiştirir"
+                      <span class="badge plain">
+                        "sudo gerekir"
+                      <span class="badge plain">
+                        "e/h onayı"
+                  <div class="act-tip" id="tip-kurulum-kaldir" role="tooltip">
+                    "Seçilen uygulamayı durdurup kaldırır."
+                <p class="app-desc act-warn">
+                  "⚠ Servisi durdurur ve kaldırır; VERİYE DOKUNMAZ (veri klasörü, .env ve compose.yml kalır; 'compose down -v' ve 'apt purge' kullanılmaz). Veriyi silmek sizin elinizdedir."
+                <details class="act-more" data-warnkey="kurulum|kaldir">
+                  <summary class="small muted">
+                    "2 uyarı"
+                  <ul>
+                    <li>
+                      "Servisi durdurur ve kaldırır; VERİYE DOKUNMAZ (veri klasörü, .env ve compose.yml kalır; 'compose down -v' ve 'apt purge' kullanılmaz). Veriyi silmek sizin elinizdedir."
+                    <li>
+                      "Docker taban kaldırma v0.1'de yok. Kaldırılan yazılım işaret dosyasında 'kaldirilan' altında kayıtlı kalır."
+                <div class="app-foot act-foot">
+                  <span>
+                    <span class="muted">
+                      "bu sunucuda henüz çalışmadı"
+                  <span>
+                    "· önkoşul:"
+                    <span class="warn">
+                      "preview henüz çalışmadı"
+                  <span class="grow">
+                  <span class="small muted sj-45fcdd">
+                    "önkoşul tamam değil: preview son 30 dk içinde başarıyla çalışmış olmalı"
   <section class="view" hidden="" id="view-servers">
     <div class="card">
       <div class="card-head">
