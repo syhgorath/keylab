@@ -60,6 +60,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ### Değiştirildi
 - **Hardening sayfası sadeleşti:** Lynis skoru tek satırda; Sertleştirme tuşları ve ayarlar sayfanın başında. Grafik ve bulgular Lynis sayfasında. Kendi penceresi olan eylemler (fail2ban, güvenlik duvarı kuralları, sunucu logları) adım listesinde yinelenmez.
+- **Utility sayfası sadeleşti:** uygulama listesinin altındaki eylemler, son durum, değişkenler ve paket bilgisi tek "Gelişmiş" satırında, kapalı durur. "Durumu yenile" sayfanın başında; eksik zorunlu değer satır kapalıyken de görünür.
 
 ### Düzeltildi
 - **Kurulu olmayan uygulamada Yükselt düğmesi çıkmaz;** kurulu olup olmadığı hiç okunmadıysa düğme kapalı durur ve önce Kontrol et'i ister.

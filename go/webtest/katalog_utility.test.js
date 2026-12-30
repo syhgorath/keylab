@@ -14,7 +14,7 @@ const merged = d => {
   u.actions.push({ ...JSON.parse(JSON.stringify(dur)), id: "kurulum_durum", keys: { kurulu: "docker:docker+nginx:native", portlar: "nginx:80" } });
   d.packages = d.packages.filter(p => p !== kur);
 };
-const open = async f => { const h = await boot({ hash: "#s=web1&p=linux-hardening", overrides: {
+const open = async (f, lang) => { const h = await boot({ lang, hash: "#s=web1&p=linux-hardening", overrides: {
   "/api/home": mixedHome,
   "/api/server": u => { const d = fixture("server-" + u.searchParams.get("name")); d.server.up = true; f && f(d); return d; },
   "/api/vars": () => ({ vars: KV }),
@@ -26,7 +26,9 @@ test("birleşik utility: kurulum_durum varsa uygulama kartları çizilir, kurulu
   assert.equal(txt(h, ".store-head h2"), "Uygulama kataloğu");
   assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.app), ["docker", "nginx", "mariadb", "redis"]);
   assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.st), ["on", "on", "off", "off"]);
-  assert.ok(h.$("#srv-body .pk-top"), "utility'nin kendi bilgi/değişken kartları katalogun altında");
+  const adv = h.$("#srv-body > .adv-card"); assert.equal(adv, h.$("#srv-body").lastElementChild, "katalogun altında tek satır"); assert.equal(adv.open, false); assert.equal(h.$("#store-grid").nextElementSibling, adv);
+  for (const s of ["#act-list", ".pk-info", ".vars-card"]) { assert.ok(adv.querySelector(s), s + " Gelişmiş'in içinde"); assert.equal(h.$$("#srv-body " + s).length, 1, s + " bir kez"); }
+  assert.equal(h.$(".gen-card"), null, "utility'de Değişkenler kartı varken Genel ayarlar yinelenmez"); assert.match(txt(h, ".store-read"), /Son durum: .*Durumu yenile/);
   assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -48,12 +50,24 @@ test("birleşik utility: sayfanın en üstünde 'Saat ve NTP' kartı, NTP durum/
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("'Genel eylemler' açıksa sayfa yeniden çizilince (başka sekmeye gidip dönünce) açık kalır", async () => {
+test("'Gelişmiş' açıksa sayfa yeniden çizilince (başka sekmeye gidip dönünce) açık kalır", async () => {
   const h = await open(withNtp);
-  const det = () => h.$("#srv-body .store-actions");
+  const det = () => h.$("#srv-body .adv-card");
   assert.equal(det().open, false); det().open = true; det().dispatchEvent(new h.win.Event("toggle"));
   await h.click('#srv-tabs [data-p="linux-hardening"]'); await h.click('#srv-tabs [data-p="utility"]');
   assert.equal(det().open, true, "açık durum korunur"); h.close();
+});
+
+test("'Gelişmiş' içinde kısa bilgiler önce, eylemler en sonda; 'Son durum' İngilizcede de çevrilir", async () => {
+  let h = await open(merged); const body = [...h.$(".adv-card .slim-body").children]; assert.ok(body.findIndex(x => x.matches(".pk-top")) < body.findIndex(x => x.matches(".act-section"))); assert.ok(body.at(-1).matches(".act-section"));
+  h.close();
+  for (const [at, want] of [[T1, /^Latest status: \d+ d ago · Refresh status$/], ["2026-11-14T10:00:00Z", /^Latest status: just now · Refresh status$/], ["", /^Latest status: not read · Refresh status$/]]) { h = await open(compose(overview(at)), "en"); h.win.KeyLabI18n.translateTree(); assert.match(txt(h, ".store-read"), want); h.close(); }
+});
+
+test("'Gelişmiş' kapalıyken eksik zorunlu değer satırda görünür; eksik yoksa rozet yok", async () => {
+  const at = vars => open(d => { merged(d); pkg(d, "utility").vars = vars; }), sum = h => txt(h, ".adv-card > summary");
+  let h = await at([{ name: "a", needed: true, set: false }, { name: "b", needed: true, set: true, value: "1" }]); assert.match(sum(h), /1 eksik/); h.close();
+  h = await at([]); assert.doesNotMatch(sum(h), /eksik/); h.close();
 });
 
 // genel okuma (kurulum_durum) ile uygulama başına okumalar (<uyg>_durum): rozet en yenisinden

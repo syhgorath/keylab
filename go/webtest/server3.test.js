@@ -29,7 +29,7 @@ test("katalog (eski kurulum): dört uygulama kartı, kapalı düğmeler, genel a
   const btns = [...card(h, "docker").querySelectorAll(".app-btns button")]; assert.deepEqual(btns.map(b => b.textContent), ["Önizle", "Kur"]); assert.ok(btns.every(b => b.disabled)); assert.match(btns[0].title, /Öğeye özel çalıştırma yakında/); assert.match(ctxt(card(h, "docker"), ".app-foot"), /Eylemler yakında/);
   assert.match(txt(h, ".store-head + .notice"), /Hangi uygulamaların kurulu olduğu henüz okunmadı\./); assert.ok(h.$('.notice [data-term="kurulum|durum"]'), "durum eylemi terminalde → Durumu oku düğmesi"); assert.equal(h.$$("[data-sf]").length, 1, "durum bilinmeyince yalnız 'Tümü' çipi");
   assert.deepEqual(h.$$(".gen-grid .kv").map(k => k.querySelector(".muted").textContent), ["Kurulum modu", "Ana klasör", "Dışarıya açık", "Eylem hedefi"]);
-  assert.match(txt(h, ".store-actions summary"), /durum, preview, kur, yukselt, kaldir · kurulum_yazilim seçimine göre çalışır/); assert.match(txt(h, ".gen-card .oz-foot"), /Son durum: okunmadı/);
+  assert.match(txt(h, ".adv-card"), /kurulum_yazilim seçimine göre çalışır/); assert.equal(h.$(".adv-card").open, false); assert.equal(h.$(".store-read"), null, "okunmadıysa uyarı kutusu söyler");
   assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -39,7 +39,7 @@ test("katalog: kurulu/kurulmadı rozetleri (mod), port, çipler ve süzgeç; olm
   assert.match(ctxt(card(h, "docker"), ".app-title"), /✔ Kurulu \(native\)/); assert.match(ctxt(card(h, "nginx"), ".app-title"), /✔ Kurulu$/); assert.match(ctxt(card(h, "mariadb"), ".app-title"), /Kurulmadı/);
   assert.match(ctxt(card(h, "docker"), ".app-meta"), /Port: 2375/); assert.equal(card(h, "mariadb").querySelector(".app-meta"), null, "kurulu değilse port gösterilmez");
   assert.deepEqual(h.$$("[data-sf]").map(b => b.dataset.sf + ":" + b.querySelector(".muted").textContent), ["all:4", "on:2", "off:2"]); assert.equal(h.$("[data-sf]").getAttribute("aria-pressed"), "true");
-  assert.equal(h.$(".store-head + .notice"), null, "durum bilinince uyarı yok"); assert.match(txt(h, ".gen-card .oz-foot"), /Durumu yenile/);
+  assert.equal(h.$(".store-head + .notice"), null, "durum bilinince uyarı yok"); assert.match(txt(h, ".store-read"), /Durumu yenile/);
   const vis = () => h.$$("#store-grid .app-card").filter(c => !c.hidden).map(c => c.dataset.app);
   await h.click('[data-sf="on"]'); assert.deepEqual(vis(), ["docker", "nginx"]); assert.equal(h.$('[data-sf="on"]').getAttribute("aria-pressed"), "true"); assert.equal(h.$('[data-sf="all"]').getAttribute("aria-pressed"), "false");
   await h.click('[data-sf="off"]'); assert.deepEqual(vis(), ["mariadb", "redis"]);
@@ -49,7 +49,7 @@ test("katalog: kurulu/kurulmadı rozetleri (mod), port, çipler ve süzgeç; olm
 
 test("katalog: eski kurulumda kurulu kartta Yükselt/Kaldır kapalı düğmeleri; 'kurulu' anahtarı 'yok' → hiçbiri kurulu değil", async () => {
   let h = await open(known("docker")); assert.deepEqual([...card(h, "docker").querySelectorAll(".app-btns button")].map(b => b.textContent), ["Önizle", "Yükselt", "Kaldır"]); assert.deepEqual([...card(h, "nginx").querySelectorAll(".app-btns button")].map(b => b.textContent), ["Önizle", "Kur"]); h.close();
-  h = await open(known("yok")); assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.st), ["off", "off", "off", "off"]); assert.match(txt(h, ".gen-card .oz-foot"), /Son durum: /); h.close();
+  h = await open(known("yok")); assert.deepEqual(h.$$("#store-grid .app-card").map(c => c.dataset.st), ["off", "off", "off", "off"]); assert.match(txt(h, ".store-read"), /Son durum: /); h.close();
 });
 
 test("katalog: süzgeç sekmeler arasında 'Tümü'ne düşer (durum bilinmeyen sunucuda çipler yok)", async () => {
@@ -99,10 +99,10 @@ test("katalog: 'Düzenle…' öğenin grubuyla, 'Tüm değişkenler…' grupsuz 
   await h.click("#vars-close"); await h.click("[data-kvars-all]"); assert.equal(h.$("#vars-title").textContent, "Değişkenler · Kurulum"); assert.equal(h.$("#vars-count").textContent, `${KV.length} / ${KV.length}`); h.close();
 });
 
-test("katalog: Genel eylemler bölümü (süzgeç çipleri, düğmeler) çalışır", async () => {
-  const h = await open(); h.$(".store-actions").open = true;
-  assert.ok(h.$$(".store-actions [data-actcat]").length >= 2); await h.click('.store-actions [data-actcat="read"]'); assert.ok(h.$$("#act-list > .act[data-cat]").filter(a => !a.hidden).every(a => a.dataset.cat === "read"));
-  await h.click('.store-actions [data-term="kurulum|preview"]');
+test("katalog: Gelişmiş bölümü (süzgeç çipleri, düğmeler) çalışır", async () => {
+  const h = await open(); h.$(".adv-card").open = true;
+  assert.ok(h.$$(".adv-card [data-actcat]").length >= 2); await h.click('.adv-card [data-actcat="read"]'); assert.ok(h.$$("#act-list > .act[data-cat]").filter(a => !a.hidden).every(a => a.dataset.cat === "read"));
+  await h.click('.adv-card [data-term="kurulum|preview"]');
   assert.deepEqual(h.calls.filter(c => c.path === "/api/term/task").map(c => c.body.action), ["preview"]); assert.ok(!h.$("#runmodal").classList.contains("open")); h.close();
 });
 
@@ -126,7 +126,7 @@ test("katalog (items): öğe eylem düğmeleri — durum türüne göre; kuruluy
   assert.match(ctxt(card(h, "docker"), ".app-foot"), /Önizlemeden sonra kurulur/); assert.match(ctxt(card(h, "ozel"), ".app-foot"), /Eylemler yakında/); assert.ok([...card(h, "ozel").querySelectorAll(".app-btns button")].every(x => x.disabled), "eylem bildirmeyen öğe eskisi gibi kapalı");
   assert.equal(card(h, "ozel").querySelector(".app-ico").textContent, "Ö", "simge: etiketin büyük harfli ilk harfi"); assert.equal(card(h, "docker").querySelector(".app-ico").textContent, "🐳"); assert.equal(card(h, "nginx").querySelector(".app-ico").textContent, "🌐");
   assert.match(txt(h, ".store-head"), /Kurulum merkezi: Docker, nginx, MariaDB, Redis v0\.2\.0 · bu USB'de\. Katalog açıklaması/); assert.doesNotMatch(txt(h, ".store-head"), /Kurulum motoru/);
-  assert.match(txt(h, ".store-actions summary"), /kurulum_yazilim seçimine göre çalışır/); h.close();
+  assert.match(txt(h, ".adv-card"), /kurulum_yazilim seçimine göre çalışır/); h.close();
 });
 
 test("katalog (items): öğe düğmeleri öğe kimliğiyle doğrudan gömülü terminalde başlar", async () => {
@@ -141,7 +141,7 @@ test("katalog (items): ortak ayarlar = hiçbir öğeye ait olmayan ilk 8 değiş
   const vars = Array.from({ length: 10 }, (_, i) => ({ name: "kurulum_o" + i, type: "string", default: "d" + i, value: "", set: false, group: "", description: "" })).concat([{ name: "kurulum_mod", type: "string", default: "native", value: "", set: false, group: "", description: "" }, { name: "diger_ad", type: "string", default: "", value: "", set: false, group: "", description: "" }]);
   const h = await open(itemsPkg({ itemVar: "" }), vars);
   assert.equal(h.$$(".gen-grid .kv").length, 8); assert.equal(h.$$(".gen-grid .kv .muted")[0].textContent, "o0"); assert.equal(h.$$(".gen-grid .kv .chip")[0].textContent, "d0"); assert.doesNotMatch(txt(h, ".gen-grid"), /\bmod\b/, "öğeye ait (params) değişken ortak ayarlarda değil");
-  assert.doesNotMatch(txt(h, ".store-actions summary"), /seçimine göre/); assert.match(ctxt(card(h, "docker"), ".app-vars"), /mod/); h.close();
+  assert.doesNotMatch(txt(h, ".adv-card"), /seçimine göre/); assert.match(ctxt(card(h, "docker"), ".app-vars"), /mod/); h.close();
   const g = await open(itemsPkg(), []); assert.match(txt(g, ".gen-grid"), /Ortak ayar yok\./); g.close();
 });
 

@@ -356,8 +356,8 @@ export function initServer(hooks) {
   // ("kimlik:port+…") anahtarlarından ya da uygulamanın daha yeni kendi okumasından (bkz. itemState) gelir. Uyumluluk: `items` bildirmeyen
   // kurulum 0.1.0 için LEGACY_ITEMS kullanılır.
   // Kur/Yükselt/Kaldır düğmeleri KAPALI: eylemler paket düzeyindedir ve önizleme önkoşulu öğeye özel tutulmaz;
-  // öğeye özel çalıştırma (koşuya özel seçim + öğe başına kapı) gelene dek yalnız "Genel eylemler" çalışır.
-  let storeFilter = "all", catVars = [], catSrv = "", catPkg = "", storeActOpen = false; // storeActOpen: "Genel eylemler" açık mı (sayfa yenilenince kapanmasın)
+  // öğeye özel çalıştırma (koşuya özel seçim + öğe başına kapı) gelene dek yalnız "Gelişmiş" bölümündeki eylemler çalışır.
+  let storeFilter = "all", catVars = [], catSrv = "", catPkg = "";
   // Katalog (uygulama mağazası) sayfası: eski `kurulum` paketi ya da `kurulum_durum` eylemini taşıyan birleşik `utility` paketi (0.2.0+). Kurulu bilgisi o eylemin `kurulu`/`portlar` anahtarlarından gelir.
   const isKurulumCat = p => p.id === "kurulum" || (p.id === "utility" && p.actions.some(a => a.id === "kurulum_durum"));
   const LEGACY_ICONS = { docker: "🐳", nginx: "🌐", mariadb: "🗄️", redis: "⚡" };
@@ -421,6 +421,9 @@ export function initServer(hooks) {
   // kurulum listesi (uygulama kataloğu) olan başka bir paket var mı: varsa "catalog" kartları orada durur
   const hasStore = p => ((appState.srv && appState.srv.packages) || []).some(q => q.id !== p.id && catalogItems(q));
 
+  // katalogun altındaki tek kapalı satır: eylemler, Son durum, değişkenler, paket bilgisi. Eksik zorunlu değer kapalıyken de görünür.
+  const advSide = p => { const miss = (p.vars || []).filter(v => v.needed && !v.set).length; return `${miss ? `<span class="badge danger">${miss} eksik</span>` : ""}<span class="muted">eylemler, değişkenler, paket bilgisi</span>`; };
+
   function catalogStore(s, p, ok, na, listed) {
     const guests = guestCards(p), gSt = guests.flatMap(g => g.states);
     const legacy = !(p.items && p.items.length);
@@ -450,7 +453,7 @@ export function initServer(hooks) {
       const groups = [...new Set(vars.map(v => v.group).filter(Boolean))];
       const rows = vars.map(v => `<div class="av-row"><span class="mono av-name" title="${esc(v.name)}">${esc(short(v, it))}</span><span class="chip">${esc(varCur(v)) || "(boş)"}</span>${v.set ? '<span class="badge ok">ayarlı</span>' : ""}</div>`).join("") || `<div class="small muted">${loaded ? "Değişken bulunamadı." : "Değişkenler yükleniyor…"}</div>`;
       const off = (label, tip) => `<button class="btn sm" disabled title="${esc(tip)}">${label}</button>`;
-      const tip = "Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik aşağıdaki Genel eylemler kullanılır.";
+      const tip = "Öğeye özel çalıştırma yakında: önizleme önkoşulu her öğe için ayrı tutulacak. Şimdilik Gelişmiş bölümündeki eylemler kullanılır.";
       // öğe eylemi düğmesi: durum BU öğenin kapsamında hesaplanmıştır (önkoşul = aynı öğe + mod için taze önizleme)
       const ACT_LBL = { preview: "Önizle", kur: "Kur", yukselt: "Yükselt", kaldir: "Kaldır" };
       const ibtn = a => {
@@ -477,14 +480,14 @@ export function initServer(hooks) {
     const gen = genPairs.map(([l, n]) => `<div class="kv"><span class="muted">${esc(l)}</span><span class="chip" title="${esc(n)}">${esc(catVal(n)) || "—"}</span></div>`).join("") || '<div class="small muted">Ortak ayar yok.</div>';
     const itemVar = p.itemVar || (legacy && isKurulumCat(p) ? "kurulum_yazilim" : "");
     const sub = legacy ? "Kurulum motoru" : esc(p.name || p.id);
-    return `<div class="store-head"><div><h2>Uygulama kataloğu</h2><div class="small muted">${sub} <span class="mono">v${esc(p.version)}</span> · bu USB'de.${legacy ? " Docker ya da yerel paket (native) olarak kurulur." : p.description ? " " + esc(p.description) : ""}</div></div>
+    return `<div class="store-head"><div><h2>Uygulama kataloğu</h2><div class="small muted">${sub} <span class="mono">v${esc(p.version)}</span> · bu USB'de.${legacy ? " Docker ya da yerel paket (native) olarak kurulur." : p.description ? " " + esc(p.description) : ""}</div>
+        ${known ? `<div class="small muted store-read"><span>Son durum:</span> <span>${!d || !d.lastTime ? "okunmadı" : ago(d.lastTime) === "şimdi" ? "şimdi" : esc(ago(d.lastTime)) + " önce"}</span>${dattr ? ` · <button class="link" ${dattr}>Durumu yenile</button>` : ""}</div>` : ""}</div>
         <div class="fchips2">${chip("all", "Tümü", items.length + cardsOf(p).length - Object.keys(merged).length + gSt.length)}${known || onN + offN ? chip("on", "Kurulu", onN) + chip("off", "Kurulabilir", offN) : ""}</div></div>
       ${known ? "" : `<div class="notice sj-2b583d"><span class="ico" aria-hidden="true">ℹ</span><div>Hangi uygulamaların kurulu olduğu henüz okunmadı. ${dattr ? `<button class="link" ${dattr}>Durumu oku</button> (salt okunur).` : ""}</div></div>`}
       <div class="store-grid" id="store-grid">${pkgSettings.cards(p, merged)}${guests.map(g => g.html).join("")}${cards}</div>
-      <div class="card gen-card"><div class="oz-top"><span class="oz-title">Genel ayarlar</span><span class="oz-tag">tüm uygulamalar</span></div>
-        <div class="gen-grid">${gen}</div>
-        <div class="oz-foot oz-foot-row"><span>${known && dattr ? `<button class="link" ${dattr}>Durumu yenile</button> · ` : ""}Son durum: ${d && d.lastTime ? esc(ago(d.lastTime)) + " önce" : "okunmadı"}</span><button class="link" data-kvars-all>Tüm değişkenler…</button></div></div>
-      <details class="card store-actions"${storeActOpen ? " open" : ""}><summary><b>Genel eylemler</b> <span class="small muted">durum, preview, kur, yukselt, kaldir${itemVar ? ` · <span class="mono">${esc(itemVar)}</span> seçimine göre çalışır` : ""}</span></summary>${actionsSection(ok, na, p)}</details>`;
+      ${slimCard("adv-card", p.id + "@adv", "🧰", "Gelişmiş", advSide(p), `${p.id === "utility" ? `${statusCard(p)}<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>`
+        : `<div class="gen-card"><div class="oz-top"><span class="oz-title">Genel ayarlar</span><button class="link" data-kvars-all>Tüm değişkenler…</button></div><div class="gen-grid">${gen}</div></div>`}
+        ${itemVar ? `<p class="small muted"><span class="mono">${esc(itemVar)}</span> seçimine göre çalışır</p>` : ""}${actionsSection(ok, na, p)}`)}`;
   }
 
   function applyStoreFilter() {
@@ -492,7 +495,7 @@ export function initServer(hooks) {
     $$("#srv-body [data-sf]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sf === storeFilter)));
   }
 
-  // "Saat ve NTP" kartı (birleşik utility sayfasının en üstünde): NTP durumunu okuma ve ayarlama eylemleri ile utility_ntp_* değişkenleri tek bakışta; eylemler ayrıca "Genel eylemler"de de durur
+  // "Saat ve NTP" kartı (birleşik utility sayfasının en üstünde): NTP durumunu okuma ve ayarlama eylemleri ile utility_ntp_* değişkenleri tek bakışta; eylemler ayrıca "Gelişmiş"te de durur
   function ntpCard(p) {
     const byId = id => p.actions.find(a => a.id === id); if (!byId("ntp_durum") && !byId("ntp_ayarla")) return "";
     const btn = (a, label, cls) => { if (!a) return ""; const at = actBtnAttr(a, p); return at ? `<button class="btn sm ${cls}" ${at}>${label}</button>` : `<button class="btn sm" disabled title="${esc(a.reason || "şimdi çalıştırılamaz")}">${label}</button>`; };
@@ -511,7 +514,6 @@ export function initServer(hooks) {
     $("#srv-body [data-kvars-all]")?.addEventListener("click", () => openVars(appState.srvName, pkg));
     $$("#srv-body [data-actcat]").forEach(b => b.addEventListener("click", () => { actFilter = b.dataset.actcat; applyActFilter(); }));
     if (!$$("#srv-body [data-sf]").some(b => b.dataset.sf === storeFilter)) storeFilter = "all";
-    $("#srv-body .store-actions")?.addEventListener("toggle", e => { storeActOpen = e.target.open; });
     applyStoreFilter(); applyActFilter();
     if (catSrv !== appState.srvName || catPkg !== pkg) loadCatVars(pkg);
   }
@@ -562,9 +564,9 @@ export function initServer(hooks) {
     setTimeout(() => $$("#srv-body [data-setopen]").forEach(b => b.addEventListener("click", () => pkgSettings.open(b.dataset.setpkg, b.dataset.setopen))), 0);
     const ok = p.actions.filter(a => a.applicable), na = p.actions.filter(a => !a.applicable);
     const cat = catalogItems(p);
-    // birleşik utility: katalogun altında paketin kendi kartları (bilgi, değişkenler, Son durum: saat dilimi/dil/NTP) da görünür; eylemler katalogdaki "Genel eylemler"de
+    // katalogun altında tek kapalı "Gelişmiş" satırı: eylemler ve utility'de paketin kendi kartları
     // `settings` bildiren pakette ayar kartları kataloğun başındadır; utility'nin elle yazılmış "Saat ve NTP" kartı yalnız eski (settings'siz) sürüm içindir
-    if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat) + (p.id === "utility" ? `<div class="pk-top">${pkgInfoCard(p, ok)}${varsCard(p)}</div>${statusCard(p)}` : ""); bindCatalog(p.id); return; }
+    if (cat) { $("#srv-body").innerHTML = (p.id === "utility" && !(p.settings || []).length ? ntpCard(p) : "") + catalogStore(s, p, ok, na, cat); bindCatalog(p.id); return; }
     const away = hasStore(p), here = c => !(away && c.catalog), setCards = pkgSettings.board(p, here);
     const shown = ok.filter(a => !hasOwnScreen(p, a.id)); // kendi penceresi ya da sayfası olan eylem adım listesinde yinelenmez
     $("#srv-body").innerHTML = `${p.id === "linux-hardening" ? lynisLine(s) : ""}${actionsSection(shown, na, p)}${away ? pkgSettings.guestLine(p) : ""}${setCards}${statusCard(p)}<div class="pk-top slim">${pkgInfoCard(p, ok, true)}${pkgSettings.hasTiles(p, here) ? "" : varsCard(p, true)}</div>`;
