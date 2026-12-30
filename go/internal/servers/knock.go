@@ -223,13 +223,22 @@ func KnockPrevSweep(kc platform.Secrets, dir, prefix string) {
 // knockProbe: vuruştan sonra SSH portunun açılıp açılmadığına bakma süresi; ilk SYN kapıdan önce varırsa 1 sn sonraki yinelemesi yetişsin.
 const knockProbe = 2.0
 
-// knockRounds: port açılmazsa vuruş bir kez daha yinelenir. Tek vuruş kaybolabilir ya da hiç gitmeyebilir (knockWait kısadır; ilk kurulumların
+// knockLastProbe: son vuruştan sonraki bakış daha uzundur; port burada da açılmazsa bağlantı hiç denenmez, yavaş ağda erken vazgeçilmesin.
+const knockLastProbe = 4.0
+
+// ErrKnockClosed: vuruşlar gitti ama SSH portu açılmadı. Bağlanmak boşunadır (ssh zaman aşımına kadar bekler, neden de görünmez).
+var ErrKnockClosed = errors.New("vuruş gönderildi ama SSH portu açılmadı. Yeniden deneyin; sürerse sunucu kapalı olabilir ya da kayıtlı vuruş dizisi sunucudakinden farklıdır")
+
+// knockRounds: port açılmazsa vuruş yinelenir; önceki ayar da deneniyorsa dizi başına 2, yalnız tek dizi varsa 3 tur. Tek vuruş kaybolabilir ya da hiç gitmeyebilir (knockWait kısadır; ilk kurulumların
 // onay girişinde ilk vuruş üç kez üst üste tutmadı) ve o zaman ssh zaman aşımına kadar boşuna bekler.
-const knockRounds = 2
+const (
+	knockRounds       = 2
+	knockRoundsSingle = 3
+)
 
 // KnockOpen: bağlanmadan önce vuruş gönderir (knock kapalıysa hiçbir şey yapmaz) ve portun açıldığına bakar; açılmadıysa yineler. Önceki ayar
 // saklanıyorsa sunucunun hangisini beklediği bilinmez: her turda önce yeni dizi, port açılmazsa eskisi gönderilir.
-// Son vuruştan sonra yoklanmaz: ardından zaten bağlanılır. proven: önceki ayar saklanırken, port kapalıyken YENİ dizi açtı.
+// Son vuruştan sonra da açılmadıysa ErrKnockClosed döner (süre dolduysa sonuç bilinmez, hata verilmez). proven: önceki ayar saklanırken, port kapalıyken YENİ dizi açtı.
 func KnockOpen(ctx context.Context, kc platform.Secrets, dir, prefix, ip, port string) (proven bool, err error) {
 	if !KnockEnabled(dir) {
 		return false, nil
@@ -244,18 +253,25 @@ func KnockOpen(ctx context.Context, kc platform.Secrets, dir, prefix, ip, port s
 		tries = append(tries, prev)
 		closed = !PortOpen(ip, port, knockProbe)
 	}
-	last := knockRounds*len(tries) - 1
+	last := knockRoundsSingle - 1
+	if len(tries) > 1 {
+		last = knockRounds*len(tries) - 1
+	}
 	for n := 0; n <= last; n++ {
 		t := tries[n%len(tries)]
 		KnockSend(ctx, ip, t.Seq, t.Proto, t.DelayMS)
-		if n == last || ctx.Err() != nil {
-			break
+		if ctx.Err() != nil {
+			return false, nil
 		}
-		if PortOpen(ip, port, knockProbe) {
+		wait := knockProbe
+		if n == last {
+			wait = knockLastProbe
+		}
+		if PortOpen(ip, port, wait) {
 			return closed && n%len(tries) == 0, nil
 		}
 	}
-	return false, nil
+	return false, ErrKnockClosed
 }
 
 // PreConnect, knock_pre_connect: etkin değilse hiçbir şey yapmaz. Keychain/ayar bozuksa hata (bağlantı denenmemeli).

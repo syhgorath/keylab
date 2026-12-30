@@ -49,17 +49,20 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 	for name, c := range map[string]struct {
 		env, prev, want, log string
 		open, proven, opened bool
+		kapali               bool // ErrKnockClosed beklenir
 		lose                 int
 	}{
 		"ilk vuruş tutar":                  {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla", opened: true},
-		"ilk vuruş kaybolur: yinelenir":    {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla 4 5", opened: true, lose: 1},
+		"ilk vuruş kaybolur: yinelenir":    {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla 4 5 yokla", opened: true, lose: 1},
+		"iki tur kaybolur: üçüncüsü açar":  {env: "KNOCK=keychain\n", want: "tcp:4,5", log: "4 5 yokla 4 5 yokla 4 5 yokla", opened: true, lose: 3},
+		"sunucu yanıt vermiyor":            {env: "KNOCK=keychain\n", want: "tcp:9", log: "4 5 yokla 4 5 yokla 4 5 yokla", kapali: true},
 		"yeni dizi ikinci turda açar":      {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:4,5", log: "yokla 4 5 yokla 7 8 yokla 4 5 yokla", proven: true, opened: true, lose: 1},
-		"hiçbiri açmaz: iki turda durur":   {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:9", log: "yokla 4 5 yokla 7 8 yokla 4 5 yokla 7 8"},
-		"işaretsiz eski kayıt kullanılmaz": {env: "KNOCK=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "4 5 yokla 4 5"},
+		"hiçbiri açmaz: iki turda durur":   {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:9", log: "yokla 4 5 yokla 7 8 yokla 4 5 yokla 7 8 yokla", kapali: true},
+		"işaretsiz eski kayıt kullanılmaz": {env: "KNOCK=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "4 5 yokla 4 5 yokla 4 5 yokla", kapali: true},
 		"yeni dizi geçerli":                {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:4,5", log: "yokla 4 5 yokla", proven: true, opened: true},
 		"sunucuda hâlâ eskisi":             {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "udp:0:7,8", want: "udp:7,8", log: "yokla 4 5 yokla 7 8 yokla", opened: true},
 		"port zaten açık: kanıt sayılmaz":  {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8", log: "yokla 4 5 yokla", open: true, opened: true},
-		"bozuk eski kayıt yok sayılır":     {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:x", want: "tcp:7,8", log: "4 5 yokla 4 5"},
+		"bozuk eski kayıt yok sayılır":     {env: "KNOCK=keychain\nKNOCK_PREV=keychain\n", prev: "tcp:0:x", want: "tcp:7,8", log: "4 5 yokla 4 5 yokla 4 5 yokla", kapali: true},
 		"knock kapalı":                     {env: "KNOCK_PREV=keychain\n", prev: "tcp:0:7,8", want: "tcp:7,8"},
 	} {
 		dir := t.TempDir()
@@ -71,9 +74,19 @@ func TestKnockOpenTriesNewThenPrevious(t *testing.T) {
 		k := &sahteKapi{want: c.want, open: c.open, lose: c.lose}
 		dialTimeout = k.dial
 		proven, err := KnockOpen(context.Background(), kc, dir, "WEB1", "192.0.2.1", "22")
-		if err != nil || proven != c.proven || k.open != c.opened || strings.Join(k.log, " ") != c.log {
+		if errors.Is(err, ErrKnockClosed) != c.kapali || !c.kapali && err != nil || proven != c.proven || k.open != c.opened || strings.Join(k.log, " ") != c.log {
 			t.Errorf("%s: proven=%v açık=%v sıra=%q hata=%v", name, proven, k.open, strings.Join(k.log, " "), err)
 		}
+	}
+	// süre dolduysa portun durumu bilinmez: "açılmadı" denmez
+	bitti, iptal := context.WithCancel(context.Background())
+	iptal()
+	k0 := &sahteKapi{want: "tcp:9"}
+	dialTimeout = k0.dial
+	d0 := t.TempDir()
+	os.WriteFile(filepath.Join(d0, "server.env"), []byte("KNOCK=keychain\nKNOCK_DELAY_MS=0\n"), 0o600)
+	if _, err := KnockOpen(bitti, &fakeSecrets{data: map[string]string{"USBMonitor_WEB1_Knock": "4,5"}}, d0, "WEB1", "192.0.2.1", "22"); err != nil {
+		t.Errorf("süre dolunca hata beklenmez: %v", err)
 	}
 	// PreConnect aynı yolu server.env'deki portla kullanır
 	dir := t.TempDir()

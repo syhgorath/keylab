@@ -49,27 +49,33 @@ func (c *CLI) freshLogin(user, host, port, key string, knock func() error) (func
 	say("🔐 Bu adım için YENİ bir giriş açılıyor (%s@%s:%s). Eski oturum açık kalır.\n", user, host, port)
 	say("   Doğrulama kodu sorulursa telefondaki YENİ kodu yazın; az önce kullandığınız kod kabul edilmez.\n")
 	for i := 1; ; i++ {
+		closed := false // vuruş gitti, port açılmadı: ssh boşuna beklemesin, ama deneme hakkı sürsün
 		if knock != nil {
-			if err := knock(); err != nil {
+			err := knock()
+			if closed = errors.Is(err, servers.ErrKnockClosed); closed {
+				say("🚪 Port knocking: %v.\n", err)
+			} else if err != nil {
 				sshsession.Discard(user, host, port)
 				cleanup()
 				return nil, fmt.Errorf("Port knocking gönderilemedi: %w", err)
 			}
 		}
-		cmd := exec.CommandContext(ctx, "ssh", sshsession.FreshArgs(user, host, port, key, envx.KnownHostsOption())...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, c.Stderr, c.Stderr
-		if cmd.Run() == nil && sshsession.Alive(user, host, port) {
-			break
-		}
-		_ = os.Remove(path)
-		// Değişmiş anahtarda yeniden denemek boşunadır: beklemeden anlatılır ve bırakılır.
-		if ctx.Err() == nil {
-			if ch := sshsession.DetectHostKeyChange(user, host, port, key, envx.KnownHostsOption()); ch != nil {
-				ch.Explain(c.Stderr)
-				say("%s\n", sshsession.HostKeyNextStep)
-				sshsession.Discard(user, host, port)
-				cleanup()
-				return nil, errors.New("Yeni giriş yapılamadı: sunucunun SSH anahtarı değişmiş; adım çalıştırılmadı. Eski oturum (açıksa) duruyor.")
+		if !closed {
+			cmd := exec.CommandContext(ctx, "ssh", sshsession.FreshArgs(user, host, port, key, envx.KnownHostsOption())...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, c.Stderr, c.Stderr
+			if cmd.Run() == nil && sshsession.Alive(user, host, port) {
+				break
+			}
+			_ = os.Remove(path)
+			// Değişmiş anahtarda yeniden denemek boşunadır: beklemeden anlatılır ve bırakılır.
+			if ctx.Err() == nil {
+				if ch := sshsession.DetectHostKeyChange(user, host, port, key, envx.KnownHostsOption()); ch != nil {
+					ch.Explain(c.Stderr)
+					say("%s\n", sshsession.HostKeyNextStep)
+					sshsession.Discard(user, host, port)
+					cleanup()
+					return nil, errors.New("Yeni giriş yapılamadı: sunucunun SSH anahtarı değişmiş; adım çalıştırılmadı. Eski oturum (açıksa) duruyor.")
+				}
 			}
 		}
 		if i >= freshAttempts || ctx.Err() != nil {

@@ -216,8 +216,14 @@ func TestSendKnockUsesKeychainSequence(t *testing.T) {
 			}
 		}(p)
 	}
+	ssh, err := net.Listen("tcp", "127.0.0.1:0") // vuruştan sonra bakılan SSH portu açık olsun
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ssh.Close()
+	_, sshPort, _ := net.SplitHostPort(ssh.Addr().String())
 	root := t.TempDir()
-	mkServer(t, root, "web1", "IP=127.0.0.1\nUSER=u\nKNOCK=keychain\nKNOCK_PROTO=tcp\nKNOCK_DELAY_MS=20\n", false)
+	mkServer(t, root, "web1", "IP=127.0.0.1\nUSER=u\nPORT="+sshPort+"\nKNOCK=keychain\nKNOCK_PROTO=tcp\nKNOCK_DELAY_MS=20\n", false)
 	kc := filepath.Join(t.TempDir(), "kc")
 	os.WriteFile(kc, []byte("USBMonitor_WEB1_Knock="+strings.Join(ports, ",")+"\n"), 0o600)
 	t.Setenv("FAKE_KC", kc)

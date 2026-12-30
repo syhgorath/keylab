@@ -221,7 +221,7 @@ func (a *App) openKeyTask(task, server, key string, rows, cols uint16) (*TermSes
 	kctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := cli.SendKnockWith(kctx, a.knockSecrets(), a.serversDir, server); err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("knock gönderilemedi: %v", a.knockErr(err))
+		return nil, http.StatusBadGateway, a.knockFail(err)
 	}
 	return a.startTask(server, "", task, server+" · SSH anahtarı", "server:"+task, taskProgram(selfExe()), args, a.engineRoot(), rows, cols)
 }

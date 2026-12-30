@@ -61,7 +61,7 @@ func (a *App) openSession(server string, rows, cols uint16) (*TermSession, int, 
 	kctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := cli.SendKnockWith(kctx, a.knockSecrets(), a.serversDir, server); err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("knock gönderilemedi: %v", a.knockErr(err))
+		return nil, http.StatusBadGateway, a.knockFail(err)
 	}
 	return a.startTask(server, "", "session", server+" · oturum", "server:session", taskProgram(selfExe()), []string{"session-open", a.serversDir, server, a.auditFile()}, a.engineRoot(), rows, cols)
 }
