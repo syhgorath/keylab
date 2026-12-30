@@ -36,7 +36,7 @@ Signed **packages** (currently **linux-hardening**: server hardening; **utility*
 |---|---|
 | macOS 27 or later, Apple Silicon (arm64) | Only current macOS and Apple Silicon are supported |
 | `ssh`, `ssh-keygen`, `ssh-add`, `ssh-copy-id`, `security`, `osascript`, `diskutil` | All ship with macOS; `./sshpocket doctor` tells you what is missing (it installs nothing) |
-| **Python ≥ 3.12** | Only for **packages** (Ansible); `brew install python@3.13`. sshpocket creates the virtual environment it needs. If no suitable Python is found, KeyLab shows a window before starting a package action telling you what to install; it neither installs nor bundles Python or Ansible |
+| **Python 3.13 or 3.14** | Only for **packages** (Ansible); `brew install python@3.13`. sshpocket creates the virtual environment it needs. If no suitable Python is found, KeyLab shows a window before starting a package action telling you what to install; it neither installs nor bundles Python or Ansible |
 
 Signature verification, downloading, archive handling and port probing are built into the binary; `curl`, `tar`, `shasum`, `nc` and `bash` are not needed.
 
