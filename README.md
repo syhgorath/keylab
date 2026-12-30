@@ -40,7 +40,7 @@ Her sunucu `servers/<ad>/` altında bir klasördür; passphrase macOS Keychain'd
 4. **İlk açılışta macOS uyarı verebilir** ("doğrulanamadı"): uygulama Apple'ın noter onayından geçmedi (ücretli Developer ID gerekir), ama **imzalıdır**. Sağ tıklayıp **Aç**'ı seçin (macOS 15 ve sonrasında: Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de aç"). Güvenmeden önce indirdiğiniz dosyayı aşağıdaki [İlk indirmeyi doğrulama](#i̇lk-indirmeyi-doğrulama) adımıyla kontrol etmenizi öneririz.
 5. **Paketler (linux-hardening, utility):** ilk açılışta kurulu paket yoktur. **Paketler** sayfasındaki **Paketleri keşfet ve kur** düğmesiyle kurun; imza anahtarları ve paket kilidi uygulamanın içinde gelir, her paket imzası ve özeti doğrulanarak kurulur (internet gerekir).
 6. **Güncelleme:** **Ayarlar > Güncelleme > "Güncellemeyi denetle"** (KeyLab kendiliğinden internete çıkmaz; siz başlatırsınız): yeni sürüm ve GitHub sürüm notları gelir, "Güncelle ve yeniden başlat" paketi indirir, **imzasını doğrular**, `KeyLab.app`'i bütünüyle değiştirir (eskisi `.keylab-update-backup/` altında yedeklenir) ve yeniden açar. Uygulamanın klasörü yazılabilir olmalı (Uygulamalar ya da USB) ve `.app` olarak çalışmalısınız; olmuyorsa neden kartta yazar. USB'den (exFAT/FAT) güncelleme 4.0.13'ten itibaren desteklenir; ondan eski sürümlerden bir kez elle geçmeniz gerekir. İsterseniz yine yeni sürümün zip'ini indirip eskisinin yerine koyabilirsiniz (verileriniz `servers/` ya da `~/.keylab/` içinde kalır). `./sshpocket update` komutu tek başına ikili içindir; `.app` paketinin içindeki ikiliyi değiştirmek paketin imza mührünü bozar, bu yüzden `.app` için önerilmez (Finder'dan açılışının bundan etkilenip etkilenmediği denenmedi).
-7. **Python (yalnızca paketler için):** sunucu yönetimi, terminal, anahtarlar ve port knocking Python olmadan çalışır. Paketler (linux-hardening, utility) Ansible kullanır ve Python ≥ 3.12 ister; uygun Python yoksa KeyLab paket eylemini başlatmadan önce bir pencerede neyi nasıl kuracağınızı söyler (kendisi kurmaz; Python ve Ansible'ı kendi içinde de taşımaz).
+7. **Python (yalnızca paketler için):** sunucu yönetimi, terminal, anahtarlar ve port knocking Python olmadan çalışır. Paketler (linux-hardening, utility) Ansible kullanır ve Python 3.13 ya da 3.14 ister; uygun Python yoksa KeyLab paket eylemini başlatmadan önce bir pencerede neyi nasıl kuracağınızı söyler (kendisi kurmaz; Python ve Ansible'ı kendi içinde de taşımaz).
 
 ## Gereksinimler
 
@@ -48,7 +48,7 @@ Her sunucu `servers/<ad>/` altında bir klasördür; passphrase macOS Keychain'd
 |---|---|
 | macOS 27 veya üstü, Apple Silicon (arm64) | Yalnızca güncel macOS ve Apple Silicon desteklenir |
 | `ssh`, `ssh-keygen`, `ssh-add`, `ssh-copy-id`, `security`, `osascript`, `diskutil` | Hepsi macOS ile gelir; `./sshpocket doctor` eksik olanı söyler (hiçbir şey kurmaz) |
-| **Python ≥ 3.12** | Yalnızca **paketler** (Ansible) için; `brew install python@3.13`. sshpocket gerekli sanal ortamı kendisi kurar |
+| **Python 3.13 ya da 3.14** | Yalnızca **paketler** (Ansible) için; `brew install python@3.13`. sshpocket gerekli sanal ortamı kendisi kurar |
 
 İmza doğrulama, indirme, arşiv ve port yoklaması ikilinin içindedir; `curl`, `tar`, `shasum`, `nc` ve `bash` gerekmez.
 
