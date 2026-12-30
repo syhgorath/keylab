@@ -225,7 +225,7 @@ test("sunucu görevi (anahtar üret): onay penceresi yok, terminalde başlar; bi
   assert.match(toast(h), /web1: ✔ keygen tamamlandı/); assert.deepEqual(h.errors, []); h.close();
 });
 
-test("yükseltme modu: Paketler > Güncellemeler > yükselt → /api/upgrade; bitince paket listesi ve güncelleme raporu yenilenir", async () => {
+test("yükseltme modu: Paketler > paket penceresi > yükselt → /api/upgrade; bitince paket listesi ve güncelleme raporu yenilenir", async () => {
   const f = fakeJobs();
   const report = { ok: true, serial: "2", valid: "2027-01-01", exit: 0, raw: "ham rapor", rows: [{ id: "utility", installed: "0.1.0", verdict: "upgrade", version: "0.1.1", text: "yükseltilebilir" }] };
   const h = await boot({ hash: "#v=packages", overrides: ov({ ...f.overrides, "/api/updates": report, "/api/upgrade": () => ({ id: f.start("", "upgrade", "utility") }) }) });

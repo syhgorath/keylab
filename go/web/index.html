@@ -367,7 +367,8 @@
         <div class="card-body"><ul class="small sx-05a3db">
           <li>Arayüz yalnızca <span class="mono">127.0.0.1</span>'de dinler; her çalıştırmada yeni oturum anahtarı üretilir.</li>
           <li><b>Sudo parolası</b> gömülü terminalde yazılır; saklanmaz, günlüğe yazılmaz. Ayar kartlarının Kur düğmesinde bir kez sorulur ve yalnız o koşu boyunca bellekte tutulur. SSH anahtar parolaları ve gizli anahtarlar sayfaya yazılmaz (ssh-agent).</li><li>Sayfa <span class="mono">Content-Security-Policy</span> ile yalnızca kendi betiğini çalıştırır ve dışarıya bağlanamaz.</li>
-          <li>Paket eylemleri ve sunucu görevleri <b>doğrudan gömülü terminalde</b> başlar; sunucu tarafında yeniden denetlenir (kapılar, günlük ve sonuç kaydı aynı). Değiştiren eylemde motor e/h, yıkıcı eylemde sunucu adını terminalde sorar. Ayar kartlarındaki Kur düğmesi e/h sorusunun yerine geçer; yıkıcı eylemde sunucu adı yine sorulur. Snapshot almak size kalır. Sunucu silme ayrıca ad onayı ister. Paket yükseltme ve arka plan işleri çalıştırma penceresinde izlenir.</li>
+          <li><b>Snapshot hatırlatması:</b> yazma eylemlerinden önce VM snapshot'ı alın.</li>
+          <li>Paket eylemleri ve sunucu görevleri <b>doğrudan gömülü terminalde</b> başlar; sunucu tarafında yeniden denetlenir (kapılar, günlük ve sonuç kaydı aynı). Değiştiren eylemde motor e/h, yıkıcı eylemde sunucu adını terminalde sorar. Ayar kartlarındaki Kur düğmesi e/h sorusunun yerine geçer; yıkıcı eylemde sunucu adı yine sorulur. Sunucu silme ayrıca ad onayı ister. Paket yükseltme ve arka plan işleri çalıştırma penceresinde izlenir.</li>
         </ul></div>
       </div>
       <div class="card">
@@ -419,19 +420,6 @@
   <aside class="aside" aria-label="Bağlam paneli">
     <div class="aside-card" id="a-lynis"></div>
     <div class="aside-card"><h3>Son eylemler</h3><ul class="tl" id="a-tl"></ul></div>
-    <div class="aside-card">
-      <h3>Dikkat</h3>
-      <div class="notice sx-df6718"><span class="ico" aria-hidden="true">⚠</span><div><b>Snapshot hatırlatması:</b> yazma eylemlerinden önce VM snapshot'ı alın.</div></div>
-      <div class="notice sx-116966"><span class="ico" aria-hidden="true">ℹ</span><div>Eylemler <b>gömülü terminalde</b> çalışır: parola ve onaylar orada yazılır. Yıkıcı eylemde sunucu adı sorulur.</div></div>
-    </div>
-    <div class="aside-card">
-      <h3>Kısayollar</h3>
-      <div class="small sx-46884b">
-        <div class="sx-a3d12b"><span>Ara</span><kbd class="mono">/</kbd></div>
-        <div class="sx-a3d12b"><span>Bağlam menüsü</span><kbd class="mono">F10</kbd></div>
-        <div class="sx-a3d12b"><span>Kapat</span><kbd class="mono">Esc</kbd></div>
-      </div>
-    </div>
   </aside>
 </div>
 
