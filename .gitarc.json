@@ -1,0 +1,40 @@
+{
+  "release": {
+    "mode": "run_script",
+    "script": "./go/scripts/release-gitarc.sh",
+    "changelog": "CHANGELOG.md",
+    "params": [
+      {
+        "key": "DRY_RUN",
+        "label": "Deneme (yayımlama)",
+        "type": "boolean",
+        "default": "true"
+      },
+      {
+        "key": "SIGN_KEY_PATH",
+        "label": "İmza anahtarının yolu",
+        "type": "text",
+        "default": "~/.ssh/sshpocket_release"
+      }
+    ]
+  },
+  "localTest": {
+    "script": "./go/scripts/local-test.sh",
+    "presets": [
+      {
+        "id": "quick",
+        "label": "Hızlı test",
+        "args": [
+          "quick"
+        ]
+      },
+      {
+        "id": "full",
+        "label": "Tam test (CI'a yakın)",
+        "args": [
+          "full"
+        ]
+      }
+    ]
+  }
+}

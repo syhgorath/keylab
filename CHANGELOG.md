@@ -81,6 +81,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - Arayüzde kalmış iki eski prototip metni düzeltildi: kenar çubuğundaki İndeks kartı **"imza doğrulaması bu taslakta yok"** diyordu (oysa indeks imzası `index_signers` ile doğrulanıyor; artık "imzası index_signers ile doğrulanır"); Pano'daki paket satırlarındaki devre dışı düğme **"güncelleme denetimi yok"** diyordu (denetim Paketler sayfasında var; artık "güncellemeler Paketler sayfasında"). İngilizce çeviriler ve anlık görüntüler güncellendi.
 
 ### Değişti
+- **GitArc ile yerel test ve yayın** (geliştirici aracı): `.gitarc.json` GitArc'ın Test ve Release düğmelerini `go/scripts/local-test.sh` ile `go/scripts/release-gitarc.sh` betiklerine bağlar. Yayın varsayılan olarak denemedir; imza passphrase'i ayrı pencerede bir kez sorulur, süre yetmeyecekse etiket atılmaz.
 - Kart akışında (**Kur**) aynı riskli değişken değeri her adımda değil, koşu başına bir kez sorulur.
 - `go/scripts/keylabtest.sh` (geliştirici deneme klasörü) emniyetler kazandı: derleme **sürüm damgalı** yapılır ve `VERSION` deneme klasörüne kopyalanır (eskiden deneme ikilisi eski `VERSION` dosyasından yanlış sürüm bildirebilirdi); **misafir mod zorlanır** (`KEYLAB_GUEST=1`; "Bu Mac'e güveniyorum" işareti olsa bile gerçek Keychain'e dokunulmaz, `--keychain` ile kapatılır); `servers/*/server.env` adresleri yalnız 127.0.0.1/localhost, `KEYLABTEST_IZINLI` ya da `$KT/lab-hosts` listesindeyse sessiz geçer, başka adres varsa başlatma durur (`--yes` ile aşılır); `--web` (= `--chrome`) takma adı eklendi.
 
