@@ -75,7 +75,9 @@ func (k *keyTask) knock() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_ = cli.SendKnock(ctx, k.serversDir, k.name)
+	if err := cli.SendKnock(ctx, k.serversDir, k.name); errors.Is(err, servers.ErrKnockClosed) {
+		k.say("⚠️  Port knocking: %v.", err)
+	}
 }
 
 func onTerminal(cmd *exec.Cmd) *exec.Cmd {

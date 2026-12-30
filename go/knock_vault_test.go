@@ -8,6 +8,7 @@ import (
 	"keylab/internal/platform"
 	"keylab/internal/servers"
 	"keylab/internal/vault"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,13 @@ func TestVaultSecretsOnlyWorkWhileUnlocked(t *testing.T) {
 // Misafir modda knock: kasa yokken kayıt 409 (nedenli), kasayla kaydedilir/okunur/gönderilir/kapatılır; dizi kasada (Keychain'de değil) durur.
 func TestGuestKnockLivesInTheVault(t *testing.T) {
 	a, f := guestKnockApp(t)
+	ssh, err := net.Listen("tcp", "127.0.0.1:0") // vuruştan sonra bakılan SSH portu
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ssh.Close()
+	_, port, _ := net.SplitHostPort(ssh.Addr().String())
+	os.WriteFile(filepath.Join(a.serversDir, "web1", "server.env"), []byte("IP=127.0.0.1\nUSER=root\nPORT="+port+"\n"), 0o600)
 	w := call(a, "POST", "/api/knock", `{"name":"web1","action":"save","proto":"tcp","delay":"0","seq":"7001,7002,7003"}`, map[string]string{"X-Requested-With": "sshpocket", "Origin": "http://127.0.0.1:9999"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "şifreli kasa") {
 		t.Fatalf("kasa yokken: %d %s", w.Code, w.Body)
@@ -153,5 +161,36 @@ func TestKnockSendDisabledHyphenNameIsNoop(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "server.env"), []byte("IP=127.0.0.1\nUSER=u\nPORT=22\n"), 0o600)
 	if err := cli.SendKnockWith(context.Background(), a.knockSecrets(), a.serversDir, "lima-ubuntu"); err != nil {
 		t.Fatalf("knock kapalıyken tireli ad hata vermemeli: %v", err)
+	}
+}
+
+// Vuruş gidip SSH portu açılmazsa oturum, terminal ve anahtar görevi hiç başlamaz; ileti asıl nedeni söyler ("gönderilemedi" ya da "kodu kontrol edin" değil).
+func TestClosedGateStopsBeforeSSH(t *testing.T) {
+	sessionDir(t)
+	a, f := guestKnockApp(t)
+	if err := f.m.create("ana-parola-1"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	l.Close() // kapalı port
+	os.WriteFile(filepath.Join(a.serversDir, "web1", "server.env"), []byte("IP=127.0.0.1\nUSER=root\nPORT="+port+"\nKNOCK=keychain\nKNOCK_PROTO=tcp\nKNOCK_DELAY_MS=0\n"), 0o600)
+	if err := (vaultSecrets{f.m}).Set("USBMonitor_WEB1_Knock", "7001,7002"); err != nil {
+		t.Fatal(err)
+	}
+	for name, open := range map[string]func() (*TermSession, int, error){
+		"oturum":   func() (*TermSession, int, error) { return a.openSession("web1", 24, 80) },
+		"terminal": func() (*TermSession, int, error) { return a.openTerm("web1", 24, 80) },
+	} {
+		ts, code, err := open()
+		if ts != nil || code != http.StatusBadGateway || !errors.Is(err, servers.ErrKnockClosed) || strings.Contains(err.Error(), "gönderilemedi") {
+			t.Errorf("%s: %v %d %v", name, ts, code, err)
+		}
+	}
+	if err := a.knockFail(servers.ErrKnockSeqMissing); !strings.Contains(err.Error(), "knock gönderilemedi") {
+		t.Errorf("dizi yoksa ileti değişmemeli: %v", err)
 	}
 }

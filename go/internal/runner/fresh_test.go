@@ -238,3 +238,23 @@ func TestFreshLoginKnocksBeforeEveryAttempt(t *testing.T) {
 		t.Fatalf("vuruşsuz giriş denenmemeli: %v %q", err, w.tries())
 	}
 }
+
+// Vuruş gidip port açılmadıysa ssh zaman aşımına bırakılmaz; deneme hakkı sürer ve sonraki vuruş tutarsa giriş yapılır.
+func TestFreshLoginSkipsSSHWhenGateStaysClosed(t *testing.T) {
+	w := newFresh(t, 0, devNull(t))
+	n := 0
+	finish, err := w.cli.freshLogin("u", "h", "22", "/k", func() error {
+		if n++; n == 1 {
+			return servers.ErrKnockClosed
+		}
+		return nil
+	})
+	if err != nil || n != 2 || w.tries() != "1" || !strings.Contains(w.out.String(), "SSH portu açılmadı") {
+		t.Fatalf("vuruş=%d ssh=%q hata=%v\n%s", n, w.tries(), err, w.out)
+	}
+	finish(true)
+	w, n = newFresh(t, 0, devNull(t)), 0
+	if _, err := w.cli.freshLogin("u", "h", "22", "/k", func() error { n++; return servers.ErrKnockClosed }); err == nil || n != freshAttempts || w.tries() != "" {
+		t.Fatalf("kapı hiç açılmazsa ssh çalışmamalı: vuruş=%d ssh=%q hata=%v", n, w.tries(), err)
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"keylab/internal/platform"
 	"keylab/internal/servers"
@@ -97,6 +98,14 @@ func (a *App) knockSecrets() platform.Secrets {
 		return vaultFirst{vaultSecrets{m}, m.keychain()}
 	}
 	return platform.Default()
+}
+
+// knockFail: vuruş adımının kullanıcıya gösterilen hatası. Vuruş gidip port açılmadıysa "gönderilemedi" denmez.
+func (a *App) knockFail(err error) error {
+	if errors.Is(err, servers.ErrKnockClosed) {
+		return fmt.Errorf("Port knocking: %w", err)
+	}
+	return fmt.Errorf("knock gönderilemedi: %w", a.knockErr(err))
 }
 
 // knockErr: misafir modda "Keychain'de yok" yerine gerçek nedeni söyler (kasa yok / dizi kasada yok).
