@@ -185,6 +185,8 @@
         "Utility"
       <button aria-selected="true" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
+      <button aria-selected="false" data-p="dosyalar" id="tab-dosyalar" role="tab">
+        "Dosyalar"
     <div id="srv-body" role="tabpanel">
       <div class="store-head">
         <div>

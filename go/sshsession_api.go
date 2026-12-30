@@ -43,6 +43,9 @@ func (a *App) sessionStateOf(name string) sessionState {
 
 // requireSession: sunucuya bağlanan bir iş başlamadan önce. Oturum gerekmiyorsa ya da açıksa 0.
 func (a *App) requireSession(name string) (int, error) {
+	if !reName.MatchString(name) {
+		return http.StatusBadRequest, fmt.Errorf("geçersiz istek")
+	}
 	if st := a.sessionStateOf(name); st.Needed && !st.Active {
 		return http.StatusPreconditionRequired, fmt.Errorf("bu sunucu ortak oturum istiyor (port knocking ya da iki adımlı giriş): önce oturum açın")
 	}

@@ -144,6 +144,7 @@ type App struct {
 	tmu               sync.Mutex         // gömülü terminal oturumları
 	topen             sync.Mutex         // terminal açılışlarını sıraya sokar
 	terms             map[string]*TermSession
+	files             filesState // Dosyalar sekmesi (bkz. files_conn.go, files_xfer.go)
 }
 
 func parseEnv(path string) map[string]string {

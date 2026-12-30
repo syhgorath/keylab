@@ -200,7 +200,7 @@ func (a *App) authorizeRemove(name, confirm string, ack bool) (int, error) {
 			return http.StatusBadRequest, fmt.Errorf("özel anahtarın silineceğini onaylamalısınız")
 		}
 	}
-	if a.anyRunning() || a.runningTasks() > 0 {
+	if a.anyRunning() || a.runningTasks()+a.runningFiles() > 0 {
 		return http.StatusConflict, fmt.Errorf("başka eylemler çalışırken bu işlem başlatılamaz; bitmelerini bekleyin")
 	}
 	return 0, nil

@@ -10,6 +10,7 @@ import { copySsh } from "./copyssh.js";
 import { initKnock } from "./knock.js";
 import { initRollback, rollbackLine, rollbackOn } from "./rollback.js";
 import { logsLine } from "./srvlogs.js";
+import { initFiles, FILES_TAB } from "./files.js";
 import { initPkgSettings, cardsOf, hasKeySection } from "./pkgsettings.js";
 
 // hooks: { openRun, openWrite, openTerm — iş penceresi; openVars, varCur — değişken penceresi; openDlg, closeDlg — ortak pencere;
@@ -18,6 +19,8 @@ import { initPkgSettings, cardsOf, hasKeySection } from "./pkgsettings.js";
 //   →  { openServer, renderServer, goLogs, goLynis, openEditAddr, resetCatalog }
 export function initServer(hooks) {
   const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis, srvlogs } = hooks;
+
+  const files = initFiles();
 
   const TAB_ORDER = ["linux-hardening", "utility", "kurulum"];
 
@@ -546,13 +549,14 @@ export function initServer(hooks) {
 
     const ti = id => { const i = TAB_ORDER.indexOf(id); return i < 0 ? 99 : i; };
     const pk = [...appState.srv.packages].sort((a, b) => ti(a.id) - ti(b.id));
-    const tabs = [{ id: "ozet" }, ...pk];
+    const tabs = [{ id: "ozet" }, ...pk, ...(s.valid ? [{ id: FILES_TAB, name: "Dosyalar" }] : [])];
     if (!tabs.some(p => p.id === appState.srvTab)) appState.srvTab = "ozet";
     $("#srv-tabs").innerHTML = tabs.map(p => `<button role="tab" id="tab-${esc(p.id)}" aria-selected="${p.id === appState.srvTab}" data-p="${esc(p.id)}">${esc(p.id === "ozet" ? "Özet" : TAB_LABEL[p.id] || p.name || p.id)}</button>`).join("");
     $$("#srv-tabs button").forEach(b => b.addEventListener("click", () => { appState.srvTab = b.dataset.p; history.replaceState(null, "", `#s=${encodeURIComponent(appState.srvName)}&p=${encodeURIComponent(appState.srvTab)}`); renderServer(); }));
 
     const p = pk.find(x => x.id === appState.srvTab);
     if (appState.srvTab === "ozet") { renderOzet(s, pk); return; }
+    if (appState.srvTab === FILES_TAB) { files.render($("#srv-body"), s.name); return; }
     setTimeout(() => $$("#srv-body [data-vars]").forEach(b => b.addEventListener("click", () => openVars(appState.srvName, b.dataset.vars))), 0);
     // eylem düğmelerinde onclick (addEventListener değil): art arda iki çizim aynı düğmeye iki dinleyici bağlamasın — tek tık tek eylem başlatır
     setTimeout(() => $$("#srv-body [data-write]").forEach(b => { b.onclick = () => { const [pid, aid] = b.dataset.write.split("|"); openWrite(appState.srvName, pid, aid); }; }), 0);
