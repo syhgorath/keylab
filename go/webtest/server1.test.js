@@ -18,7 +18,7 @@ test("sunucu sayfası: başlık, durum, adres, sekmeler (Özet, Hardening, Utili
   assert.equal(h.$(".view:not([hidden])").id, "view-server");
   assert.equal(txt(h, "#srv-head h1"), "web1"); assert.match(txt(h, "#srv-head .sv-state"), /çevrimiçi/); assert.ok(h.$("#srv-head .sv-state").classList.contains("ok"));
   assert.equal(txt(h, "#srv-addr"), "root@10.255.0.10:22"); assert.ok(h.$("#srv-head svg.osico"));
-  assert.deepEqual(tabs(h), ["ozet*", "linux-hardening", "utility", "kurulum"]); assert.deepEqual(h.$$("#srv-tabs button").map(b => b.textContent), ["Özet", "Hardening", "Utility", "Kurulum"]);
+  assert.deepEqual(tabs(h), ["ozet*", "linux-hardening", "utility", "kurulum", "dosyalar"]); assert.deepEqual(h.$$("#srv-tabs button").map(b => b.textContent), ["Özet", "Hardening", "Utility", "Kurulum", "Dosyalar"]);
   assert.match(h.win.location.hash, /^#s=web1&p=ozet$/);
   assert.deepEqual(h.errors, []); h.close();
 });
@@ -44,7 +44,7 @@ test("sunucu sayfası: geçersiz sunucuda adres rozeti yok, düğmeler kapalı",
 
 test("sunucu sayfası: platform etiketi; sekme ve adres çubuğu (p=…) açılışta uygulanır", async () => {
   const h = await boot({ hash: "#s=web1&p=utility", overrides: srv(d => { d.server.platform = "ubuntu 26.04"; }) });
-  assert.equal(txt(h, "#srv-head .tag"), "ubuntu 26.04"); assert.deepEqual(tabs(h), ["ozet", "linux-hardening", "utility*", "kurulum"]); h.close();
+  assert.equal(txt(h, "#srv-head .tag"), "ubuntu 26.04"); assert.deepEqual(tabs(h), ["ozet", "linux-hardening", "utility*", "kurulum", "dosyalar"]); h.close();
 });
 
 test("sunucu sayfası: yüklenirken 'yükleniyor…', hata → bildirim, eski yanıt yenisini ezmez", async () => {
@@ -120,20 +120,20 @@ test("adres düzenleme: sunucu okunamazsa bildirim; odak adres alanına gider", 
 test("sekmeler: tıklayınca adres çubuğu (replaceState) ve içerik değişir; bilinmeyen sekme Özet'e düşer", async () => {
   const h = await boot({ hash: "#s=web1", overrides: srv() });
   const hist = h.win.history.length;
-  await h.click('#srv-tabs [data-p="utility"]'); assert.match(h.win.location.hash, /^#s=web1&p=utility$/); assert.deepEqual(tabs(h), ["ozet", "linux-hardening", "utility*", "kurulum"]); assert.equal(h.win.history.length, hist, "geçmişe kayıt eklenmez");
+  await h.click('#srv-tabs [data-p="utility"]'); assert.match(h.win.location.hash, /^#s=web1&p=utility$/); assert.deepEqual(tabs(h), ["ozet", "linux-hardening", "utility*", "kurulum", "dosyalar"]); assert.equal(h.win.history.length, hist, "geçmişe kayıt eklenmez");
   assert.ok(h.$("#srv-body .pk-info"));
   await h.click('#srv-tabs [data-p="ozet"]'); assert.ok(h.$("#srv-body .ozet4")); h.close();
-  const g = await boot({ hash: "#s=web1&p=yok-boyle-paket", overrides: srv() }); assert.deepEqual(tabs(g), ["ozet*", "linux-hardening", "utility", "kurulum"]); g.close();
+  const g = await boot({ hash: "#s=web1&p=yok-boyle-paket", overrides: srv() }); assert.deepEqual(tabs(g), ["ozet*", "linux-hardening", "utility", "kurulum", "dosyalar"]); g.close();
 });
 
 test("sekmeler: sunucuda paket yoksa yalnız Özet; paket sekmesi 'Bu sunucu için paket bulunamadı'", async () => {
   const h = await boot({ hash: "#s=web1", overrides: srv(d => { d.packages = []; }) });
-  assert.deepEqual(tabs(h), ["ozet*"]); assert.match(txt(h, "#srv-body"), /Bu sunucu için paket yok\./); assert.equal(h.$("[data-test]"), null, "utility yoksa 'Bağlantıyı dene' yok"); h.close();
+  assert.deepEqual(tabs(h), ["ozet*", "dosyalar"]); assert.match(txt(h, "#srv-body"), /Bu sunucu için paket yok\./); assert.equal(h.$("[data-test]"), null, "utility yoksa 'Bağlantıyı dene' yok"); h.close();
 });
 
 test("sekmeler: sıra sabit (hardening, utility, kurulum), bilinmeyen paketler sonda ve adıyla", async () => {
   const h = await boot({ hash: "#s=web1", overrides: srv(d => { const k = d.packages.find(p => p.id === "kurulum"); d.packages = [{ ...k, id: "zzz", name: "Zzz paket", items: null }, ...d.packages.filter(p => p.id !== "kurulum"), k].reverse(); }) });
-  assert.deepEqual(h.$$("#srv-tabs button").map(b => b.dataset.p), ["ozet", "linux-hardening", "utility", "kurulum", "zzz"]); assert.equal(h.$$("#srv-tabs button").pop().textContent, "Zzz paket"); h.close();
+  assert.deepEqual(h.$$("#srv-tabs button").map(b => b.dataset.p), ["ozet", "linux-hardening", "utility", "kurulum", "zzz", "dosyalar"]); assert.equal(h.$$("#srv-tabs button").at(-2).textContent, "Zzz paket"); h.close();
 });
 
 /* ---------------- Özet sekmesi ---------------- */

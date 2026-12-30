@@ -129,7 +129,7 @@ func (a *App) updateApplyHandler(w http.ResponseWriter, r *http.Request) {
 	a.jmu.Lock()
 	running := len(a.runningLocked())
 	a.jmu.Unlock()
-	running += a.runningTasks()
+	running += a.runningTasks() + a.runningFiles()
 	if running > 0 && !req.Force {
 		reply(http.StatusConflict, map[string]any{"error": "running", "jobs": running})
 		return

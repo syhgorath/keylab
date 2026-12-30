@@ -23,7 +23,8 @@ Sıra bağlayıcı değildir; fikir ve PR'lara açıktır.
 
 ### Kullanışlılık
 - Menüde arama / kısayol tuşları.
-- ProxyJump/bastion, SSH tüneli, `scp`/`sftp` kısayolları.
+- ProxyJump/bastion, SSH tüneli.
+- Dosyalar sekmesi: sürükle-bırak, klasör eşitleme, dosyayı yerinde düzenleme (gönderme ve indirme var).
 - Arayüz çevirisi: Türkçe/İngilizce var (üst çubuktaki TR/EN düğmesi; ifade tablosu `go/web/js/core/i18n-phrases-en.js`); kalanlar: sunucudan gelen iletiler, tarih biçimi ve yeni dil eklemek için `t()` anahtarlarına geçiş.
 - `~/.ssh/config`'te `Include` desteği.
 - Arayüz: pocketui'den planlanan özellikler tamam (Agatha ayrı repoda, ping/shutdown/reboot şimdilik yok). Kalanlar: toplu işlemin yazan eylemlere genişletilmesi (sunucu başına snapshot/sudo/ad onayı gerektiğinden ayrı tasarım). (`app.js`'in ES modüllerine bölünmesi tamamlandı: `go/web/js/`.) Gerçek ortamda denenmesi gerekenler: yazdırma/PDF, çoklu terminal (knock'lı sunucu), gerçek ansible işini arka plana alma, yedeği gerçek sunucularla geri yükleme.

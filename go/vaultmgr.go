@@ -83,7 +83,7 @@ func newVaultMgr(a *App) *vaultMgr {
 	m := &vaultMgr{
 		path: filepath.Join(a.stateDir, vaultFile), serversDir: a.serversDir, tmpDir: os.TempDir(),
 		enabled: vaultSupported, now: a.now, idleAfter: 15 * time.Minute,
-		private: platform.GuestMode, ownAgent: func() bool { return a.ownAgent }, loaded: map[string]bool{}, busy: a.anythingRunning, closeSessions: sshsession.StopAll, keychain: platform.Default,
+		private: platform.GuestMode, ownAgent: func() bool { return a.ownAgent }, loaded: map[string]bool{}, busy: a.anythingRunning, closeSessions: func() { a.closeFileConns(); sshsession.StopAll() }, keychain: platform.Default,
 	}
 	if s := os.Getenv("KEYLAB_VAULT_IDLE_MIN"); s != "" { // 0: kapalı
 		var n int
@@ -105,7 +105,7 @@ func (a *App) anythingRunning() bool {
 	a.jmu.Lock()
 	n := len(a.runningLocked())
 	a.jmu.Unlock()
-	return n+a.runningTasks() > 0
+	return n+a.runningTasks()+a.runningFiles() > 0
 }
 
 type vaultStatus struct {

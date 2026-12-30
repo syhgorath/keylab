@@ -3,6 +3,13 @@
    (değişken/eylem adları, dosya yolları) ve kullanıcı verisi çevrilmez. Eksik ifade Türkçe kalır; tabloya eklenerek genişletilir. */
 window.KeyLabPhrasesEN = {
   exact: {
+    "Dosyalar": "Files", "Bu bilgisayar": "This computer", "Yeni klasör": "New folder", "Listeyi yenile": "Refresh list", "Üst klasör": "Parent folder", "Klasör yolu": "Folder path",
+    "klasör adı": "folder name", "Yeni klasörün adı": "Name of the new folder", "Oluştur": "Create", "Bu klasör boş.": "This folder is empty.", "Yalnız gizli dosyalar var.": "Only hidden files here.", "KeyLab açmaz": "KeyLab won't open", "özel dosya": "special file", "bağ": "link",
+    "Yeniden dene": "Try again", "Gönder →": "Send →", "← İndir": "← Download", "Gizli dosyaları göster": "Show hidden files", "liste uzun: ilk 5000 öğe": "long list: first 5000 items",
+    "Sunucuda giriş kullanıcınızın yetkisiyle çalışır. /etc gibi yerlere yazmak için dosyayı kendi klasörünüze gönderip terminalde sudo ile taşıyın.": "Runs with your login user's rights on the server. To write to places like /etc, send the file to your own folder and move it with sudo in the terminal.",
+    "Dosyalar taranıyor…": "Scanning files…", "Sunucuya gönderiliyor…": "Sending to the server…", "Bilgisayara indiriliyor…": "Downloading to this computer…", "Aktarım ilerlemesi": "Transfer progress",
+    "Henüz hiçbir şey kopyalanmadı.": "Nothing has been copied yet.", "Var olanları atla": "Skip existing", "Üzerine yaz": "Overwrite",
+    "Aktarım iptal edildi": "Transfer cancelled", "Aktarım durdu": "Transfer stopped", "Aktarım eksik bitti": "Transfer finished with errors", "✔ Aktarım bitti": "✔ Transfer finished",
     "Kur sırasıyla:": "Set up runs in order:",
     "Hata bildir": "Report a bug", "Hata bildir (Evidence) — ⌃⌥B": "Report a bug (Evidence) — ⌃⌥B",
     "Evidence: bölgeyi seçin, sonra formu tamamlayın": "Evidence: select the region, then complete the form",
@@ -355,6 +362,9 @@ window.KeyLabPhrasesEN = {
     [/^(.+): durum okunuyor…$/, "$1: reading status…"], [/^(.+): süren durum okuması bitince başlayacak…$/, "$1: will start when the current status read finishes…"], [/^(.+): ✔ durum güncellendi$/, "$1: ✔ status updated"], [/^(.+): sağlık henüz toparlanmadı; birazdan yeniden okunacak$/, "$1: health has not recovered yet; reading again shortly"], [/^(.+): durum güncellendi; sağlık özetinde uyarı sürüyor$/, "$1: status updated; the health summary still shows a warning"],
     [/^(.+): durum okunamadı; ayrıntı KeyLab kayıtları sayfasında$/, "$1: could not read status; see the KeyLab logs page"], [/^(.+): durum kendiliğinden okunamadı \((.+)\); "Sunucudan oku" ile yeniden deneyin$/, "$1: automatic status read failed ($2); try again with \"Read from server\""],
     [/^Uygula: (.+)$/, "Apply: $1"], [/^Sunucuda kapat: (.+)$/, "Turn off on server: $1"], [/^Kur: (.+)$/, "Install: $1"], [/^Yükselt: (.+)$/, "Upgrade: $1"], [/^(.+): (.+) terminalde çalışıyor — parola ve onayları orada yazın$/, "$1: $2 is running in the terminal — type the password and confirmations there"], [/^Eylem başlatılamadı: (.+)$/, "Could not start the action: $1"], [/^gerekli değişken eksik: (.+)$/, "required variable missing: $1"], [/^Sunucudan oku: (.+)$/, "Read from server: $1"], [/^Önizle: (.+)$/, "Preview: $1"],
+    [/^(\d+) seçili$/, "$1 selected"], [/^(\d+) gizli$/, "$1 hidden"], [/^(\d+) öğenin adı okunamadı$/, "$1 names could not be read"], [/^ve (\d+) tane daha$/, "and $1 more"],
+    [/^(\d+) dosya hedefte zaten var\.$/, "$1 files already exist at the destination."], [/^(\d+) dosya zaten vardı, atlandı$/, "$1 files already existed, skipped"], [/^(\d+) öğe aktarılamadı$/, "$1 items could not be transferred"],
+    [/^(.+): ✔ dosya aktarımı bitti$/, "$1: ✔ file transfer finished"], [/^(.+): ✖ dosya aktarımı tamamlanmadı$/, "$1: ✖ file transfer did not finish"], [/^(.+): dosya aktarımı sizi bekliyor$/, "$1: file transfer is waiting for you"], [/^Klasör oluşturulamadı: (.+)$/, "Could not create folder: $1"],
     [/^(\d+) dk önce$/, "$1 min ago"], [/^(\d+) sa önce$/, "$1 h ago"], [/^(\d+) gün önce$/, "$1 d ago"],
     [/^(\d+) dk işlem yapılmadığı için ekran gizlendi\. Açık pencereler ve çalışan işler olduğu gibi duruyor\.$/, "Screen hidden after $1 min of inactivity. Open windows and running jobs are left as they are."],
     [/^Sunucu: (.+) · Öğe: (.+)$/, "Server: $1 · Item: $2"],

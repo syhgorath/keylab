@@ -1733,5 +1733,41 @@ body.dock-open{padding-bottom:276px}
 .vault-msg{min-height:1.3em;margin-top:8px}
 .vault-msg.bad{color:var(--danger,#e5484d)}
 
+/* Dosyalar sekmesi (js/ui/files.js) */
+#fx{display:grid;gap:12px}
+.fx-cols{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:stretch}
+.fx-side{display:flex;flex-direction:column;min-width:0}
+.fx-mid{display:flex;flex-direction:column;justify-content:center;gap:8px}
+.fx-path,.fx-mk{display:flex;gap:6px;padding:10px 12px 0}
+.fx-path input,.fx-mk input{flex:1;min-width:0;font-family:var(--mono);font-size:12px}
+.fx-list{height:clamp(240px,48vh,560px);overflow:auto;margin:10px 0 0;padding:0 6px;border-top:1px solid var(--border-subtle)}
+.fx-list[aria-busy="true"]{opacity:.6}
+.fx-row{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 6px;border-radius:var(--radius-sm)}
+.fx-row:hover{background:var(--surface-2)}
+.fx-row.off{opacity:.55}
+.fx-ico{flex:none;color:var(--icon-subtle)}
+.fx-ico.dir{color:var(--icon-accent)}
+.fx-open{flex:1;min-width:0;padding:4px 0;border:0;background:none;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.fx-open code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font);font-size:13px;background:none;padding:0}
+button.fx-open:hover code{text-decoration:underline}
+button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--radius-sm)}
+.fx-why,.fx-size,.fx-date{flex:none;font-size:12px;color:var(--muted)}
+.fx-size{min-width:52px;text-align:right}
+.fx-date{min-width:74px;text-align:right}
+.fx-msg{padding:16px 8px}
+.fx-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fx-foot{min-height:32px;padding:7px 14px;border-top:1px solid var(--border-subtle)}
+.fx-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.fx-line .spacer{flex:1}
+.fx-cur{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fx-job progress{appearance:none;width:100%;height:8px;margin:10px 0 6px;border:0;border-radius:var(--radius-pill);background:var(--surface-3);overflow:hidden}
+#fx-job progress::-webkit-progress-bar{background:var(--surface-3)}
+#fx-job progress::-webkit-progress-value{background:var(--accent)}
+#fx-job progress::-moz-progress-bar{background:var(--accent)}
+.fx-names{max-height:150px;overflow:auto;margin:8px 0 0;padding-left:18px;font-size:12px}
+.fx-names code{overflow-wrap:anywhere}
+.fx-note{display:flex;flex-wrap:wrap;gap:6px 18px}
+@media (max-width:900px){.fx-cols{grid-template-columns:minmax(0,1fr)}.fx-mid{flex-direction:row}.fx-list{height:260px}}
+
 /* Taslak v2'den: sekme sayaçları, Lynis ölçüm kutuları, "Öne çıkan öneriler" */
 [hidden]{display:none !important} /* sj-sonu: !important yardımcı sınıfların display bildirimi hidden özniteliğini ezmesin; DOSYANIN SONUNDA kalmalı */
