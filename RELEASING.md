@@ -50,6 +50,14 @@ Betik sırayla: `main` dalında, çalışma alanı temiz, `HEAD == origin/main`,
 - Gerekenler: `go`, `gh` (oturum açılmış), `ssh-keygen`, `codesign` ve **Xcode Command Line Tools** (macOS ikilisi gömülü pencere için CGO + `-tags webview` ile derlenir; derlenemezse sürüm durur).
 - Yayından sonra: eski sürümlü bir kopyada `./sshpocket update --check`, sonra `./sshpocket update` ile deneyin (gerçek Release ile uçtan uca `update` ilk yayında henüz denenmemiştir).
 
+### GitArc düğmeleriyle
+Depodaki `.gitarc.json`, GitArc'ın iki bölümünü bu depoya bağlar:
+
+- **Test:** `go/scripts/local-test.sh` (`quick` ya da `full`). Elle de koşar. CI'ın yerini tutmaz.
+- **Release > özel betik:** `go/scripts/release-gitarc.sh`. Önce "Deneme" açık koşun (varsayılan), sonra kapatıp yayımlayın. Passphrase macOS penceresinde bir kez sorulur. Sürüm, `VERSION` ile aynı yazılmalıdır; `VERSION` ve `CHANGELOG.md` önce sürüm PR'ıyla yükselir.
+
+GitArc'ın **"Tag & GitHub Release"** eylemini bu depoda kullanmayın: imzalı dosyaları yüklemeden Release açar ve kurulu kopyalar o sürümü indiremez. GitArc koşuyu 120 saniyede keser; vakit azaldıysa betik etiket atmadan durur, o zaman terminaldeki komutu kullanın.
+
 ### Elle (yedek yol)
 ```bash
 SSHPOCKET_SIGNING_KEY=~/.ssh/sshpocket_release bash go/scripts/build-release.sh    # go/dist/ altına derler + imzalar (hiçbir şey yüklemez)
