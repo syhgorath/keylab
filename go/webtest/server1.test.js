@@ -139,7 +139,7 @@ test("sekmeler: sıra sabit (hardening, utility, kurulum), bilinmeyen paketler s
 /* ---------------- Özet sekmesi ---------------- */
 test("özet: Durum & ağ kartı (TCP rozeti, sistem, anahtar, knock) ve Sertleştirme kartı", async () => {
   const h = await boot({ hash: "#s=web1", overrides: srv(d => { d.server.os = "ubuntu"; d.server.platform = "26.04"; d.server.hasKey = true; }) });
-  const net = h.$$(".oz-card")[0]; assert.match(txt(h, ".oz-card .badge"), /TCP erişilebilir/); assert.match(net.textContent, /Ubuntu · 26\.04/); assert.match(net.textContent, /SSH anahtarı\s*var/); assert.match(net.textContent, /Port knocking\s*kapalı/);
+  const net = h.$$(".oz-card")[0]; assert.match(txt(h, ".oz-card .badge"), /çevrimiçi/); assert.match(net.textContent, /Ubuntu · 26\.04/); assert.match(net.textContent, /SSH anahtarı\s*var/); assert.match(net.textContent, /Port knocking\s*kapalı/);
   const lyn = h.$$(".oz-card")[1]; assert.ok(lyn.querySelector(".gauge.ok") || lyn.querySelector(".gauge")); assert.match(lyn.textContent, /1 uyarı/); assert.match(lyn.textContent, /12 öneri/); assert.match(lyn.textContent, /Ölçüm: 2026-11-10/); assert.ok(lyn.querySelector("[data-go-lynis]"));
   h.close();
 });
@@ -148,9 +148,9 @@ test("özet: TCP rozeti varyantları; Lynis yoksa yönlendirme; skor kutusu reng
   const mk = f => boot({ hash: "#s=web1", overrides: srv(f) });
   let h = await mk(d => { d.server.valid = false; }); assert.match(txt(h, ".oz-card .badge"), /yapılandırma geçersiz/); h.close();
   h = await mk(d => { d.server.checked = false; }); assert.match(txt(h, ".oz-card .badge"), /denetleniyor/); h.close();
-  h = await mk(d => { d.server.up = false; d.server.knock = true; }); assert.match(txt(h, ".oz-card .badge"), /kapalı · knock gerekir/); h.close();
-  h = await mk(d => { d.server.up = false; d.server.knock = true; d.server.conn = "ping"; }); assert.match(txt(h, ".oz-card .badge"), /ayakta · knock bekliyor/); h.close();
-  h = await mk(d => { d.server.up = false; }); assert.match(txt(h, ".oz-card .badge"), /erişilemiyor/); h.close();
+  h = await mk(d => { d.server.up = false; d.server.knock = true; }); assert.match(txt(h, ".oz-card .badge"), /kapalı — knock gerekir/); h.close();
+  h = await mk(d => { d.server.up = false; d.server.knock = true; d.server.conn = "ping"; }); assert.match(txt(h, ".oz-card .badge"), /ayakta — knock bekliyor/); h.close();
+  h = await mk(d => { d.server.up = false; }); assert.match(txt(h, ".oz-card .badge"), /bağlantı yok/); h.close();
   h = await mk(d => { d.server.lynis = null; }); const l = h.$$(".oz-card")[1]; assert.match(l.textContent, /Bu sunucu için ölçüm yok/); assert.ok(l.querySelector('[data-goto="linux-hardening"]')); assert.equal(l.querySelector("[data-go-lynis]"), null); h.close();
   const sc = async n => { const x = await mk(d => { d.server.lynis.score = n; }); const c = x.$$(".oz-card")[1].querySelector(".gauge").className; x.close(); return c; };
   assert.match(await sc(85), /\bok\b/); assert.match(await sc(80), /\bok\b/); assert.match(await sc(79), /\bwarn\b/); assert.match(await sc(60), /\bwarn\b/); assert.match(await sc(59), /\bdanger\b/);

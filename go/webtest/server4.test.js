@@ -17,6 +17,14 @@ test("özet: TCP rozeti sınıfları (denetleniyor → plain, knock → warn, er
   assert.match(await cls(s => { s.valid = false; }), /\bwarn\b/);
 });
 
+test("özet: rozet ile başlık aynı durumu, aynı renkte söyler; sekmelerde eylem sayısı yazmaz", async () => {
+  for (const f of [s => { s.up = false; s.conn = "refused"; }, s => { s.up = false; s.conn = "down"; }, s => { s.up = false; s.knock = true; s.conn = "ping"; }, s => { s.checked = false; }, s => { s.valid = false; }, () => {}]) {
+    const h = await open("#s=web1", d => f(d.server)), b = h.$(".oz-top .badge"), top = h.$("#srv-head .sv-state");
+    assert.equal(b.textContent, top.textContent.trim()); assert.ok(top.classList.contains(b.className.split(" ")[1]), b.className);
+    assert.ok(h.$$("#srv-tabs button").every(x => !/\d/.test(x.textContent) && !x.hasAttribute("data-n"))); h.close();
+  }
+});
+
 test("eylem kartı: eski sonuç rozeti — eski değiştiren eylem 'güncel olmayabilir' olmaz; yalnız salt okunur olanlar olur", async () => {
   const h = await open("#s=web1&p=utility", d => { pkg(d, "utility").actions = [
     { id: "chg_old", applicable: true, runnable: true, effects: ["changes-config"], lastTime: "2026-11-10T10:00:00Z", lastResult: "ok" },
