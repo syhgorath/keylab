@@ -1,4 +1,4 @@
-/* KeyLab — Paketler sayfası: paket listesi, ayrıntı penceresi, imzalı indeks kartı, "Güncellemeler" ve "Paketleri keşfet" pencereleri,
+/* KeyLab — Paketler sayfası: paket listesi, ayrıntı penceresi, imzalı indeks kartı, "Güncellemeler ve yeni paketler" penceresi,
    yükseltme/kurma onayı girişi. app.js'ten çıkarıldı (refaktör 5b), kod BİREBİR; dış bağlantılar hooks ile. Testler: go/webtest/pkgpage.test.js */
 import { $, $$, esc, json, ago, localTime } from "../lib/util.js";
 import { appState } from "../state.js";
@@ -16,7 +16,7 @@ export function initPackages(hooks) {
     pkgRepo = Object.fromEntries((d.packages || []).map(p => [p.id, p.repo])); pkgInfo = Object.fromEntries((d.packages || []).map(p => [p.id, p]));
     const cmp = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; } return 0; };
     d.packages = d.packages || []; d.servers = d.servers || [];
-    if (!d.packages.length) { $("#pkg-page").innerHTML = '<div class="card"><div class="card-body"><div class="empty-state"><h3>Paket bulunamadı</h3><p>Henüz kurulu paket yok. Paketler imzalı indeksten kurulur: indirilen her paketin imzası ve özeti doğrulanır.</p><button class="btn primary" id="pkg-empty-disc" type="button">Paketleri keşfet ve kur</button></div></div></div>'; $("#pkg-empty-disc").addEventListener("click", openDiscover); return; }
+    if (!d.packages.length) { $("#pkg-page").innerHTML = '<div class="card"><div class="card-body"><div class="empty-state"><h3>Paket bulunamadı</h3><p>Henüz kurulu paket yok. Paketler imzalı indeksten kurulur: indirilen her paketin imzası ve özeti doğrulanır.</p><button class="btn primary" id="pkg-empty-disc" type="button">Paketleri göster ve kur</button></div></div></div>'; $("#pkg-empty-disc").addEventListener("click", openStore); return; }
     const order = ["linux-hardening", "utility", "kurulum"];
     d.packages.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
     $("#pkg-page").innerHTML = `<div id="upd-card"></div><div class="notice sj-87c136"><span class="ico" aria-hidden="true">ℹ</span><div>Bir pakete tıklayın: sürümler, kilit tabanı ve sunuculardaki son kullanım açılır. "Kullanıldı", paketin o sunucuda en son çalıştırıldığı anlamına gelir; paketler sunucuya kurulmaz, kontrolcüden çalıştırılır.</div></div>` +
@@ -89,46 +89,24 @@ export function initPackages(hooks) {
   const VERDICT = { upgrade: ["warn", "⬆ yükseltilebilir"], install: ["info", "📥 kurulabilir"], current: ["ok", "✔ güncel"], yanked: ["danger", "🚫 önerilmiyor (yanked)"], "needs-sshpocket": ["warn", "⏸ KeyLab güncellemesi gerekli"], "other-repo": ["danger", "başka depo gösteriyor"], "below-floor": ["danger", "kilit tabanının altında"], conflict: ["danger", "çelişki"], unknown: ["plain", "bilinmiyor"] };
   /* Sayfada tek satırlık özet; ayrıntı ve eylemler modalda */
   const updUp = () => updRep && updRep.ok ? updRep.rows.filter(r => r.verdict === "upgrade" || r.verdict === "install").length : 0;
-  const isUpdDlg = () => isDlgOpen() && $("#dlg-title").textContent === "Güncellemeler";
+  const updBad = () => updRep.rows.filter(r => !["current", "upgrade", "install"].includes(r.verdict)).length; // çelişki, geri çekilmiş, taban altı…
+  const STORE = "Güncellemeler ve yeni paketler", isStore = () => isDlgOpen() && $("#dlg-title").textContent === STORE;
   function renderUpdates() {
     const el = $("#upd-card");
-    if (!el) { if (isUpdDlg()) paintUpdDlg(); else if (isDiscDlg()) paintDisc(); return; } // kart yok (ör. paket yok boş durumu): açık pencere yine de güncellenir
+    if (!el) { if (isStore()) paintStore(); return; } // kart yok (ör. paket yok boş durumu): açık pencere yine de güncellenir
     let st;
     if (updBusy) st = '<span class="spinner" aria-hidden="true"></span> İmzalı indeks alınıyor ve doğrulanıyor…';
     else if (updErr) st = '<span class="sj-497726">✕ denetlenemedi</span>';
     else if (!updRep) st = '<span class="muted">henüz denetlenmedi · hiçbir şey kurmaz</span>';
     else if (!updRep.ok) st = '<span class="sj-497726">✕ indeks doğrulanamadı (güvenli kapanma)</span>';
-    else st = updUp() ? `<b class="sj-81fa6c">⬆ ${updUp()} güncelleme var</b>` : '<span class="sj-0b3aae">✔ hepsi güncel</span>';
-    el.innerHTML = `<div class="card"><div class="card-head"><h2>Güncellemeler</h2><span class="hint">imzalı indeks · syhgorath/sshpocket-index</span><span class="sj-97445a"></span><span class="small">${st}</span><button class="btn sm" id="disc-open">Paketleri keşfet</button><button class="btn sm primary" id="upd-check"${updBusy ? " disabled" : ""}>${updRep || updErr ? "Ayrıntı" : "Güncellemeleri denetle"}</button></div></div>`;
-    $("#upd-check").addEventListener("click", openUpdates);
-    $("#disc-open").addEventListener("click", openDiscover);
+    else st = updUp() ? `<b class="sj-81fa6c">⬆ ${updUp()} güncelleme var</b>` : updBad() ? `<b class="sj-81fa6c">⚠ ${updBad()} paket güncel sayılmaz</b>` : '<span class="sj-0b3aae">✔ hepsi güncel</span>';
+    el.innerHTML = `<div class="card"><div class="card-head"><h2>${STORE}</h2><span class="hint">imzalı indeks · syhgorath/sshpocket-index</span><span class="sj-97445a"></span><span class="small">${st}</span><button class="btn sm primary" id="upd-check"${updBusy ? " disabled" : ""}>${updRep || updErr ? "Paketleri göster" : "Güncellemeleri denetle"}</button></div></div>`;
+    $("#upd-check").addEventListener("click", openStore);
     $$("#pkg-page [data-upd]").forEach(sp => { const r = updRep && updRep.ok ? updRep.rows.find(x => x.id === sp.dataset.upd) : null; sp.innerHTML = r && (r.verdict === "upgrade" || r.verdict === "install") ? `<span class="badge info">⬆ ${esc(r.version)} çıktı</span>` : ""; });
-    if (isUpdDlg()) paintUpdDlg(); else if (isDiscDlg()) paintDisc();
-  }
-  function updBodyHtml() {
-    const head = `<div class="row-flex sj-e4a423"><span class="small muted">Motorun <span class="mono">--components update</span> raporu: imza ve süre doğrulanır, hiçbir şey kurulmaz.</span><span class="sj-97445a"></span><button class="btn sm" id="upd-recheck"${updBusy ? " disabled" : ""}>Yeniden denetle</button></div>`;
-    if (updBusy) return head + '<div class="small muted"><span class="spinner" aria-hidden="true"></span> İmzalı indeks alınıyor ve doğrulanıyor…</div>';
-    if (updErr) return head + `<div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div>${esc(updErr)}</div></div>`;
-    if (!updRep) return head;
-    if (!updRep.ok) return head + `<div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div><b>İndeks doğrulanamadı</b> (güvenli kapanma): yükseltme yapılmaz.</div></div><details><summary class="small muted sj-3b6a3a">motor çıktısı</summary><pre class="mono small sj-a548ea">${esc(updRep.raw)}</pre></details>`;
-    const rows = updRep.rows.map(r => { const [c, t] = VERDICT[r.verdict] || VERDICT.unknown; return `<div class="pkg-row"><div><div class="pkg-name">${esc(r.id)}</div><div class="pkg-meta"><span class="ver">${esc(r.installed === "-" ? "kurulu değil" : r.installed)}</span>${r.version ? `<span class="ver arrow">${esc(r.version)}</span>` : ""}<span class="badge ${c}">${t}</span></div></div>
-      <div class="pkg-actions">${r.verdict === "upgrade" || r.verdict === "install" ? `<button class="btn sm primary" data-upg="${esc(r.id)}" data-from="${esc(r.installed)}" data-to="${esc(r.version)}">${r.verdict === "install" ? "Kur" : "Yükselt"}…</button>` : ""}</div></div>`; }).join("");
-    return head + `<div class="small muted">İndeks seri <span class="mono">${esc(updRep.serial)}</span> · geçerlilik <span class="mono">${esc(updRep.valid)}</span> · ${updUp() ? `<b class="sj-81fa6c">${updUp()} güncelleme var</b>` : "hepsi güncel"}${updAt ? ` · denetim ${new Date(updAt).toLocaleTimeString("tr-TR")}` : ""}</div>
-      <div>${rows}</div><details><summary class="small muted sj-3b6a3a">motorun ham raporu</summary><pre class="mono small sj-c2ee2b">${esc(updRep.raw)}</pre></details>`;
-  }
-  function paintUpdDlg() {
-    $("#dlg-body").innerHTML = updBodyHtml();
-    $("#upd-recheck")?.addEventListener("click", checkUpdatesUI);
-    $$("#dlg-body [data-upg]").forEach(b => b.addEventListener("click", () => { const { upg, from, to } = b.dataset; closeDlg(); openUpgrade(upg, from, to); }));
-  }
-  function openUpdates() {
-    openDlg({ title: "Güncellemeler", sub: "imzalı indeks · syhgorath/sshpocket-index", body: "", wide: true, noOk: true, ok: "" });
-    paintUpdDlg();
-    if (!updRep && !updErr && !updBusy) checkUpdatesUI();
+    if (isStore()) paintStore();
   }
 
-  /* Paketleri keşfet: imzalı indeksteki paketler (apt deposu gibi göz atma); kurma/yükseltme mevcut onay akışından geçer */
-  const isDiscDlg = () => isDlgOpen() && $("#dlg-title").textContent === "Paketleri keşfet";
+  /* Tek pencere: imzalı indeksteki bütün paketler, sürümleri ve Kur/Yükselt düğmeleri; kurma/yükseltme mevcut onay akışından geçer */
   const DISC_F = [["all", "Tümü"], ["installed", "USB'de var"], ["install", "Kurulabilir"], ["upgrade", "Güncellenebilir"]];
   function discRows() {
     if (!updRep || !updRep.ok) return [];
@@ -150,24 +128,32 @@ export function initPackages(hooks) {
         <div class="disc-main"><div class="pkg-name">${esc(inf.name || r.id)}${inf.name && inf.name !== r.id ? ` <span class="small muted mono">${esc(r.id)}</span>` : ""}</div>
           <div class="small muted">${inf.description ? esc(inf.description) : have ? "" : "Açıklama, paket USB'ye indirildikten sonra görünür."}</div>
           <div class="pkg-meta"><span class="ver">${have ? esc(r.installed) : "kurulu değil"}</span>${r.version ? `<span class="ver arrow">${esc(r.version)}</span>` : ""}<span class="badge ${c}">${t}</span></div></div>
-        ${act ? `<button class="btn sm primary" data-dget="${esc(r.id)}" data-from="${esc(r.installed)}" data-to="${esc(r.version)}">${r.verdict === "install" ? "Kur" : "Yükselt"}…</button>` : ""}</div>`;
+        ${act ? `<button class="btn sm primary" data-upg="${esc(r.id)}" data-from="${esc(r.installed)}" data-to="${esc(r.version)}">${r.verdict === "install" ? "Kur" : "Yükselt"}…</button>` : ""}</div>`;
     }).join("") || '<div class="small muted sj-215683">Bu süzgeçle eşleşen paket yok.</div>';
-    $$("#disc-list [data-dget]").forEach(b => b.addEventListener("click", () => { const { dget, from, to } = b.dataset; closeDlg(); openUpgrade(dget, from, to); }));
+    $$("#disc-list [data-upg]").forEach(b => b.addEventListener("click", () => { const { upg, from, to } = b.dataset; closeDlg(); openUpgrade(upg, from, to); }));
   }
-  function paintDisc() {
-    if (updBusy) { $("#dlg-body").innerHTML = '<div class="small muted"><span class="spinner" aria-hidden="true"></span> İmzalı indeks alınıyor ve doğrulanıyor…</div>'; return; }
-    if (updErr || !updRep || !updRep.ok) { $("#dlg-body").innerHTML = `<div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div>${updErr ? esc(updErr) : "İndeks doğrulanamadı (güvenli kapanma): paket listesi gösterilmez."}</div></div><div><button class="btn sm" id="disc-retry">Yeniden dene</button></div>`; $("#disc-retry").addEventListener("click", checkUpdatesUI); return; }
+  function storeBody() {
+    if (updBusy) return '<div class="small muted"><span class="spinner" aria-hidden="true"></span> İmzalı indeks alınıyor ve doğrulanıyor…</div>';
+    const bad = m => `<div class="notice danger"><span class="ico" aria-hidden="true">✕</span><div>${m}</div></div>`, raw = title => `<details><summary class="small muted sj-3b6a3a">${title}</summary><pre class="mono small sj-c2ee2b">${esc(updRep.raw)}</pre></details>`;
+    if (updErr) return bad(esc(updErr));
+    if (!updRep) return "";
+    if (!updRep.ok) return bad("<b>İndeks doğrulanamadı</b> (güvenli kapanma): paket listesi gösterilmez, yükseltme yapılmaz.") + raw("motor çıktısı");
     const cnt = k => updRep.rows.filter(r => k === "all" || (k === "installed" ? r.installed !== "-" : r.verdict === k)).length;
-    $("#dlg-body").innerHTML = `<div class="row-flex sj-e4a423"><input class="sj-a5d7a0" id="disc-q" type="search" placeholder="paket ara…" aria-label="Paket ara" value="${esc(discQ)}"><div class="seg" role="tablist" aria-label="Süzgeç">${DISC_F.map(([k, l]) => `<button class="btn sm${discF === k ? " primary" : ""}" data-df="${k}">${l} (${cnt(k)})</button>`).join("")}</div></div>
-      <div class="small muted">Kaynak: imzalı indeks (seri <span class="mono">${esc(updRep.serial)}</span>). Kur ve Yükselt, imza ve özet doğrulamasıyla USB'ye yazar; sunucuya dokunmaz.</div>
-      <div id="disc-list"></div>`;
+    return `<div class="row-flex sj-e4a423"><input class="sj-a5d7a0" id="disc-q" type="search" placeholder="paket ara…" aria-label="Paket ara" value="${esc(discQ)}"><div class="seg" role="tablist" aria-label="Süzgeç">${DISC_F.map(([k, l]) => `<button class="btn sm${discF === k ? " primary" : ""}" data-df="${k}">${l} (${cnt(k)})</button>`).join("")}</div></div>
+      <div id="disc-list"></div>
+      <div class="small muted"><span>İndeks seri</span> <span class="mono">${esc(updRep.serial)}</span> · <span>geçerlilik</span> <span class="mono">${esc(updRep.valid)}</span>${updAt ? ` · <span>denetim</span> ${new Date(updAt).toLocaleTimeString("tr-TR")}` : ""}</div>${raw("motorun ham raporu")}`;
+  }
+  function paintStore() {
+    $("#dlg-body").innerHTML = `<div class="row-flex sj-e4a423"><span class="small muted">Denetlemek hiçbir şey kurmaz. Kur ve Yükselt, imza ve özet doğrulamasıyla USB'ye yazar; sunucuya dokunmaz.</span><span class="sj-97445a"></span><button class="btn sm" id="upd-recheck"${updBusy ? " disabled" : ""}>Güncellemeleri denetle</button></div>${storeBody()}`;
+    $("#upd-recheck").addEventListener("click", checkUpdatesUI);
+    if (!$("#disc-list")) return;
     $("#disc-q").addEventListener("input", e => { discQ = e.target.value.trim().toLowerCase(); paintDiscList(); });
-    $$("#dlg-body [data-df]").forEach(b => b.addEventListener("click", () => { discF = b.dataset.df; paintDisc(); }));
+    $$("#dlg-body [data-df]").forEach(b => b.addEventListener("click", () => { discF = b.dataset.df; paintStore(); }));
     paintDiscList();
   }
-  function openDiscover() {
-    openDlg({ title: "Paketleri keşfet", sub: "imzalı indeks · syhgorath/sshpocket-index", body: "", wide: true, noOk: true, ok: "" });
-    paintDisc();
+  function openStore() {
+    openDlg({ title: STORE, sub: "imzalı indeks · syhgorath/sshpocket-index", body: "", wide: true, noOk: true, ok: "" });
+    paintStore();
     if (!updRep && !updErr && !updBusy) checkUpdatesUI();
   }
   async function checkUpdatesUI() {

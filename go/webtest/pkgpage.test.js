@@ -1,6 +1,6 @@
 "use strict";
 /* Paketler sayfası DAVRANIŞ testleri (refaktör 5b): paket listesi (arama, rozetler), ayrıntı penceresi, imzalı indeks kartı ve
-   "Güncellemeler" / "Paketleri keşfet" pencereleri, yükseltme onayı girişi. Taşımadan ÖNCE eski kodda da geçer. */
+   "Güncellemeler ve yeni paketler" penceresi, yükseltme onayı girişi. Taşımadan ÖNCE eski kodda da geçer. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { boot, fixture } = require("./harness");
@@ -59,12 +59,12 @@ test("paketler: sürüm karşılaştırması noktalı sayısaldır (0.10.0 > 0.9
 test("paketler: paket yok → boş durum; API hatası → hata kutusu; null listeler boş sayılır", async () => {
   let h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/packages": () => ({ packages: [], servers: [] }) } });
   assert.match(h.$("#pkg-page").textContent, /Paket bulunamadı/); assert.match(h.$("#pkg-page").textContent, /Henüz kurulu paket yok/); assert.doesNotMatch(h.$("#pkg-page").textContent, /components\/<paket>\/current/); h.close();
-  // boş durumdaki düğme "Paketleri keşfet" penceresini açar (ilk kurulum buradan yapılır; kurulum onay akışından geçer)
+  // boş durumdaki düğme paket penceresini açar (ilk kurulum buradan yapılır; kurulum onay akışından geçer)
   const REPORT = { ok: true, serial: "7", valid: "2027-01-01", exit: 0, raw: "HAM", rows: [{ id: "utility", installed: "-", verdict: "install", version: "0.1.0", text: "" }] };
   h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/packages": () => ({ packages: [], servers: [] }), "/api/updates": REPORT } });
-  assert.equal(h.$("#pkg-empty-disc").textContent, "Paketleri keşfet ve kur");
+  assert.equal(h.$("#pkg-empty-disc").textContent, "Paketleri göster ve kur");
   await h.click("#pkg-empty-disc");
-  assert.ok(h.$("#dlg").classList.contains("open")); assert.equal(h.$("#dlg-title").textContent, "Paketleri keşfet");
+  assert.ok(h.$("#dlg").classList.contains("open")); assert.equal(h.$("#dlg-title").textContent, "Güncellemeler ve yeni paketler");
   assert.ok(h.$("#disc-list .disc-row"), "indeksteki kurulabilir paket listelendi"); assert.match(h.$("#disc-list").textContent, /Kur…/);
   assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1); assert.deepEqual(h.errors, []); h.close();
   h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/packages": () => ({ packages: null, servers: null }) } });
@@ -114,42 +114,46 @@ test("paket ayrıntısı: 8'den çok sunucuda arama kutusu ve süzgeçler (kulla
   assert.match(h.$("#dlg-body").textContent, /kullanılmayanları da göster \(9\)/, "kullanılmayan sayısı"); assert.deepEqual(h.errors, []); h.close();
 });
 
-/* ---------------- imzalı indeks kartı ve Güncellemeler penceresi ---------------- */
+/* ---------------- imzalı indeks kartı ve paket penceresi ---------------- */
 test("güncellemeler kartı: ilk durum, denetle → özet; liste satırlarında 'çıktı' rozeti", async () => {
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, ...upd(REPORT) } });
   assert.match(txt(h, "#upd-card"), /henüz denetlenmedi · hiçbir şey kurmaz/); assert.equal(txt(h, "#upd-check"), "Güncellemeleri denetle");
   assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 0, "sayfa açılınca ağdan denetlemez");
   await h.click("#upd-check");
-  assert.ok(dlgOpen(h)); assert.equal(h.$("#dlg-title").textContent, "Güncellemeler"); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1);
-  assert.match(txt(h, "#upd-card"), /⬆ 2 güncelleme var/); assert.equal(txt(h, "#upd-check"), "Ayrıntı");
+  assert.ok(dlgOpen(h)); assert.equal(h.$("#dlg-title").textContent, "Güncellemeler ve yeni paketler"); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1);
+  assert.match(txt(h, "#upd-card"), /⬆ 2 güncelleme var/); assert.equal(txt(h, "#upd-check"), "Paketleri göster");
   assert.equal(txt(h, '[data-upd="utility"]'), "⬆ 0.1.1 çıktı"); assert.equal(txt(h, '[data-upd="kurulum"]'), "⬆ 0.1.0 çıktı"); assert.equal(txt(h, '[data-upd="linux-hardening"]'), "");
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("güncellemeler penceresi: satırlar, karar etiketleri, Kur/Yükselt düğmeleri, ham rapor, başlık özeti", async () => {
+test("güncellemeler kartı: çelişkili, geri çekilmiş ya da taban altındaki paket varken 'hepsi güncel' demez", async () => {
+  for (const verdict of ["conflict", "yanked", "below-floor"]) {
+    const row = REPORT.rows.find(r => r.verdict === "current"), h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, ...upd({ ...REPORT, rows: [row, { ...row, id: "utility", verdict }] }) } });
+    await h.click("#upd-check"); assert.match(txt(h, "#upd-card"), /⚠ 1 paket güncel sayılmaz/); assert.doesNotMatch(txt(h, "#upd-card"), /hepsi güncel/); h.close();
+  }
+});
+
+test("paket penceresi: satırlar, karar etiketleri, Kur/Yükselt düğmeleri, indeks bilgisi, ham rapor; sayfada tek düğme", async () => {
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, ...upd(REPORT) } });
+  assert.deepEqual(h.$$("#upd-card button").map(b => b.id), ["upd-check"]);
   await h.click("#upd-check");
-  const rows = h.$$("#dlg-body .pkg-row"); assert.equal(rows.length, 5);
-  const byId = id => rows.find(r => r.querySelector(".pkg-name").textContent === id);
-  assert.match(byId("utility").textContent, /0\.1\.0.*0\.1\.1.*⬆ yükseltilebilir/); assert.equal(byId("utility").querySelector("button").textContent, "Yükselt…");
-  assert.match(byId("kurulum").textContent, /kurulu değil.*0\.1\.0.*📥 kurulabilir/); assert.equal(byId("kurulum").querySelector("button").textContent, "Kur…");
-  assert.match(byId("linux-hardening").textContent, /✔ güncel/); assert.equal(byId("linux-hardening").querySelector("button"), null);
-  assert.match(byId("eski").textContent, /🚫 önerilmiyor \(yanked\)/); assert.match(byId("tuhaf").textContent, /bilinmiyor/);
-  assert.ok(byId("eski").querySelector(".badge.danger")); assert.ok(byId("tuhaf").querySelector(".badge.plain")); assert.ok(byId("utility").querySelector(".badge.warn")); assert.ok(byId("kurulum").querySelector(".badge.info"));
-  assert.match(txt(h, "#dlg-body"), /İndeks seri 7 · geçerlilik 2027-01-01 · 2 güncelleme var · denetim \d/); assert.match(h.$("#dlg-body pre").textContent, /HAM-RAPOR/);
-  assert.equal(byId("utility").querySelector("button").dataset.from, "0.1.0"); assert.equal(byId("utility").querySelector("button").dataset.to, "0.1.1");
+  const rows = h.$$("#disc-list .disc-row"); assert.equal(rows.length, 5); const btn = id => h.$(`#disc-list [data-upg="${id}"]`), rowOf = id => btn(id).closest(".disc-row");
+  assert.match(rowOf("utility").textContent, /0\.1\.0.*0\.1\.1.*⬆ yükseltilebilir/s); assert.equal(btn("utility").textContent, "Yükselt…");
+  assert.match(rowOf("kurulum").textContent, /kurulu değil.*0\.1\.0.*📥 kurulabilir/s); assert.equal(btn("kurulum").textContent, "Kur…");
+  assert.equal(btn("linux-hardening"), null); assert.equal(h.$$("#disc-list [data-upg]").length, 2, "yalnız kurulabilir ve yükseltilebilir pakette düğme");
+  assert.match(txt(h, "#dlg-body"), /İndeks seri 7 · geçerlilik .* · denetim /); assert.equal(h.$("#dlg-body details pre").textContent, REPORT.raw);
   assert.deepEqual(h.errors, []); h.close();
 });
 
 test("güncellemeler: her şey güncel; indeks doğrulanamadı (güvenli kapanma); hata; yeniden denetle", async () => {
   let rep = { ...REPORT, rows: REPORT.rows.filter(r => r.verdict === "current") };
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/updates": () => rep } });
-  await h.click("#upd-check"); assert.match(txt(h, "#upd-card"), /✔ hepsi güncel/); assert.match(txt(h, "#dlg-body"), /hepsi güncel/);
+  await h.click("#upd-check"); assert.match(txt(h, "#upd-card"), /✔ hepsi güncel/); assert.match(txt(h, "#disc-list"), /✔ güncel/); assert.equal(h.$("#disc-list [data-upg]"), null);
   rep = { ok: false, raw: "IMZA-HATASI", rows: [] };
   await h.click("#upd-recheck"); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 2);
-  assert.match(txt(h, "#upd-card"), /✕ indeks doğrulanamadı \(güvenli kapanma\)/); assert.match(txt(h, "#dlg-body"), /İndeks doğrulanamadı \(güvenli kapanma\): yükseltme yapılmaz\./); assert.match(h.$("#dlg-body pre").textContent, /IMZA-HATASI/); assert.equal(h.$$("#dlg-body .pkg-row").length, 0);
+  assert.match(txt(h, "#upd-card"), /✕ indeks doğrulanamadı \(güvenli kapanma\)/); assert.match(txt(h, "#dlg-body"), /İndeks doğrulanamadı \(güvenli kapanma\): paket listesi gösterilmez, yükseltme yapılmaz\./); assert.match(h.$("#dlg-body pre").textContent, /IMZA-HATASI/); assert.equal(h.$$("#disc-list").length, 0);
   rep = { status: 500, body: "ag yok" };
-  await h.click("#upd-recheck"); assert.match(txt(h, "#upd-card"), /✕ denetlenemedi/); assert.match(h.$("#dlg-body .notice.danger").textContent, /Denetlenemedi: /); assert.equal(txt(h, "#upd-check"), "Ayrıntı");
+  await h.click("#upd-recheck"); assert.match(txt(h, "#upd-card"), /✕ denetlenemedi/); assert.match(h.$("#dlg-body .notice.danger").textContent, /Denetlenemedi: /); assert.equal(txt(h, "#upd-check"), "Paketleri göster");
   assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -159,9 +163,9 @@ test("güncellemeler: denetim sürerken kart ve düğmeler meşgul; ikinci istek
   h.$("#upd-check").dispatchEvent(new h.win.MouseEvent("click", { bubbles: true })); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
   assert.match(txt(h, "#upd-card"), /İmzalı indeks alınıyor ve doğrulanıyor/); assert.equal(h.$("#upd-check").disabled, true); assert.equal(h.$("#upd-recheck").disabled, true);
   assert.ok(h.$("#dlg-body .spinner")); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1);
-  h.$("#disc-open").click(); await h.settle(); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1, "meşgulken yeni istek yok");
+  h.$("#upd-check").click(); await h.settle(); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1, "meşgulken yeni istek yok");
   release(); await h.settle(); assert.match(txt(h, "#upd-card"), /⬆ 2 güncelleme var/);
-  assert.equal(h.$("#dlg-title").textContent, "Paketleri keşfet"); assert.ok(h.$("#disc-list .disc-row"), "açık keşfet penceresi sonuçla yeniden çizildi");
+  assert.equal(h.$("#dlg-title").textContent, "Güncellemeler ve yeni paketler"); assert.ok(h.$("#disc-list .disc-row"), "açık keşfet penceresi sonuçla yeniden çizildi");
   assert.deepEqual(h.errors, []); h.close();
 });
 
@@ -174,12 +178,12 @@ test("güncellemeler: pencerede Yükselt → pencere kapanır, onay penceresi a�
   assert.deepEqual(h.errors, []); h.close();
 });
 
-/* ---------------- Paketleri keşfet ---------------- */
+/* ---------------- paket listesi ---------------- */
 const dsc = h => h.$$("#disc-list .disc-row").map(r => r.querySelector(".pkg-name").textContent.replace(/\s+/g, " ").trim());
 test("keşfet: açılınca indeksi alır; süzgeç sayıları, süzgeçler, arama, açıklamalar, Kur/Yükselt", async () => {
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, ...upd(REPORT) } });
-  await h.click("#disc-open");
-  assert.equal(h.$("#dlg-title").textContent, "Paketleri keşfet"); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1);
+  await h.click("#upd-check");
+  assert.equal(h.$("#dlg-title").textContent, "Güncellemeler ve yeni paketler"); assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1);
   assert.deepEqual(h.$$("#dlg-body [data-df]").map(b => b.textContent), ["Tümü (5)", "USB'de var (4)", "Kurulabilir (1)", "Güncellenebilir (1)"]);
   assert.equal(h.$('[data-df="all"]').classList.contains("primary"), true); assert.equal(dsc(h).length, 5);
   assert.match(txt(h, "#dlg-body"), /seri 7/); assert.match(h.$$("#disc-list .disc-row")[0].textContent, /Linux sertleştirme|utility/);
@@ -196,18 +200,18 @@ test("keşfet: açılınca indeksi alır; süzgeç sayıları, süzgeçler, aram
 
 test("keşfet: arama ve süzgeç yeniden açılışta korunur; Kur → pencere kapanır, yükseltme onayı açılır", async () => {
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, ...upd(REPORT) } });
-  await h.click("#disc-open"); await h.click('[data-df="install"]'); await h.type("#disc-q", "kur");
-  await h.click("#dlg-cancel"); await h.click("#disc-open");
+  await h.click("#upd-check"); await h.click('[data-df="install"]'); await h.type("#disc-q", "kur");
+  await h.click("#dlg-cancel"); await h.click("#upd-check");
   assert.equal(h.$("#disc-q").value, "kur"); assert.equal(h.$('[data-df="install"]').classList.contains("primary"), true); assert.equal(dsc(h).length, 1);
   assert.equal(h.calls.filter(c => c.path === "/api/updates").length, 1, "rapor varsa yeniden almaz");
-  await h.click("#disc-list [data-dget]"); assert.ok(!dlgOpen(h)); assert.ok(h.$("#runmodal").classList.contains("open")); assert.match(h.$("#run-title").textContent, /upgrade · kurulum/);
+  await h.click("#disc-list [data-upg]"); assert.ok(!dlgOpen(h)); assert.ok(h.$("#runmodal").classList.contains("open")); assert.match(h.$("#run-title").textContent, /upgrade · kurulum/);
   assert.deepEqual(h.errors, []); h.close();
 });
 
-test("keşfet: indeks doğrulanamazsa / hata olursa uyarı + 'Yeniden dene'", async () => {
+test("keşfet: indeks doğrulanamazsa / hata olursa uyarı + yeniden denetle", async () => {
   let rep = { ok: false, raw: "x", rows: [] };
   const h = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/updates": () => rep } });
-  await h.click("#disc-open"); assert.match(h.$("#dlg-body .notice.danger").textContent, /İndeks doğrulanamadı \(güvenli kapanma\): paket listesi gösterilmez\./);
-  rep = { status: 500, body: "ag yok" }; await h.click("#disc-retry"); assert.match(h.$("#dlg-body .notice.danger").textContent, /Denetlenemedi: /);
-  rep = REPORT; await h.click("#disc-retry"); assert.equal(dsc(h).length, 5); assert.deepEqual(h.errors, []); h.close();
+  await h.click("#upd-check"); assert.match(h.$("#dlg-body .notice.danger").textContent, /İndeks doğrulanamadı \(güvenli kapanma\): paket listesi gösterilmez, yükseltme yapılmaz\./);
+  rep = { status: 500, body: "ag yok" }; await h.click("#upd-recheck"); assert.match(h.$("#dlg-body .notice.danger").textContent, /Denetlenemedi: /);
+  rep = REPORT; await h.click("#upd-recheck"); assert.equal(dsc(h).length, 5); assert.deepEqual(h.errors, []); h.close();
 });

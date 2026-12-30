@@ -54,3 +54,9 @@ test("pano: arama çipleri süzer; Sunucular sayfasının süzgeci/kipi Pano'yu 
   await h.type("#search-input", ""); await h.click('[data-nav="servers"]'); await h.click('#view-servers [data-ff="down"]'); assert.deepEqual(h.$$("#servers-all .stile-rich").map(e => e.dataset.name), ["vm1"]);
   assert.deepEqual(names(h), ["vm1", "db1", "web1"], "Sunucular süzgeci Pano çiplerini daraltmaz"); h.close();
 });
+
+test("Pano: sağ sütunda yalnız canlı bilgi (Lynis, Son eylemler); paket satırında basılamayan düğme yok; snapshot uyarısı Ayarlar'da", async () => {
+  const h = await boot({ overrides: {} });
+  assert.deepEqual(h.$$(".aside .aside-card").map(c => c.id || c.querySelector("ul").id), ["a-lynis", "a-tl"]); assert.equal(h.$("#pkgs-dash button"), null); assert.match(h.$("#pkgs-dash").textContent, /utility/);
+  assert.match(h.$("#view-settings").textContent, /Snapshot hatırlatması: yazma eylemlerinden önce VM snapshot'ı alın/); assert.deepEqual(h.errors, []); h.close();
+});

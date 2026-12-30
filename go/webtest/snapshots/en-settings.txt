@@ -116,9 +116,6 @@
                 "0.1.0"
               <span class="muted">
                 "· USB'de kurulu sürüm"
-          <div class="pkg-actions">
-            <button class="btn sm ghost" disabled="" title="Güncelleme denetimi Paketler sayfasındaki Güncellemeleri denetle düğmesiyle yapılır">
-              "updates are on the Packages page"
         <div class="pkg-row">
           <div>
             <div class="pkg-name">
@@ -128,9 +125,6 @@
                 "0.13.0"
               <span class="muted">
                 "· USB'de kurulu sürüm"
-          <div class="pkg-actions">
-            <button class="btn sm ghost" disabled="" title="Güncelleme denetimi Paketler sayfasındaki Güncellemeleri denetle düğmesiyle yapılır">
-              "updates are on the Packages page"
         <div class="pkg-row">
           <div>
             <div class="pkg-name">
@@ -140,9 +134,6 @@
                 "0.1.0"
               <span class="muted">
                 "· USB'de kurulu sürüm"
-          <div class="pkg-actions">
-            <button class="btn sm ghost" disabled="" title="Güncelleme denetimi Paketler sayfasındaki Güncellemeleri denetle düğmesiyle yapılır">
-              "updates are on the Packages page"
   <section class="view" hidden="" id="view-server">
     <div id="srv-head">
     <div aria-label="Packages" class="tabs" id="srv-tabs" role="tablist">
@@ -801,10 +792,14 @@
               "Content-Security-Policy"
             "keeps it limited to its own script; it cannot connect outward."
           <li>
+            <b>
+              "Snapshot reminder:"
+            "take a VM snapshot before write actions."
+          <li>
             "Package actions and server tasks"
             <b>
               "start directly in the embedded terminal"
-            "; they are re-checked on the server side (same gates, log and result record). For a changing action the engine asks yes/no, for a destructive one the server name, in the terminal. The Install button on settings cards replaces the yes/no question; destructive actions still ask for the server name. Taking a snapshot is up to you. Removing a server also asks for its name. Package upgrades and background jobs are watched in the run window."
+            "; they are re-checked on the server side (same gates, log and result record). For a changing action the engine asks yes/no, for a destructive one the server name, in the terminal. The Install button on settings cards replaces the yes/no question; destructive actions still ask for the server name. Removing a server also asks for its name. Package upgrades and background jobs are watched in the run window."
     <div class="card">
       <div class="card-head">
         <h2>

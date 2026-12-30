@@ -25,10 +25,10 @@ test("paketler: eksik sürüm parçası 0 sayılır (1.0 < 1.0.1 → eski; 1.0 =
 
 test("keşfet: paket adı kimlikle aynıysa kimlik ikinci kez yazılmaz", async () => {
   const h = await boot({ hash: "#v=packages", overrides: { ...withPk(d => { pkgOf(d, "utility").name = "utility"; }), "/api/updates": REPORT } });
-  await h.click("#disc-open");
+  await h.click("#upd-check");
   const nm = h.$("#disc-list .pkg-name"); assert.equal(nm.textContent.trim(), "utility"); assert.equal(nm.querySelector(".mono"), null); h.close();
   const g = await boot({ hash: "#v=packages", overrides: { "/api/home": mixedHome, "/api/updates": REPORT } });
-  await g.click("#disc-open"); assert.ok(g.$("#disc-list .pkg-name .mono"), "ad farklıysa kimlik küçük yazıyla görünür"); g.close();
+  await g.click("#upd-check"); assert.ok(g.$("#disc-list .pkg-name .mono"), "ad farklıysa kimlik küçük yazıyla görünür"); g.close();
 });
 
 test("yükseltme: bir iş sürerken Yükselt yeni pencere açmaz", async () => {
