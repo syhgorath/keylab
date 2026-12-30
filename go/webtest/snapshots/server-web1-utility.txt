@@ -195,19 +195,6 @@
       <button aria-selected="false" data-p="kurulum" id="tab-kurulum" role="tab">
         "Kurulum"
     <div id="srv-body" role="tabpanel">
-      <div class="card st-card">
-        <div class="oz-top">
-          <span class="oz-title">
-            "Son durum"
-          <span class="st-meta">
-            "henüz okunmadı ·"
-            <button class="link" data-run="utility|durum">
-              "Durumu oku"
-        <div class="small muted">
-          "Bu sunucuda"
-          <span class="mono">
-            "durum"
-          "eylemi henüz çalıştırılmadı; sonucu burada kutular olarak görünür."
       <div class="act-section">
         <div class="act-bar">
           <h2>
@@ -374,6 +361,19 @@
               <span class="grow">
               <button class="btn sm warnbtn" data-write="utility|geri_yukle" title="Gerçek sunucuya yazar; onay terminalde sorulur">
                 "Onayla ve çalıştır…"
+      <div class="card st-card">
+        <div class="oz-top">
+          <span class="oz-title">
+            "Son durum"
+          <span class="st-meta">
+            "henüz okunmadı ·"
+            <button class="link" data-run="utility|durum">
+              "Durumu oku"
+        <div class="small muted">
+          "Bu sunucuda"
+          <span class="mono">
+            "durum"
+          "eylemi henüz çalıştırılmadı; sonucu burada kutular olarak görünür."
       <div class="pk-top slim">
         <details class="card grp slim pk-info" data-warnkey="utility@info">
           <summary class="small">

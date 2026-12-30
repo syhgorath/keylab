@@ -58,6 +58,10 @@ const GROUPS = {
   ],
 };
 
+// kendi ekranından çalıştırılan eylemler: ayar kartının kimliği ya da "page" (Sunucu logları sayfası)
+const SCREENS = { "linux-hardening": { logs: "page", fail2ban_status: "saldiri", fail2ban_apply: "saldiri", fail2ban_unban: "saldiri", firewall_status: "duvar", firewall_change: "duvar" } };
+export const screenOf = (pkg, id) => (Object.hasOwn(SCREENS, pkg) && Object.hasOwn(SCREENS[pkg], id) ? SCREENS[pkg][id] : "");
+
 // tuş simgesi (çizgi) ve kısa adı; adı olmayan tuş eylemin okunur adını kullanır
 const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const EYE = svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'), BOLT = svg('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>');

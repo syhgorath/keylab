@@ -45,7 +45,7 @@ test("değişken kartı: açıklama 150 karakteri aşınca kırpılır (170 kara
 
 test("hardening: audit hem runnable hem write ise 'Çalıştır' (data-run) kullanılır; durum kartı düğmesi de aynı sırayı izler", async () => {
   const h = await open("#s=web1&p=linux-hardening", d => { const a = act(d, "linux-hardening", "audit"); a.runnable = true; a.write = true; a.terminal = true; });
-  assert.ok(h.$('.hero-card [data-run="linux-hardening|audit"]')); assert.equal(h.$('.hero-card [data-write="linux-hardening|audit"]'), null); h.close();
+  assert.ok(h.$('.deck [data-run="linux-hardening|audit"]')); assert.equal(h.$('#srv-body [data-write="linux-hardening|audit"]'), null); h.close();
   const g = await open("#s=web1&p=utility", d => { const a = act(d, "utility", "durum"); a.runnable = true; a.write = true; });
   assert.ok(g.$('.st-card [data-run="utility|durum"]')); assert.equal(g.$('.st-card [data-write="utility|durum"]'), null); g.close();
 });
