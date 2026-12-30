@@ -30,8 +30,9 @@ type fileList struct {
 	Path    string    `json:"path"`
 	Parent  string    `json:"parent"` // kökte boş
 	Entries []fileRow `json:"entries"`
-	More    bool      `json:"more"`    // liste kesildi
-	BadName int       `json:"badName"` // adı okunamayan (UTF-8 olmayan) öğe sayısı
+	More    bool      `json:"more"`            // liste kesildi
+	BadName int       `json:"badName"`         // adı okunamayan (UTF-8 olmayan) öğe sayısı
+	Roots   []string  `json:"roots,omitempty"` // bu bilgisayar: açılabilen kökler; ilki ev klasörü
 }
 
 func (l *fileList) add(r fileRow) {
@@ -74,7 +75,14 @@ func (a *App) listLocal(p string) (*fileList, error) {
 	}
 	l := &fileList{Path: dir, Entries: []fileRow{}}
 	if up := filepath.Dir(dir); up != dir {
-		l.Parent = up
+		if up, err := fence.within(up); err == nil {
+			l.Parent = up
+		}
+	}
+	for i, r := range fence.roots {
+		if i != 1 { // 1: ev klasörünün bağları çözülmemiş yazımı
+			l.Roots = append(l.Roots, r)
+		}
 	}
 	if len(ents) > maxListing {
 		ents, l.More = ents[:maxListing], true
@@ -89,6 +97,9 @@ func (a *App) listLocal(p string) (*fileList, error) {
 		if r.Link {
 			if t, err := os.Stat(full); err == nil {
 				st = t
+				if _, err := fence.resolve(full); err != nil && t.IsDir() { // yasak ya da açık köklerin dışında
+					r.Blocked = true
+				}
 			}
 		}
 		r.Dir, r.Size, r.Mtime = st.IsDir(), st.Size(), st.ModTime().Unix()
@@ -194,7 +205,10 @@ func (a *App) filesMkdirHandler(w http.ResponseWriter, r *http.Request) {
 	case req.Side == "local":
 		fence, dir := a.localFence(), ""
 		if dir, err = fence.resolve(req.Path); err == nil {
-			p := filepath.Join(dir, req.Name)
+			p, e := fence.within(filepath.Join(dir, req.Name))
+			if err = e; err != nil {
+				break
+			}
 			if fence.is(p) {
 				err = errBlocked
 			} else if err = os.Mkdir(p, 0o755); errors.Is(err, os.ErrExist) {

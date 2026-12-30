@@ -60,12 +60,14 @@ export function initFiles() {
     box.innerHTML = `<div class="card-head"><h2>${SIDES[side]}</h2><div class="spacer"></div>
         <button type="button" class="btn sm" data-mk${l ? "" : " disabled"}>Yeni klasör</button><button type="button" class="btn sm" data-retry aria-label="Listeyi yenile" title="Listeyi yenile">↻</button></div>
       <form class="fx-path"><button type="button" class="btn sm" data-up aria-label="Üst klasör" title="Üst klasör"${l && l.parent ? "" : " disabled"}>↑</button><input type="text" value="${esc(p.path)}" aria-label="Klasör yolu" spellcheck="false" autocomplete="off"></form>
+      ${l && (l.roots || []).length > 1 ? `<div class="fx-roots">${l.roots.map((r, i) => `<button type="button" class="btn sm ghost" data-root="${esc(r)}">${i ? `<code>${esc(r)}</code>` : "Ev klasörü"}</button>`).join("")}</div>` : ""}
       ${p.making ? '<form class="fx-mk"><input type="text" placeholder="klasör adı" aria-label="Yeni klasörün adı" maxlength="255" spellcheck="false" autocomplete="off"><button class="btn sm primary">Oluştur</button><button type="button" class="btn sm" data-mkno>Vazgeç</button></form>' : ""}
       <div class="fx-list" aria-busy="${p.busy}">${body}</div>
       <div class="fx-foot small muted"></div>`;
     $(".fx-list", box).scrollTop = scroll;
     $$("[data-retry]", box).forEach(b => b.addEventListener("click", () => list(st, side, p.path)));
     $("[data-up]", box).addEventListener("click", () => list(st, side, l.parent));
+    $$("[data-root]", box).forEach(b => b.addEventListener("click", () => list(st, side, b.dataset.root)));
     $(".fx-path", box).addEventListener("submit", e => { e.preventDefault(); list(st, side, $("input", e.target).value.trim()); });
     $("[data-mk]", box).addEventListener("click", () => { p.making = !p.making; paintSide(st, side); $(".fx-mk input", box)?.focus(); });
     $("[data-mkno]", box)?.addEventListener("click", () => { p.making = false; paintSide(st, side); });

@@ -194,9 +194,12 @@ func (a *App) closeFileConns() {
 
 var errBlocked = errors.New("KeyLab bu klasörü açmaz: SSH anahtarları ve KeyLab'ın kendi kayıtları burada durur")
 
-// localFence: Dosyalar sekmesinin bu bilgisayarda dokunmadığı yerler: ~/.ssh, ~/.gnupg, KeyLab'ın sunucu ve durum klasörleri, sunucuların
+var errOutside = errors.New("KeyLab bu bilgisayarda yalnız ev klasörünüzü ve takılı diskleri açar")
+
+// localFence: Dosyalar sekmesinin bu bilgisayardaki sınırı. Açık olan: ev klasörü ve takılı diskler (roots). Onların içinde de kapalı olanlar: ~/.ssh, ~/.gnupg, KeyLab'ın sunucu ve durum klasörleri, sunucuların
 // anahtar dosyaları. Ad yerine dosya kimliğine bakılır (os.SameFile): sembolik bağ, büyük/küçük harf ya da başka yazım aşamaz.
 type localFence struct {
+	roots []string // [0] ev klasörü
 	infos []os.FileInfo
 	paths []string // henüz olmayan klasörler (ör. ~/.ssh hiç yoksa) adıyla
 }
@@ -215,7 +218,16 @@ func (a *App) localFence() *localFence {
 			f.infos = append(f.infos, st)
 		}
 	}
-	if h, err := os.UserHomeDir(); err == nil {
+	if h, err := os.UserHomeDir(); err == nil && filepath.IsAbs(h) {
+		if real, err := filepath.EvalSymlinks(h); err == nil {
+			f.roots = append(f.roots, real)
+		}
+		f.roots = append(f.roots, filepath.Clean(h))
+		for _, d := range []string{"/Volumes", "/media", "/run/media", "/mnt"} {
+			if st, err := os.Stat(d); err == nil && st.IsDir() {
+				f.roots = append(f.roots, d)
+			}
+		}
 		add(filepath.Join(h, ".ssh"))
 		add(filepath.Join(h, ".gnupg"))
 	}
@@ -225,6 +237,22 @@ func (a *App) localFence() *localFence {
 		add(s.keyPath)
 	}
 	return f
+}
+
+// within: yol açık köklerden birinin kendisi ya da altındaysa yolu verir. Diske dokunmaz; bağları resolve çözer.
+func (f *localFence) within(p string) (string, error) {
+	if p != filepath.Clean(p) || strings.ContainsRune(p, 0) {
+		return "", errOutside
+	}
+	for _, root := range f.roots {
+		if p == root {
+			return root, nil
+		}
+		if strings.HasPrefix(p, strings.TrimSuffix(root, string(os.PathSeparator))+string(os.PathSeparator)) {
+			return p, nil
+		}
+	}
+	return "", errOutside
 }
 
 // is: yol yasak yerlerden birinin KENDİSİ mi (üst klasörlere bakmaz).
@@ -251,9 +279,16 @@ func (f *localFence) resolve(p string) (string, error) {
 	if !filepath.IsAbs(p) || strings.ContainsRune(p, 0) {
 		return "", errors.New("klasörün tam yolu gerekir")
 	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	p, err := f.within(filepath.Clean(p))
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(p)
 	if err != nil {
 		return "", localErr(err)
+	}
+	if real, err = f.within(real); err != nil { // bağ, açık köklerin dışına götürmesin
+		return "", err
 	}
 	for q := real; ; q = filepath.Dir(q) {
 		if f.is(q) {
@@ -271,7 +306,7 @@ func localErr(err error) error {
 	switch {
 	case errors.As(err, &se): // sunucunun reddi kendi iletisini taşır
 		return err
-	case errors.Is(err, errBlocked):
+	case errors.Is(err, errBlocked), errors.Is(err, errOutside):
 		return err
 	case errors.Is(err, os.ErrNotExist):
 		return errors.New("bu bilgisayarda böyle bir dosya ya da klasör yok")

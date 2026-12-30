@@ -185,6 +185,12 @@ func TestFilesFence(t *testing.T) {
 	_ = os.Symlink(filepath.Join(ssh, "alt"), filepath.Join(r.home, "arka")) // yasak klasörün İÇİNE giden bağ
 	key := filepath.Join(r.home, "anahtarlar", "ozel")
 	r.write(key, "gizli")
+	kl := filepath.Join(r.home, "keylab") // KeyLab klasörleri açık kökün içinde olsa da kapalıdır
+	_ = os.Mkdir(kl, 0o700)
+	if err := os.Rename(r.a.serversDir, filepath.Join(kl, "servers")); err != nil {
+		t.Fatal(err)
+	}
+	r.a.serversDir, r.a.stateDir = filepath.Join(kl, "servers"), filepath.Join(kl, "state")
 	env := filepath.Join(r.a.serversDir, "vm1", "server.env")
 	b, _ := os.ReadFile(env)
 	r.write(env, strings.TrimRight(string(b), "\n")+"\nKEY=\""+key+"\"\n")
@@ -203,13 +209,13 @@ func TestFilesFence(t *testing.T) {
 	}
 	// ev klasörü seçilse bile içindeki yasaklar gitmez; geri kalan gider
 	r.write(filepath.Join(r.home, "not"), "n")
-	v := r.copy(true, filepath.Dir(r.home), r.remote, "ask", "ev")
+	v := r.copy(true, r.home, r.remote, "ask", ".ssh", "masum", "anahtarlar", "not")
 	if v["state"] != "done" || v["failed"].(float64) != 2 {
 		t.Errorf("sonuç: %v", v)
 	}
-	r.want(filepath.Join(r.remote, "ev", "not"), "n")
+	r.want(filepath.Join(r.remote, "not"), "n")
 	for _, p := range []string{".ssh", "masum", "anahtarlar/ozel"} {
-		if _, err := os.Lstat(filepath.Join(r.remote, "ev", p)); err == nil {
+		if _, err := os.Lstat(filepath.Join(r.remote, p)); err == nil {
 			t.Errorf("%s sunucuya gitti", p)
 		}
 	}
@@ -222,6 +228,37 @@ func TestFilesFence(t *testing.T) {
 	}
 	if _, err := os.Lstat(ssh); err == nil {
 		t.Error(".ssh oluşturuldu")
+	}
+}
+
+// Bu bilgisayarda yalnız ev klasörü ve takılı diskler açılır: yazarak, bağla ya da "../" ile dışarı çıkılamaz.
+func TestFilesStayInsideRoots(t *testing.T) {
+	r := newFilesRig(t)
+	out := filepath.Join(filepath.Dir(r.home), "ev-disi") // adı ev klasörünün adıyla başlar
+	r.write(filepath.Join(out, "a"), "1")
+	_ = os.Symlink(out, filepath.Join(r.home, "bag"))
+	r.write(filepath.Join(r.remote, "a"), "1")
+	for _, p := range []string{"/", "/etc", "/yok-boyle", out, r.home + "/../ev-disi", filepath.Join(r.home, "bag")} {
+		for _, e := range []map[string]any{
+			r.post("/api/files/list", o{"side": "local", "path": p}, 409),
+			r.post("/api/files/mkdir", o{"side": "local", "path": p, "name": "yeni"}, 409),
+			r.post("/api/files/copy", o{"server": "vm1", "up": true, "from": p, "to": r.remote, "names": []string{"a"}, "exists": "ask"}, 409),
+			r.post("/api/files/copy", o{"server": "vm1", "from": r.remote, "to": p, "names": []string{"a"}, "exists": "overwrite"}, 409),
+		} {
+			if !strings.Contains(e["text"].(string), "yalnız ev klasörünüzü") {
+				t.Errorf("%s: %v", p, e)
+			}
+		}
+	}
+	m := r.post("/api/files/list", o{"side": "local"}, 200)
+	if m["parent"] != "" || m["roots"].([]any)[0] != r.home || m["entries"].([]any)[0].(map[string]any)["blocked"] != true {
+		t.Errorf("ev klasörü: %v", m)
+	}
+	f := r.a.localFence()
+	for _, p := range []string{"", ".", r.home + "/a/../../x", r.home + "x", r.home + "/a\x00"} {
+		if got, err := f.within(p); err == nil {
+			t.Errorf("within(%q) = %q", p, got)
+		}
 	}
 }
 

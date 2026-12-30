@@ -3,7 +3,7 @@
    (değişken/eylem adları, dosya yolları) ve kullanıcı verisi çevrilmez. Eksik ifade Türkçe kalır; tabloya eklenerek genişletilir. */
 window.KeyLabPhrasesEN = {
   exact: {
-    "Dosyalar": "Files", "Bu bilgisayar": "This computer", "Yeni klasör": "New folder", "Listeyi yenile": "Refresh list", "Üst klasör": "Parent folder", "Klasör yolu": "Folder path",
+    "Dosyalar": "Files", "Bu bilgisayar": "This computer", "Yeni klasör": "New folder", "Listeyi yenile": "Refresh list", "Üst klasör": "Parent folder", "Klasör yolu": "Folder path", "Ev klasörü": "Home folder",
     "klasör adı": "folder name", "Yeni klasörün adı": "Name of the new folder", "Oluştur": "Create", "Bu klasör boş.": "This folder is empty.", "Yalnız gizli dosyalar var.": "Only hidden files here.", "KeyLab açmaz": "KeyLab won't open", "özel dosya": "special file", "bağ": "link",
     "Yeniden dene": "Try again", "Gönder →": "Send →", "← İndir": "← Download", "Gizli dosyaları göster": "Show hidden files", "liste uzun: ilk 5000 öğe": "long list: first 5000 items",
     "Sunucuda giriş kullanıcınızın yetkisiyle çalışır. /etc gibi yerlere yazmak için dosyayı kendi klasörünüze gönderip terminalde sudo ile taşıyın.": "Runs with your login user's rights on the server. To write to places like /etc, send the file to your own folder and move it with sudo in the terminal.",

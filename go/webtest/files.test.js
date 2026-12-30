@@ -6,7 +6,7 @@ import { boot, fixture } from "./harness.js";
 const txt = el => el.textContent.replace(/\s+/g, " ").trim();
 const F = (name, x = {}) => ({ name, dir: false, size: 2048, mtime: 1700000000, ...x });
 const TREE = {
-  "local:": { path: "/Users/ben", parent: "/Users", entries: [F("Kurulum", { dir: true }), F(".ssh", { dir: true, blocked: true }), F("rapor <b>.txt"), F(".gizli")] },
+  "local:": { path: "/Users/ben", parent: "", roots: ["/Users/ben", "/Volumes"], entries: [F("Kurulum", { dir: true }), F(".ssh", { dir: true, blocked: true }), F("rapor <b>.txt"), F(".gizli")] },
   "local:/Users/ben/Kurulum": { path: "/Users/ben/Kurulum", parent: "/Users/ben", entries: [] },
   "remote:": { path: "/home/ali", parent: "/home", entries: [F("yedek", { dir: true }), F("soket", { other: true }), F("not.txt")] },
 };
@@ -42,6 +42,7 @@ test("dosyalar: klasöre girme, üst klasör, yazılan yol; sayfa yenilemesi se�
   await h.click("#fx-local button.fx-open"); assert.equal(h.$("#fx-local .fx-path input").value, "/Users/ben/Kurulum"); assert.match(txt(h.$("#fx-local .fx-list")), /Bu klasör boş/);
   TREE["local:/Users/ben/Kurulum"].entries = [F(".x")]; await h.click("#fx-local [data-retry]"); assert.match(txt(h.$("#fx-local .fx-list")), /Yalnız gizli dosyalar var/);
   await h.click("#fx-local [data-up]"); assert.equal(posts(h, "/api/files/list").at(-1).path, "/Users/ben");
+  await h.click('#fx-local [data-root="/Volumes"]'); assert.equal(posts(h, "/api/files/list").at(-1).path, "/Volumes"); assert.equal(h.$("#fx-remote .fx-roots"), null);
   h.$("#fx-remote .fx-path input").value = "/var/log"; h.$("#fx-remote .fx-path").dispatchEvent(new h.win.Event("submit", { cancelable: true, bubbles: true })); await h.settle();
   assert.deepEqual(posts(h, "/api/files/list").at(-1), { side: "remote", server: SRV, path: "/var/log" });
   assert.ok(!h.calls.some(c => c.path.includes("/var/log")), "yol adres satırına yazılmaz"); h.close();

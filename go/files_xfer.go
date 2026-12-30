@@ -352,6 +352,11 @@ func (r *xferRun) scanLocal(rel, src, dst string, probe bool, depth int) error {
 	if depth > maxXferDepth {
 		return errors.New("klasörler çok iç içe")
 	}
+	src, err := r.fence.within(src)
+	if err != nil {
+		r.failed(rel, err)
+		return nil
+	}
 	st, err := os.Lstat(src)
 	switch {
 	case err != nil:
@@ -413,6 +418,11 @@ func (r *xferRun) scanLocal(rel, src, dst string, probe bool, depth int) error {
 func (r *xferRun) scanRemote(rel, src, dst string, at sftp.Attr, probe bool, depth int) error {
 	if depth > maxXferDepth {
 		return errors.New("klasörler çok iç içe")
+	}
+	dst, err := r.fence.within(dst)
+	if err != nil {
+		r.failed(rel, err)
+		return nil
 	}
 	switch {
 	case at.IsLink():
@@ -507,7 +517,10 @@ next:
 		case it.dir && r.x.req.Up:
 			err = r.c.Mkdir(it.dst)
 		case it.dir:
-			err = localErrOrNil(os.Mkdir(it.dst, 0o755))
+			var p string
+			if p, err = r.fence.within(it.dst); err == nil {
+				err = os.Mkdir(p, 0o755)
+			}
 		case r.x.req.Up:
 			err = r.upload(it)
 		default:
@@ -534,13 +547,6 @@ next:
 	return nil
 }
 
-func localErrOrNil(err error) error {
-	if err == nil {
-		return nil
-	}
-	return localErr(err)
-}
-
 func (r *xferRun) progress(n int) error {
 	r.x.set(func(v *xferView) { v.Sent = min(v.Sent+int64(n), v.Bytes) })
 	return r.ctx.Err()
@@ -557,7 +563,11 @@ func (it xferItem) newPerm() uint32 {
 }
 
 func (r *xferRun) upload(it xferItem) error {
-	f, err := os.Open(it.src)
+	src, err := r.fence.within(it.src)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(src)
 	if err != nil {
 		return localErr(err)
 	}
@@ -586,7 +596,11 @@ func (r *xferRun) upload(it xferItem) error {
 }
 
 func (r *xferRun) download(it xferItem) (err error) {
-	tmp := filepath.Join(filepath.Dir(it.dst), ".keylab-"+randHex(6)+".part")
+	dst, err := r.fence.within(it.dst)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(filepath.Dir(dst), ".keylab-"+randHex(6)+".part")
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -606,15 +620,15 @@ func (r *xferRun) download(it xferItem) (err error) {
 	_ = os.Chmod(tmp, os.FileMode(it.newPerm()|0o200))
 	_ = os.Chtimes(tmp, it.mtime, it.mtime)
 	if it.exists {
-		return os.Rename(tmp, it.dst)
+		return os.Rename(tmp, dst)
 	}
 	// os.Link var olanın üzerine yazmaz; bağ desteklemeyen disklerde (exFAT USB) denetleyip taşı
-	if err = os.Link(tmp, it.dst); err == nil {
+	if err = os.Link(tmp, dst); err == nil {
 		_ = os.Remove(tmp)
 		return nil
 	}
-	if _, e := os.Lstat(it.dst); e == nil {
+	if _, e := os.Lstat(dst); e == nil {
 		return errAppeared
 	}
-	return os.Rename(tmp, it.dst)
+	return os.Rename(tmp, dst)
 }
