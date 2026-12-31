@@ -4,6 +4,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ## [Unreleased]
 
+### Eklendi
+- **Proxmox'ta yeni sanal makine:** Proxmox sunucusunun sayfasında **Sanal makineler** sekmesi. Form işlemci, bellek, disk, depo ve ağı sorar; Docker ya da normal sunucu için bölüm boyutlarını önerir, değiştirebilirsiniz. **Kur** deyince Ubuntu Server VM'i açılır ve kurulum otomatik ilerler: Proxmox konsolunda bir kez `yes` yazarsınız. **Kurulumu tamamla** VM'i açar, bölümleri ve SSH ayarını denetler, kurulum ISO'larını çıkarır; **KeyLab'a ekle** onu sunucu listesine alır. Parola yalnız terminalde sorulur, SSH'a yalnız anahtarla girilir. Var olan VM'lere dokunulmaz, VM silinmez. linux-hardening'in yeni sürümü gerekir. Gerçek Proxmox'ta henüz denenmedi.
+
 ### Düzeltildi
 - **İndirilen dosyalar artık gerçekten iniyor:** envanter yedeği, karşılaştırma (CSV, JSON) ve rapor (Markdown, JSON) KeyLab'ın kendi penceresinde hiçbir yere kaydedilmiyor, yine de "dışa aktarıldı" yazıyordu. Dosya artık İndirilenler klasörüne yazılır ve adı ekranda görünür; aynı adda dosya varsa üstüne yazılmaz, sonuna numara eklenir. Yazılamazsa nedeni söylenir.
 - **USB'den açılan KeyLab USB'deki verileri kullanmıyorsa bunu söyler:** macOS, internetten inen uygulamayı geçici bir yerden çalıştırınca sunucular sessizce bilgisayarda (`~/.keylab`) tutuluyordu. Şimdi sayfanın üstünde bir uyarı ve çözüm adımları çıkar.

@@ -17,6 +17,9 @@ const INFO = {
   "linux-hardening|firewall_change": ["🧱", "Duvar kuralını değiştir", "Seçilen güvenlik duvarı kuralını ekler, değiştirir ya da siler."],
   "linux-hardening|users_status": ["👤", "Hesaplar", "Sunucudaki hesapları, SSH anahtarlarını ve yönetici yetkisini okur. Hiçbir şeyi değiştirmez."],
   "linux-hardening|users_change": ["👤", "Hesabı değiştir", "Seçilen hesabı ekler, kilitler, siler ya da anahtarını ve yetkisini değiştirir."],
+  "linux-hardening|vm_status": ["🖥️", "Sanal makineler", "Proxmox'taki sanal makineleri, depoları ve ISO'ları okur. Hiçbir şeyi değiştirmez."],
+  "linux-hardening|vm_create": ["🖥️", "Yeni sanal makine", "Yeni bir Ubuntu sanal makinesi açar ve kurulumu başlatır."],
+  "linux-hardening|vm_finish": ["🖥️", "VM kurulumunu tamamla", "Kurulumu biten sanal makineyi açar ve kurulum ISO'larını çıkarır."],
   "linux-hardening|fail2ban_status": ["🚫", "Engelli adresler", "fail2ban'ın durumunu ve engellediği adresleri okur. Hiçbir şeyi değiştirmez."],
   "linux-hardening|fail2ban_apply": ["🚫", "Saldırı engellemeyi uygula", "Yalnız fail2ban ayarlarını sunucuya yazar."],
   "linux-hardening|fail2ban_unban": ["🚫", "Engeli kaldır", "Seçilen adresin engelini kaldırır."],
@@ -60,8 +63,8 @@ const GROUPS = {
   ],
 };
 
-// kendi ekranından çalıştırılan eylemler: ayar kartının kimliği ya da "page" (Sunucu logları sayfası)
-const SCREENS = { "linux-hardening": { logs: "page", fail2ban_status: "saldiri", fail2ban_apply: "saldiri", fail2ban_unban: "saldiri", firewall_status: "duvar", firewall_change: "duvar", users_status: "hesaplar", users_change: "hesaplar" } };
+// kendi ekranından çalıştırılan eylemler: ayar kartının kimliği ya da "page" (Sunucu logları sayfası, Sanal makineler sekmesi)
+const SCREENS = { "linux-hardening": { logs: "page", fail2ban_status: "saldiri", fail2ban_apply: "saldiri", fail2ban_unban: "saldiri", firewall_status: "duvar", firewall_change: "duvar", users_status: "hesaplar", users_change: "hesaplar", vm_status: "page", vm_create: "page", vm_finish: "page" } };
 export const screenOf = (pkg, id) => (Object.hasOwn(SCREENS, pkg) && Object.hasOwn(SCREENS[pkg], id) ? SCREENS[pkg][id] : "");
 
 // tuş simgesi (çizgi) ve kısa adı; adı olmayan tuş eylemin okunur adını kullanır
