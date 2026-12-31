@@ -4,6 +4,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ## [Unreleased]
 
+### Eklendi
+- **Hesaplar:** Hardening > Ayarlar > Hesaplar ve sudo penceresi sunucudaki hesapları, SSH anahtarlarını, yönetici yetkisini ve son girişi gösterir. Buradan hesap ekleyebilir, SSH anahtarı ekleyip çıkarabilir, yönetici yetkisi verip alabilir, hesabı kilitleyip silebilirsiniz. KeyLab'ın bağlandığı hesap ve son yönetici korunur; silinen hesabın dosyaları sunucuda kalır. linux-hardening paketinin 0.14.0'dan yeni bir sürümü gerekir.
+
 ## [4.0.17] - 2026-12-31
 
 Dosyalar sekmesi, konu kartlı ve form düzenli Hardening ayarları, güvenlik duvarı kuralları, sunucu logları, fail2ban, iki adımlı giriş ve kasa penceresi. Hardening paketinin yeni sürümü (0.14.0) KeyLab 4.0.17 ister.

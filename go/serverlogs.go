@@ -89,3 +89,18 @@ func (a *App) firewallHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, out)
 }
+
+// GET /api/accounts?server= → {server, accounts|null, error?, action}: hesapların son okuması ("Hesaplar ve sudo" penceresi)
+func (a *App) accountsHandler(w http.ResponseWriter, r *http.Request) {
+	name, action, ok := a.readTarget(w, r, logsPkg, "users_status")
+	if !ok {
+		return
+	}
+	out := map[string]any{"server": name, "accounts": nil, "action": action}
+	if l, err := findings.LoadAccounts(a.stateDir, logsPkg, name); err != nil {
+		out["error"] = err.Error()
+	} else if l != nil {
+		out["accounts"] = l
+	}
+	writeJSON(w, out)
+}

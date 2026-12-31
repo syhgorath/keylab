@@ -531,6 +531,9 @@ a{color:var(--accent)}
 .fw-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md,10px)}
 .fw-form label{display:flex;flex-direction:column;gap:4px;min-width:0}
 .fw-form .fw-wide{grid-column:1/-1}
+.acc-detail{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding:8px 0 8px 12px;border-left:2px solid var(--border)}
+.fw-form .acc-check{flex-direction:row;align-items:center;gap:8px}
+.fw-form textarea{width:100%;resize:vertical;font-family:var(--mono,ui-monospace,monospace)}
 .set-field input:disabled{opacity:.45;cursor:not-allowed}
 .set-multi{display:flex;flex-direction:column;gap:6px;width:100%}
 .set-optl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

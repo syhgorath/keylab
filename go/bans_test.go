@@ -64,3 +64,29 @@ func TestFirewallHandler(t *testing.T) {
 		t.Errorf("bozuk dosya: %d %s", code, body)
 	}
 }
+
+func TestAccountsHandler(t *testing.T) {
+	a := termServerApp(t, "kvm")
+	get := func(q string) (int, string) {
+		w := httptest.NewRecorder()
+		a.accountsHandler(w, httptest.NewRequest("GET", "/api/accounts?server="+q, nil))
+		return w.Code, w.Body.String()
+	}
+	if code, _ := get("../x"); code != 400 {
+		t.Errorf("kötü ad: %d", code)
+	}
+	if code, body := get("kvm"); code != 200 || !strings.Contains(body, `"accounts":null`) || !strings.Contains(body, `"action":"missing"`) {
+		t.Errorf("okuma yokken: %d %s", code, body)
+	}
+	d := filepath.Join(a.stateDir, "linux-hardening", "kvm", "out", "kvm")
+	_ = os.MkdirAll(d, 0o700)
+	f := filepath.Join(d, "kullanicilar.tsv")
+	_ = os.WriteFile(f, []byte("tur\tad\tdeger\tsinif\tsudo\tkaynak\tparola\tkilitli\tson\tisaret\tmetin\nhesap\tayse\t1001\tkisi\t\t\tvar\t0\t\t\t/home/ayse\n"), 0o600)
+	if _, body := get("kvm"); !strings.Contains(body, `"name":"ayse"`) {
+		t.Errorf("hesaplar: %s", body)
+	}
+	_ = os.WriteFile(f, []byte("baska\n"), 0o600)
+	if code, body := get("kvm"); code != 200 || !strings.Contains(body, `"error":"hesap listesi`) {
+		t.Errorf("bozuk dosya: %d %s", code, body)
+	}
+}

@@ -10,6 +10,7 @@ import { appState } from "../state.js";
 import { initSshKey } from "./sshkey.js";
 import { initBans, hasBanSection, optionName } from "./bans.js";
 import { initFwRules, hasFwSection } from "./fwrules.js";
+import { initAccounts, hasAccountSection } from "./accounts.js";
 
 const ST = { match: ["ok", "✔ uyumlu"], drift: ["warn", "⚠ sapma"], unknown: ["plain", "bilinmiyor"], absent: ["plain", "sunucuda yok"], unmanaged: ["plain", "yönetilmiyor"], unreadable: ["plain", "okunamaz"], na: ["plain", "uygulanmaz"] };
 const RISK = { "access-loss": ["danger", "erişimi kesebilir"], "restarts-service": ["warn", "servisi yeniden başlatır"], "time-jump": ["warn", "saati sıçratır"], "data-loss": ["danger", "veriyi etkiler"] };
@@ -78,7 +79,7 @@ function whenHtml(p, c) {
 // hooks: { installedOf(paket, kart) — "on" | "off" | "?" | ""; openChain, openCheck — gömülü terminalde zincir / okuma; openVars(sunucu, paket) — bütün değişkenler penceresi; reload() — sunucu verisini yeniden al ve sayfayı çiz; saved() — değişken kaydedildi }
 //   →  { cards(paket) → kart HTML'i, open(paket, kart), refresh() }
 export function initPkgSettings(hooks) {
-  const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask }), openAction = (s, p, a) => hooks.openCheck(s, p, a), bans = initBans({ openAction }), fw = initFwRules({ openAction });
+  const modal = $("#setmodal"), sshKey = initSshKey({ openTask: hooks.openTask }), openAction = (s, p, a) => hooks.openCheck(s, p, a), bans = initBans({ openAction }), fw = initFwRules({ openAction }), accounts = initAccounts({ openAction });
   let cur = null; // { srv, pkg, card, vars, ack: Set, closeAsked }
   const isOpen = () => modal.classList.contains("open");
 
@@ -176,15 +177,16 @@ export function initPkgSettings(hooks) {
 
   function paintBody(c) {
     const fields = c.rows.filter(x => !isOption(x)), opts = c.rows.filter(isOption), adv = advOf(c), advN = [...adv.values()].flat().length;
-    const banBox = $("#set-bans"), keyBox = $("#set-key"), fwBox = $("#set-fw"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
+    const banBox = $("#set-bans"), keyBox = $("#set-key"), fwBox = $("#set-fw"), accBox = $("#set-acc"); // yeniden çizimde (Kaydet) aynı kutu kalır: seçilen anahtar kaybolmasın
     const advOpen = !!$("#set-adv")?.open;
-    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (hasBanSection(cur.pkg, c.id) ? '<div class="set-field" id="set-bans"></div>' : "") + (hasFwSection(cur.pkg, c.id) ? '<div class="set-field" id="set-fw"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") +
+    $("#set-body").innerHTML = (hasKeySection(cur.pkg, c.id) ? '<div class="set-field" id="set-key"></div>' : "") + (hasBanSection(cur.pkg, c.id) ? '<div class="set-field" id="set-bans"></div>' : "") + (hasFwSection(cur.pkg, c.id) ? '<div class="set-field" id="set-fw"></div>' : "") + (hasAccountSection(cur.pkg, c.id) ? '<div class="set-field" id="set-acc"></div>' : "") + (c.readAction ? '<div class="set-field" id="set-health"></div>' : "") +
       (advN ? '<div class="set-sec">Temel</div>' : "") + fields.map(x => rowHtml(x, true)).join("") +
       (opts.length ? `<div class="set-optbox"><div class="small muted set-note">${fields.length ? "Uygulama seçenekleri:" : "İstenen değerler. KeyLab bunları sunucudan okumaz; sunucudakiyle farkı gösterilmez."}</div>${opts.map(x => rowHtml(x)).join("")}</div>` : "") +
       (advN ? `<details class="set-adv" id="set-adv"${advOpen ? " open" : ""}><summary><b>Gelişmiş</b> <span class="badge plain">${advN}</span> <span data-advchg></span></summary>${[...adv].map(([sec, rows]) => `${sec ? `<div class="set-sec">${esc(sec)}</div>` : ""}${rows.map(x => rowHtml(x)).join("")}`).join("")}</details>` : "");
     if (keyBox && $("#set-key")) $("#set-key").replaceWith(keyBox); else if ($("#set-key")) sshKey.mount($("#set-key"), cur.srv);
     if (banBox && $("#set-bans")) $("#set-bans").replaceWith(banBox); else if ($("#set-bans")) bans.mount($("#set-bans"), cur.srv);
     if (fwBox && $("#set-fw")) $("#set-fw").replaceWith(fwBox); else if ($("#set-fw")) fw.mount($("#set-fw"), cur.srv);
+    if (accBox && $("#set-acc")) $("#set-acc").replaceWith(accBox); else if ($("#set-acc")) accounts.mount($("#set-acc"), cur.srv);
     $$("#set-body [data-multi]").forEach(m => $$("[data-opt]", m).forEach(o => o.addEventListener("change", () => {
       const el = $("[data-var]", m);
       el.value = $$("[data-opt]", m).filter(y => y.checked).map(y => y.dataset.opt).join(",");
