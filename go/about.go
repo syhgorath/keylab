@@ -23,7 +23,23 @@ func (a *App) aboutInfo() map[string]any {
 		}
 	}
 	return map[string]any{"version": ver, "root": root, "serversDir": a.serversDir, "componentsDir": a.compDir, "stateDir": a.stateDir, "staleCleaned": a.stale,
-		"conf": conf, "platform": runtime.GOOS + "/" + runtime.GOARCH, "go": runtime.Version(), "askpass": a.promptOS().Available(), "guest": platform.GuestMode(), "usb": usbName(a.volumesOS().MountRoot(a.serversDir))}
+		"conf": conf, "platform": runtime.GOOS + "/" + runtime.GOARCH, "go": runtime.Version(), "askpass": a.promptOS().Available(), "guest": platform.GuestMode(), "usb": usbName(a.volumesOS().MountRoot(a.serversDir)),
+		"usbNotUsed": usbNotUsed(selfExe(), a.serversDir, platform.MountSource)}
+}
+
+// usbNotUsed: uygulama USB'den açıldığı hâlde macOS onu geçici bir yoldan çalıştırdığı için (App Translocation) veriler o USB'de değilse USB'nin adı;
+// yoksa "". source: geçici yolun bağlandığı gerçek konum (platform.MountSource).
+func usbNotUsed(exe, serversDir string, source func(string) string) string {
+	app, ok := platform.AppBundlePath(exe)
+	if !ok || !platform.IsTranslocated(app) {
+		return ""
+	}
+	vol := platform.DefaultVolumes()
+	root := vol.MountRoot(source(app))
+	if root == "" || vol.MountRoot(serversDir) == root {
+		return ""
+	}
+	return usbName(root)
 }
 
 // promptOS: sistem parola penceresi (platform katmanı); testte App.prompt ile değiştirilir.

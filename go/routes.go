@@ -67,6 +67,7 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/batch/cancel", a.guard(a.batchCancelHandler))
 	mux.HandleFunc("/api/backup-export", a.guard(a.backupExportHandler))
 	mux.HandleFunc("/api/backup-import", a.guard(a.backupImportHandler))
+	mux.HandleFunc("/api/save-file", a.guard(a.saveFileHandler))
 	mux.HandleFunc("/api/ssh-config-hosts", a.guard(a.sshConfigHostsHandler))
 	mux.HandleFunc("/api/ssh-config-import", a.guard(a.sshConfigImportHandler))
 	mux.HandleFunc("/api/updates", a.guard(a.updatesHandler))

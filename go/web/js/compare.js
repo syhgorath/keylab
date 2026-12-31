@@ -172,10 +172,7 @@
     return JSON.stringify({ generatedAt: new Date().toISOString(), servers: hooks.getHome().servers.map(s => ({ name: s.name, host: s.host, port: s.port, user: s.user, os: s.os })),
       rows: rows.map(r => r.section ? { section: r.label } : { parameter: r.label, category: r.cat, drift: r.drift, values: Object.fromEntries(ns.map(n => [n, cellText(r, n)])) }) }, null, 2);
   }
-  function download(name, text, type) {
-    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type }));
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
+  const download = (name, text) => window.KeyLabSaveFile.save(hooks, name, text);
 
   function init(h) {
     hooks = h;
@@ -195,8 +192,8 @@
       menu.hidden = true;
       try { await navigator.clipboard.writeText(toMarkdown()); hooks.toast(L("Markdown kopyalandı", "Markdown copied")); } catch (e) { hooks.toast(L("Kopyalanamadı", "Could not copy")); }
     });
-    $("#compare-down-csv").addEventListener("click", () => { menu.hidden = true; download(`keylab-drift-${day()}.csv`, "\uFEFF" + toCSV(), "text/csv;charset=utf-8"); });
-    $("#compare-down-json").addEventListener("click", () => { menu.hidden = true; download(`keylab-drift-${day()}.json`, toJSON(), "application/json;charset=utf-8"); });
+    $("#compare-down-csv").addEventListener("click", () => { menu.hidden = true; download(`keylab-drift-${day()}.csv`, "\uFEFF" + toCSV()); });
+    $("#compare-down-json").addEventListener("click", () => { menu.hidden = true; download(`keylab-drift-${day()}.json`, toJSON()); });
     window.addEventListener("keylab:langchange", () => { if (rows.length) render(); });
   }
 
