@@ -25,10 +25,10 @@ test("hardening: Lynis tek satırdır (skor, düzey, uyarı, öneri, tarih); gra
 });
 
 test("hardening: sıra — Lynis satırı, eylem kartları, ayarlar; penceresi olan eylem adım listesinde yinelenmez", async () => {
-  const A = id => ({ id, applicable: true, terminal: true, effects: [] }), own = ["logs", "fail2ban_status", "fail2ban_apply", "fail2ban_unban", "firewall_status", "firewall_change"];
+  const A = id => ({ id, applicable: true, terminal: true, effects: [] }), own = ["logs", "fail2ban_status", "fail2ban_apply", "fail2ban_unban", "firewall_status", "firewall_change", "users_status", "users_change"];
   const S = c => ({ id: "s_" + c, card: c, label: c, var: "v_" + c, applyVia: ["apply"], desired: ["1"], actual: [], status: "unreadable" });
   const at = cards => open("#s=web1&p=linux-hardening", d => { const p = pkg(d, "linux-hardening"); p.actions = ["audit", "preview", "apply", ...own].map(A); p.settingCards = cards.map(c => ({ id: c, label: c })); p.settings = cards.map(S); });
-  let h = await at(["saldiri", "duvar"]); const kids = [...h.$("#srv-body").children], at_ = s => kids.findIndex(k => k.matches(s) || k.querySelector(s));
+  let h = await at(["saldiri", "duvar", "hesaplar"]); const kids = [...h.$("#srv-body").children], at_ = s => kids.findIndex(k => k.matches(s) || k.querySelector(s));
   assert.ok(at_(".lyn-line") === 0 && at_(".lyn-line") < at_("[data-group=sertlestirme]") && at_("[data-group=sertlestirme]") < at_(".set-board"));
   const names = x => x.$$("#act-list .act-name").map(e => e.textContent); assert.deepEqual(names(h), ["audit", "preview", "apply"]); assert.match(txt(h, '[data-actcat="all"]'), /3$/); h.close();
   h = await at([]); assert.deepEqual(names(h).sort(), ["audit", "preview", "apply", ...own.slice(1)].sort(), "penceresi olmayan eylem listede kalır"); h.close();

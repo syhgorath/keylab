@@ -15,6 +15,8 @@ const INFO = {
   kaldir_geri_yukle: ["♻️", "Silinenleri geri yükle", "Silinen sertleştirme dosyalarını yedekten geri yazar."],
   "linux-hardening|firewall_status": ["🧱", "Güvenlik duvarı kuralları", "Güvenlik duvarının kurallarını ve dinleyen servisleri okur. Hiçbir şeyi değiştirmez."],
   "linux-hardening|firewall_change": ["🧱", "Duvar kuralını değiştir", "Seçilen güvenlik duvarı kuralını ekler, değiştirir ya da siler."],
+  "linux-hardening|users_status": ["👤", "Hesaplar", "Sunucudaki hesapları, SSH anahtarlarını ve yönetici yetkisini okur. Hiçbir şeyi değiştirmez."],
+  "linux-hardening|users_change": ["👤", "Hesabı değiştir", "Seçilen hesabı ekler, kilitler, siler ya da anahtarını ve yetkisini değiştirir."],
   "linux-hardening|fail2ban_status": ["🚫", "Engelli adresler", "fail2ban'ın durumunu ve engellediği adresleri okur. Hiçbir şeyi değiştirmez."],
   "linux-hardening|fail2ban_apply": ["🚫", "Saldırı engellemeyi uygula", "Yalnız fail2ban ayarlarını sunucuya yazar."],
   "linux-hardening|fail2ban_unban": ["🚫", "Engeli kaldır", "Seçilen adresin engelini kaldırır."],
@@ -51,7 +53,7 @@ export function actionInfo(pkg, id, cat) {
    (tuşu olmayan grup tek satırdır); rollback: geri alma sayacı satırı. Hiçbir grupta olmayan eylem kendi kartında kalır. */
 const GROUPS = {
   "linux-hardening": [
-    { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", deck: ["audit", "preview", "apply", "rollback_status"], rollback: true, steps: ["audit", "preview", "apply", "rollback_status", "rollback_disarm", "rollback_now", "logs", "fail2ban_status", "fail2ban_apply", "fail2ban_unban", "firewall_status", "firewall_change"] },
+    { id: "sertlestirme", icon: "🛡️", label: "Sertleştirme", desc: "Önce denetleyin, sonra önizleyin, en son uygulayın.", deck: ["audit", "preview", "apply", "rollback_status"], rollback: true, steps: ["audit", "preview", "apply", "rollback_status", "rollback_disarm", "rollback_now", "logs", "fail2ban_status", "fail2ban_apply", "fail2ban_unban", "firewall_status", "firewall_change", "users_status", "users_change"] },
     { id: "erisim", icon: "🔐", label: "Erişim adımları", deck: ["access2fa_status", "access2fa_preview", "access2fa_apply", "access2fa_confirm"], desc: "Kur düğmesinin sırayla koştuğu adımlar; tek tek de çalıştırabilirsiniz.", steps: ["access2fa_status", "access2fa_prepare", "access2fa_enroll", "access2fa_knock", "access2fa_preview", "access2fa_apply", "access2fa_confirm", "access2fa_disable", "access2fa_knock_disable"] },
     { id: "silme", icon: "🗑️", label: "Dosya silme", ready: "silmeye hazır", deck: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"], desc: "Seçtiğiniz sertleştirme dosyalarını siler, gerekirse yedekten geri getirir.", steps: ["kaldir_onizle", "kaldir", "kaldir_geri_yukle"] },
     { id: "pve", icon: "🧱", label: "Proxmox güvenlik duvarı", deck: ["pve_firewall_preview", "pve_firewall_apply"], desc: "Önce yazılacak kuralları görün, sonra uygulayın.", steps: ["pve_firewall_preview", "pve_firewall_apply"] },
@@ -59,7 +61,7 @@ const GROUPS = {
 };
 
 // kendi ekranından çalıştırılan eylemler: ayar kartının kimliği ya da "page" (Sunucu logları sayfası)
-const SCREENS = { "linux-hardening": { logs: "page", fail2ban_status: "saldiri", fail2ban_apply: "saldiri", fail2ban_unban: "saldiri", firewall_status: "duvar", firewall_change: "duvar" } };
+const SCREENS = { "linux-hardening": { logs: "page", fail2ban_status: "saldiri", fail2ban_apply: "saldiri", fail2ban_unban: "saldiri", firewall_status: "duvar", firewall_change: "duvar", users_status: "hesaplar", users_change: "hesaplar" } };
 export const screenOf = (pkg, id) => (Object.hasOwn(SCREENS, pkg) && Object.hasOwn(SCREENS[pkg], id) ? SCREENS[pkg][id] : "");
 
 // tuş simgesi (çizgi) ve kısa adı; adı olmayan tuş eylemin okunur adını kullanır
