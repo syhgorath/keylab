@@ -110,6 +110,12 @@ func (x *xfer) running() bool {
 	}
 }
 
+// over: sonuç ekrana yazıldı; geriye yalnız bağlantının kapanması kaldı (running bu kısa sürede hâlâ true'dur).
+func (x *xfer) over() bool {
+	s := x.view().State
+	return s != "scan" && s != "copy"
+}
+
 // xferBy: koşula uyan en yeni iş.
 func (a *App) xferBy(ok func(*xfer) bool) (best *xfer) {
 	a.files.mu.Lock()
@@ -201,7 +207,7 @@ func (a *App) startXfer(req xferReq) (*xfer, int, error) {
 		if o.req.Server != req.Server {
 			continue
 		}
-		if o.running() {
+		if o.running() && !o.over() {
 			cancel()
 			return nil, http.StatusConflict, errors.New("bu sunucuda bir aktarım sürüyor; bitmesini bekleyin ya da iptal edin")
 		}

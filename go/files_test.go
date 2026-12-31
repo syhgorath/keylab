@@ -231,6 +231,25 @@ func TestFilesFence(t *testing.T) {
 	}
 }
 
+// Ekran "bitti" dedikten sonra bağlantı henüz kapanmamışken başlatılan yeni aktarım reddedilmez; süren aktarım reddettirir.
+func TestFilesNextCopyRightAfterDone(t *testing.T) {
+	r := newFilesRig(t)
+	r.write(filepath.Join(r.home, "a"), "1")
+	old := &xfer{id: "eski", req: xferReq{Server: "vm1"}, cancel: func() {}, ended: make(chan struct{})}
+	defer close(old.ended)
+	r.a.files.mu.Lock()
+	r.a.files.jobs = map[string]*xfer{"eski": old}
+	r.a.files.mu.Unlock()
+	for _, state := range []string{"scan", "copy"} {
+		old.set(func(v *xferView) { v.State = state })
+		r.post("/api/files/copy", o{"server": "vm1", "up": true, "from": r.home, "to": r.remote, "names": []string{"a"}, "exists": "ask"}, 409)
+	}
+	old.set(func(v *xferView) { v.State = "done" })
+	if v := r.copy(true, r.home, r.remote, "ask", "a"); v["state"] != "done" {
+		t.Errorf("sonuç: %v", v)
+	}
+}
+
 // Bu bilgisayarda yalnız ev klasörü ve takılı diskler açılır: yazarak, bağla ya da "../" ile dışarı çıkılamaz.
 func TestFilesStayInsideRoots(t *testing.T) {
 	r := newFilesRig(t)
