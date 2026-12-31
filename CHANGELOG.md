@@ -4,6 +4,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ## [Unreleased]
 
+## [4.0.17] - 2026-12-31
+
+Dosyalar sekmesi, konu kartlı ve form düzenli Hardening ayarları, güvenlik duvarı kuralları, sunucu logları, fail2ban, iki adımlı giriş ve kasa penceresi. Hardening paketinin yeni sürümü (0.14.0) KeyLab 4.0.17 ister.
+
 ### Eklendi
 - **Dosyalar sekmesi:** sunucu sayfasında solda bilgisayarınız, sağda sunucu; dosya ve klasörleri seçip **Gönder** ya da **İndir** dersiniz. Aynı adda dosya varsa önce sorar (atla, üzerine yaz, vazgeç); ilerleme görünür, aktarım iptal edilebilir ve yarıda kalan aktarım var olan dosyayı bozmaz. Silme ve yeniden adlandırma yoktur, yalnız yeni klasör açılır. Port knocking ya da iki adımlı giriş isteyen sunucuda açık ortak oturum kullanılır. Bilgisayarınızda ev klasörünüz ve takılı diskler açılır; `~/.ssh`, KeyLab'ın kendi klasörleri ve sunucu anahtarları bu ekrandan açılmaz ve gönderilmez. Sunucuda giriş kullanıcınızın yetkisiyle çalışır.
 - **Ayar pencereleri form düzeninde ve bütün ayarları kapsıyor:** pencere genişledi; solda ayarın adı ve açıklaması, sağda değeri durur. Üstte temel ayarlar, altta alt başlıklara ayrılmış **Gelişmiş** bölümü vardır. Varsayılandan farklı değer "değiştirilmiş" yazar ve tek tıkla varsayılana döner; tek **Kaydet** pencerenin tamamını yazar. Bütün değişkenlerin tek listesi ve araması ⚙ düğmesindedir (ayar penceresinde ve Ayarlar kartında); sayfanın altındaki Değişkenler satırı onun yerine kalktı. Değişkenlerin yerini paket bildirir (`vars[].card`, `section`, `label`).
@@ -67,6 +71,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 - **Pano sadeleşti:** sağ sütunda yalnız Lynis ve Son eylemler kaldı; kısayollar üst menüde ve Ayarlar'da, snapshot hatırlatması Ayarlar > Güvenlik'te. Paket satırlarındaki basılamayan düğme kalktı.
 
 ### Düzeltildi
+- **Dosyalar sekmesi:** bir aktarım bittiği anda başlatılan yenisi, seyrek olarak "bu sunucuda bir aktarım sürüyor" diye reddedilebiliyordu.
 - **Kurulu olmayan uygulamada Yükselt düğmesi çıkmaz;** kurulu olup olmadığı hiç okunmadıysa düğme kapalı durur ve önce Kontrol et'i ister.
 - Özet sayfasındaki durum rozeti başlıktakiyle aynı şeyi söyler (biri "port kapalı", öteki "erişilemiyor" diyebiliyordu).
 - Sunucu menüsündeki hiçbir şey çalıştırmayan "Paket eylemi (taslak)" penceresi ve sekmelerdeki eylem sayıları kaldırıldı.
