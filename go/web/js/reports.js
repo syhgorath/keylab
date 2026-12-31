@@ -132,10 +132,7 @@
     document.body.classList.add("print-report"); window.addEventListener("afterprint", done); window.print();
   }
 
-  function download(name, text, type) {
-    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type }));
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
+  const download = (name, text) => window.KeyLabSaveFile.save(hooks, name, text);
 
   function init(h) {
     hooks = h;
@@ -144,8 +141,8 @@
     $("#rep-print-btn").addEventListener("click", print);
     $("#rep-copy-md").addEventListener("click", async () => { try { await navigator.clipboard.writeText(md); hooks.toast(L("Markdown kopyalandı", "Markdown copied")); } catch (e) { hooks.toast(L("Kopyalanamadı", "Could not copy")); } });
     const day = () => new Date().toISOString().slice(0, 10);
-    $("#rep-down-md").addEventListener("click", () => download(`keylab-rapor-${day()}.md`, md, "text/markdown;charset=utf-8"));
-    $("#rep-down-json").addEventListener("click", () => download(`keylab-rapor-${day()}.json`, js, "application/json;charset=utf-8"));
+    $("#rep-down-md").addEventListener("click", () => download(`keylab-rapor-${day()}.md`, md));
+    $("#rep-down-json").addEventListener("click", () => download(`keylab-rapor-${day()}.json`, js));
     window.addEventListener("keylab:langchange", () => { if (!$("#view-reports").hidden) load(); });
   }
 

@@ -12,17 +12,12 @@
   const MAX = 2 * 1024 * 1024;
   let hooks = null, pending = null; // pending: ayrıştırılmış yedek dosyası
 
-  function download(name, text) {
-    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "application/json;charset=utf-8" }));
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
-
   async function doExport() {
     const btn = $("#bk-export"); btn.disabled = true;
     try {
       const r = await hooks.json("/api/backup-export", {});
-      download(`keylab-envanter-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.file, null, 2));
-      hooks.toast(L(`${r.file.servers.length} sunucu dışa aktarıldı`, `${r.file.servers.length} server(s) exported`) + (r.omittedSecrets ? L(` · ${r.omittedSecrets} gizli görünen değişken dışarıda bırakıldı`, ` · ${r.omittedSecrets} secret-looking variable(s) left out`) : ""));
+      const note = L(`${r.file.servers.length} sunucu`, `${r.file.servers.length} server(s)`) + (r.omittedSecrets ? L(` · ${r.omittedSecrets} gizli görünen değişken dışarıda bırakıldı`, ` · ${r.omittedSecrets} secret-looking variable(s) left out`) : "");
+      await window.KeyLabSaveFile.save(hooks, `keylab-envanter-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.file, null, 2), note);
     } catch (e) { hooks.toast(L("Dışa aktarılamadı: ", "Export failed: ") + e.message); }
     btn.disabled = false;
   }

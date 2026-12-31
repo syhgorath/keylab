@@ -4,6 +4,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ## [Unreleased]
 
+### Düzeltildi
+- **İndirilen dosyalar artık gerçekten iniyor:** envanter yedeği, karşılaştırma (CSV, JSON) ve rapor (Markdown, JSON) KeyLab'ın kendi penceresinde hiçbir yere kaydedilmiyor, yine de "dışa aktarıldı" yazıyordu. Dosya artık İndirilenler klasörüne yazılır ve adı ekranda görünür; aynı adda dosya varsa üstüne yazılmaz, sonuna numara eklenir. Yazılamazsa nedeni söylenir.
+- **USB'den açılan KeyLab USB'deki verileri kullanmıyorsa bunu söyler:** macOS, internetten inen uygulamayı geçici bir yerden çalıştırınca sunucular sessizce bilgisayarda (`~/.keylab`) tutuluyordu. Şimdi sayfanın üstünde bir uyarı ve çözüm adımları çıkar.
+
 ## [4.0.17] - 2026-12-31
 
 Dosyalar sekmesi, konu kartlı ve form düzenli Hardening ayarları, güvenlik duvarı kuralları, sunucu logları, fail2ban, iki adımlı giriş ve kasa penceresi. Hardening paketinin yeni sürümü (0.14.0) KeyLab 4.0.17 ister.

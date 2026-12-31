@@ -17,6 +17,7 @@ import { copySsh } from "./js/ui/copyssh.js";
 import { initVault } from "./js/ui/vault.js";
 import { initSysMenu } from "./js/ui/sysmenu.js";
 import { initTrustedMac } from "./js/ui/trustedmac.js";
+import { showUsbNotice } from "./js/ui/usbnotice.js";
 import { initMonitor } from "./js/ui/monitor.js";
 import { initUpdate } from "./js/ui/update.js";
 import { initPython } from "./js/ui/python.js";
@@ -448,6 +449,7 @@ import { appState } from "./js/state.js";
     appState.askAvail = !!a.askpass; paintAsk();
     appState.version = a.version || ""; $("#brand-sub").textContent = brandSub(); upd.paintVersion();
     const g = !!a.guest; if (g !== !!appState.guest) { appState.guest = g; if (appState.view === "server" && appState.srv) renderServer(); }
+    showUsbNotice(a.usbNotUsed);
     // önceki oturum düzgün kapanmamışsa (Cmd+Q, çökme…) açılışta temizlenen artıklar bir kez bildirilir (bkz. stale.go)
     const sc = a.staleCleaned || {};
     if (sc.dirs || sc.agents) toast(t("stale_cleaned", "Önceki oturum düzgün kapanmamıştı: {d} geçici klasör silindi, {a} özel ssh-agent durduruldu (anahtarlar bellekten silindi).").split("{d}").join(String(sc.dirs || 0)).split("{a}").join(String(sc.agents || 0)));
