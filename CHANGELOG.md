@@ -4,14 +4,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 
 ## [Unreleased]
 
-### Eklendi
-- **Hesaplar:** Hardening > Ayarlar > Hesaplar ve sudo penceresi sunucudaki hesapları, SSH anahtarlarını, yönetici yetkisini ve son girişi gösterir. Buradan hesap ekleyebilir, SSH anahtarı ekleyip çıkarabilir, yönetici yetkisi verip alabilir, hesabı kilitleyip silebilirsiniz. KeyLab'ın bağlandığı hesap ve son yönetici korunur; silinen hesabın dosyaları sunucuda kalır. linux-hardening paketinin 0.14.0'dan yeni bir sürümü gerekir.
-
 ## [4.0.17] - 2026-12-31
 
 Dosyalar sekmesi, konu kartlı ve form düzenli Hardening ayarları, güvenlik duvarı kuralları, sunucu logları, fail2ban, iki adımlı giriş ve kasa penceresi. Hardening paketinin yeni sürümü (0.14.0) KeyLab 4.0.17 ister.
 
 ### Eklendi
+- **Hesaplar:** Hardening > Ayarlar > Hesaplar ve sudo penceresi sunucudaki hesapları, SSH anahtarlarını, yönetici yetkisini ve son girişi gösterir. Buradan hesap ekleyebilir, SSH anahtarı ekleyip çıkarabilir, yönetici yetkisi verip alabilir, hesabı kilitleyip silebilirsiniz. KeyLab'ın bağlandığı hesap ve son yönetici korunur; silinen hesabın dosyaları sunucuda kalır. linux-hardening 0.14.0 gerekir.
 - **Dosyalar sekmesi:** sunucu sayfasında solda bilgisayarınız, sağda sunucu; dosya ve klasörleri seçip **Gönder** ya da **İndir** dersiniz. Aynı adda dosya varsa önce sorar (atla, üzerine yaz, vazgeç); ilerleme görünür, aktarım iptal edilebilir ve yarıda kalan aktarım var olan dosyayı bozmaz. Silme ve yeniden adlandırma yoktur, yalnız yeni klasör açılır. Port knocking ya da iki adımlı giriş isteyen sunucuda açık ortak oturum kullanılır. Bilgisayarınızda ev klasörünüz ve takılı diskler açılır; `~/.ssh`, KeyLab'ın kendi klasörleri ve sunucu anahtarları bu ekrandan açılmaz ve gönderilmez. Sunucuda giriş kullanıcınızın yetkisiyle çalışır.
 - **Ayar pencereleri form düzeninde ve bütün ayarları kapsıyor:** pencere genişledi; solda ayarın adı ve açıklaması, sağda değeri durur. Üstte temel ayarlar, altta alt başlıklara ayrılmış **Gelişmiş** bölümü vardır. Varsayılandan farklı değer "değiştirilmiş" yazar ve tek tıkla varsayılana döner; tek **Kaydet** pencerenin tamamını yazar. Bütün değişkenlerin tek listesi ve araması ⚙ düğmesindedir (ayar penceresinde ve Ayarlar kartında); sayfanın altındaki Değişkenler satırı onun yerine kalktı. Değişkenlerin yerini paket bildirir (`vars[].card`, `section`, `label`).
 - **SSH anahtarı "SSH girişi" penceresinde:** Hardening > Ayarlar > SSH girişi, sunucunun anahtarını (dosya, tür, parmak izi) ve bu anahtarla girişin denenip denenmediğini gösterir. `~/.ssh` içindeki bir anahtar ya da ev klasörünüzde yolunu yazdığınız bir dosya seçilebilir (kopyalanmaz), ya da yeni bir ed25519 üretilir. Genel anahtar gerekirse sunucuya eklenir ve giriş denenir; çalışmazsa hiçbir şey değişmez, eski anahtar sunucudan ve bilgisayardan silinmez. Denenmemiş anahtarda parola girişini kapatmadan önce uyarı çıkar. Özet sekmesindeki SSH anahtarı satırı aynı pencereyi açar.
