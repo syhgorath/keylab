@@ -4,6 +4,7 @@
    sorulur, buraya hiç gelmez. Testler: go/webtest/proxmox.test.js */
 import { $, $$, esc, json, ago, toast } from "../lib/util.js";
 import { appState } from "../state.js";
+import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete";
 export const PVE_TAB = PKG;
@@ -48,6 +49,7 @@ const whole = v => /^[1-9][0-9]{0,5}$/.test(String(v).trim());
 
 // hooks: { openAction(sunucu, paket, eylem, seçenek) → başladı mı, openTask(sunucu, görev, ipucu, ek), openServer(ad), load() }  →  { render(kutu, sunucu) }
 export function initProxmox(hooks) {
+  initConsole();
   const modal = $("#vmmodal"), body = $("#vm-body");
   let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
   let making = ""; // anahtarı üretilen VM'in adı
@@ -72,6 +74,7 @@ export function initProxmox(hooks) {
 
   function buttonsHtml(g, can) {
     const have = known(g), key = data.keys.find(k => k.fp === g.key), out = [];
+    if (data.action === "ready" && g.running) out.push(btn("console", "Konsol", g.stage === "installing" ? "primary" : ""));
     if (can && g.target) {
       if (g.stage === "installing") out.push(btn("stop", OPS.stop[0]));
       else if (g.stage === "finish" && !g.running) out.push(btn("finish", "Kurulumu tamamla", "primary"));
@@ -91,13 +94,13 @@ export function initProxmox(hooks) {
       <div class="small muted"><span class="mono">${esc(g.id)}</span> · ${esc(g.cores)} <span>çekirdek</span> · <span>disk</span> ${esc(g.disk)} GB${g.ip ? ` · <code>${esc(g.ip)}</code>` : ""}</div>
       ${g.running && g.memory && g.stage !== "installing" ? `<div class="small muted"><span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress></div>` : `<div class="small muted"><span>bellek</span> ${gb(g.memory)} GB</div>`}
       ${g.running && g.uptime ? `<div class="small muted"><span>açılış:</span> ${esc(ago(new Date((data.pve.read - g.uptime) * 1000).toISOString()))}</div>` : ""}
-      ${g.stage === "installing" ? "<ol class=\"small\"><li>Proxmox ekranında bu VM'in Console sayfasını açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa yes yazıp Enter'a basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
+      ${g.stage === "installing" ? "<ol class=\"small\"><li>Konsol'u açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa \"yes yaz\" düğmesine basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
       ${g.stage === "finish" ? '<div class="small muted">Kurulum bitti gibi görünüyor. "Kurulumu tamamla" VM\'i açar, kurulduğunu doğrular ve kurulum ISO\'larını çıkarır.</div>' : ""}
       ${g.checks.length ? `<div class="set-badges">${g.checks.map(c => `<span class="badge ${RESULT[c.result][0]}"${c.text ? ` title="${esc(c.text)}"` : ""}><span>${CHECK[c.id]}</span> <span>${RESULT[c.result][1]}</span></span>`).join("")}</div>` : ""}
       ${g.checks.filter(c => c.result === "problem" && c.text).map(c => `<div class="small set-warn"><span>${CHECK[c.id]}:</span> <code>${esc(c.text)}</code></div>`).join("")}
       ${g.hostKey && !known(g) ? `<details class="small muted"><summary>Sunucu anahtarı</summary><span>İlk bağlantıda bununla karşılaştırın:</span> <code>${esc(g.hostKey)}</code></details>` : ""}
       ${lostKey ? warn("VM'e konan SSH anahtarı bu bilgisayarda bulunamadı. Sunucuyu \"Sunucu ekle\" sayfasından ekleyip anahtarını seçin.") : ""}
-      ${on ? "" : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
+      ${on ? (g.running && g.kind === "vm" && work.action === FINISH ? `<div class="app-btns">${btn("console", "Konsol")}</div>` : "") : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
   }
   const newCard = () => `<li class="vm-card" data-guest=""><div class="vm-name"><span class="tag">VM</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar.</div></li>`;
 
@@ -151,7 +154,7 @@ export function initProxmox(hooks) {
         ${field("Disk düzeni", `<select data-vmf="layout">${opt("tek", "Tek bölüm (küçük diskler için)", form.layout === "tek")}${opt("lvm", "Ayrı bölümler (/var, /home, loglar)", form.layout === "lvm")}</select>`, "fw-wide")}</div>
         <div data-vmparts><div class="fw-form">${PARTS.map(([k, path]) => `<label><span class="small muted"><code>${path}</code></span>${num(k, "data-vmp", form.parts[k])}</label>`).join("")}</div>
           <div class="small muted"><code>/boot/efi</code> 1 · <code>/boot</code> 2 · <span>boş kalan:</span> <b data-vmfree></b> · <button type="button" class="linkbtn" data-vmreset>Önerilene dön</button></div></div></details>
-      <div class="small muted">Yeni VM'in parolası terminalde sorulur. Kurulum başlayınca Proxmox konsolunda bir kez yes yazmanız gerekir. Docker ve sertleştirme kendiliğinden kurulmaz.</div>`;
+      <div class="small muted">Yeni VM'in parolası terminalde sorulur. Kurulum başlayınca Konsol'u açıp bir kez yes yazmanız gerekir. Docker ve sertleştirme kendiliğinden kurulmaz.</div>`;
     say(msg); follow();
     modal.classList.add("open");
   }
@@ -322,6 +325,7 @@ export function initProxmox(hooks) {
     if (act === "read") return void start(READ, [], { id: null }, { quiet: true });
     if (act === "new") return newVM();
     if (!g) return;
+    if (act === "console") return void (g.kind === "ct" ? window.KeyLabTerminal.open(srv, g.id) : openConsole(srv, g));
     if (act === "open") return void hooks.openServer(known(g).name);
     if (act === "add") return void add(g);
     if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
@@ -344,7 +348,7 @@ export function initProxmox(hooks) {
 
   // görev sekmesi bitmeden kapatıldı: çıkış olayı gelmez
   window.addEventListener("keylab:taskclosed", e => {
-    if (e.detail.server !== srv) return;
+    if (e.detail.server !== srv || e.detail.action === SCREEN) return;
     making = ""; work = null;
     if (data) paint();
   });

@@ -121,6 +121,34 @@ func secretCommand(args []string) int {
 	return cli.CopySecret(fs.Arg(0), fs.Arg(1), fs.Arg(2), runner.SecretHold)
 }
 
+// vmConsoleCommand: keylab vm-console -servers <klasör> -in-fd N -out-fd N <sunucu> <vm no>: Proxmox'taki VM'in ekranı (iç kullanım; bkz. console.go).
+func vmConsoleCommand(args []string) int {
+	fs := flag.NewFlagSet("vm-console", flag.ContinueOnError)
+	servers := fs.String("servers", "", "sunucular klasörü")
+	inFD := fs.Uint("in-fd", 0, "iç kullanım: ekrana gidecek veri")
+	outFD := fs.Uint("out-fd", 0, "iç kullanım: ekrandan gelen veri")
+	sudoFD := sudoFlag(fs)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	sudo, err := runner.SudoFromPipe(uintptr(*sudoFD))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return runner.Refused
+	}
+	if fs.NArg() != 2 || *servers == "" || *inFD <= 2 || *outFD <= 2 {
+		fmt.Fprintln(os.Stderr, "Bu komutu KeyLab arayüzü çalıştırır (Proxmox sekmesi > Konsol).")
+		return 2
+	}
+	// ssh süreçleri boruları devralmasın: arkada kalan ortak bağlantı ekranın bittiğini gizlerdi
+	closeOnExec(uintptr(*inFD))
+	closeOnExec(uintptr(*outFD))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	cli := &runner.CLI{ServersDir: *servers, Ctx: ctx, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Sudo: sudo}
+	return cli.VMConsole(fs.Arg(0), fs.Arg(1), os.NewFile(uintptr(*inFD), "ekran-girdi"), os.NewFile(uintptr(*outFD), "ekran-cikti"))
+}
+
 // subcommand: GUI'nin pty altında başlattığı etkileşimli alt komutlar. İstem metinleri kabuk motoruyla aynıdır.
 //
 //	keylab run …                         paket eylemi
@@ -141,6 +169,8 @@ func subcommand(args []string) (int, bool) {
 		return runCommand(args[1:]), true
 	case "secret":
 		return secretCommand(args[1:]), true
+	case "vm-console":
+		return vmConsoleCommand(args[1:]), true
 	case "term-ssh":
 		return termSSHCommand(args[1:]), true
 	case "server-key":

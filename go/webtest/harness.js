@@ -28,8 +28,14 @@ async function runModule(dom, file) {
   const vm = require("vm");
   if (typeof vm.SourceTextModule !== "function") throw new Error("ES modülleri için node --experimental-vm-modules gerekir (npm test bunu verir)");
   const ctx = dom.getInternalVMContext(), cache = new Map();
+  // sonradan yüklenen üçüncü taraf modül (noVNC) gerçek değil: testin koyduğu win.FakeRFB
+  const lib = async spec => {
+    if (!spec.endsWith("/vendor/novnc/core/rfb.js") || !dom.window.FakeRFB) throw new Error("beklenmeyen dinamik içe aktarma: " + spec);
+    const m = new vm.SyntheticModule(["default"], function () { this.setExport("default", dom.window.FakeRFB); }, { context: ctx });
+    await m.link(() => {}); await m.evaluate(); return m;
+  };
   const load = abs => {
-    if (!cache.has(abs)) cache.set(abs, new vm.SourceTextModule(fs.readFileSync(abs, "utf8"), { context: ctx, identifier: abs }));
+    if (!cache.has(abs)) cache.set(abs, new vm.SourceTextModule(fs.readFileSync(abs, "utf8"), { context: ctx, identifier: abs, importModuleDynamically: lib }));
     return cache.get(abs);
   };
   const root = load(file);

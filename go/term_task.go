@@ -241,7 +241,8 @@ func (a *App) startTask(server, pkg, action, title, audit, program string, args 
 	a.tmu.Lock()
 	for _, ts := range a.terms {
 		ts.mu.Lock()
-		busy := ts.Kind == "task" && !ts.done && ts.Server == server
+		// açık VM ekranı sunucuda bir şey değiştirmez: ne o eylemi bekletir ne eylem onu
+		busy := ts.Kind == "task" && !ts.done && ts.Server == server && ts.Action != consoleTask && action != consoleTask
 		ts.mu.Unlock()
 		if busy {
 			a.tmu.Unlock()
@@ -327,6 +328,7 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		Approved bool   `json:"approved"` // e/h onayı arayüzde verildi (yalnız confirm_in_app bildiren eylem)
 		Task     string `json:"task"`
 		Card     string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
+		Guest    string `json:"guest"`   // "vm_console": Proxmox VM numarası
 		Key      string `json:"key"`     // "key_use": geçilecek anahtarın yolu; "vm_key": yeni VM'in adı
 		Confirm  string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
 		Ack      bool   `json:"ack"`     // yalnız silme: özel anahtarın silineceği onayı
@@ -364,6 +366,8 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		ts, code, err = a.openKeyTask(req.Task, req.Server, req.Key, req.Rows, req.Cols)
 	case "vm_key":
 		ts, code, err = a.openVMKey(req.Server, req.Key, req.Rows, req.Cols)
+	case consoleTask:
+		ts, code, err = a.openVMConsole(req.Server, req.Guest, req.Rows, req.Cols)
 	case "remove":
 		ts, code, err = a.openRemove(req.Server, req.Confirm, req.Ack, req.Rows, req.Cols)
 	default:

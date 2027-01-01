@@ -14,6 +14,8 @@ func openSlaveTTY(ttyName string) (*os.File, error) {
 
 func setTermSysProcAttr(cmd *exec.Cmd) {}
 
+func closeOnExec(fd uintptr) {}
+
 func termSignalGroup(pid int, hard bool) {
 	if p, err := os.FindProcess(pid); err == nil {
 		_ = p.Kill()

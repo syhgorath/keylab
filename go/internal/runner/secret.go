@@ -176,7 +176,7 @@ func (ec *ExecCtx) holdThenClear(clip clipboard, value string, hold time.Duratio
 
 // CopySecret: paketin kartındaki sırrı sunucudan okuyup panoya kopyalar. Çıkış kodu: 0 başarı, 2 geçersiz girdi, 190 yapılamadı.
 func (c *CLI) CopySecret(id, card, server string, hold time.Duration) int {
-	ec := &ExecCtx{Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx, savedSudo: c.Sudo}
+	ec := &ExecCtx{Server: server, Stdin: c.Stdin, Stderr: c.Stderr, Ctx: c.Ctx, savedSudo: c.Sudo}
 	refuse := func(msg string) int {
 		ec.say("%s\n", msg)
 		return Refused

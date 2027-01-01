@@ -298,7 +298,7 @@ export function initJobs(hooks) {
 
   // görev terminali bitince: sonuç kartları yenilenir ve sonuç bildirilir; modal gerekmez
   window.addEventListener("keylab:taskexit", async e => {
-    const d = e.detail || {}; if (!d.server || !d.action) return;
+    const d = e.detail || {}; if (!d.server || !d.action || d.action === "vm_console") return; // VM ekranının sonucu kendi penceresinde yazar
     if (d.action === "secret") { toast(d.code === 0 ? `${d.server}: parola görevi bitti` : `${d.server}: ✖ parola kopyalanamadı; ayrıntı terminal sekmesinde`); return; }
     if (d.action === "session" && !d.pkg && d.code === 0) sessionRead(d.server);
     if (!d.pkg) { await serverTaskDone(d); return; }
