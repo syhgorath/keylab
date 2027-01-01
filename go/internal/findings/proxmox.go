@@ -92,6 +92,13 @@ type PVESchedule struct {
 	Next   int64    `json:"next"` // Unix sn
 }
 
+// PVEUpdate: Proxmox'un bekleyen paketi; KeyLab kurmaz, yalnız gösterir.
+type PVEUpdate struct {
+	Name string `json:"name"`
+	From string `json:"from"` // kurulu sürüm; yeni pakette boş
+	To   string `json:"to"`
+}
+
 // PVEDisk: açılış diski dışındaki disk; Path yalnız container'da.
 type PVEDisk struct {
 	Name string `json:"name"`
@@ -187,6 +194,7 @@ type Proxmox struct {
 	Series       *PVESeries    `json:"series"`
 	CDs          []string      `json:"cds"` // VM'e takılabilen ISO'lar
 	Schedules    []PVESchedule `json:"schedules"`
+	Updates      []PVEUpdate   `json:"updates"` // okunamadıysa nil
 	Guests       []Guest       `json:"guests"`
 }
 
@@ -255,6 +263,12 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		return pveTaskRe.MatchString(t.Type)
 	})
 	p.Series.clean()
+	if p.Updates != nil {
+		p.Updates = keep(p.Updates, 300, func(u *PVEUpdate) bool {
+			u.Name, u.From, u.To = clip(u.Name, 100), clip(u.From, 100), clip(u.To, 100)
+			return u.Name != ""
+		})
+	}
 	p.CDs = keep(p.CDs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
 	p.Schedules = keep(p.Schedules, maxPVEOpts, func(j *PVESchedule) bool {
 		j.When, j.Keep, j.Next = clip(j.When, 100), max(0, j.Keep), max(0, j.Next)

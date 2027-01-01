@@ -138,6 +138,25 @@ test("ek disk ve kopya: istek, denetim; açık konuk kopyalanmaz", async () => {
   setf(h, { name: "ag-3" }); await press(h, "110", "yes"); assert.deepEqual(vars(h).slice(v), [["guest", "ct 110 ag"], ["setting", "ad=ag-3"], ["store", "local-lvm"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "clone", true]); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("ek disk silme: yalnız kapalıyken, sunucu adı terminalde sorulur", async () => {
+  const d = { disks: [{ name: "scsi1", size: 500, path: "" }] }, h = await open({ pve: W({ guests: [CTN, G("112", "acik", d), G("113", "kapali", { ...d, running: false })] }) }), del = id => card(h, id).querySelector('[data-pve="disk_delete"]');
+  assert.equal(del("112"), null); await press(h, "113", "disk_delete"); assert.match(txt(card(h, "113")), /Bu disk silinsin mi\?scsi1 500 GB.*fstab.*geri alınamaz|scsi1 500 GB.*geri alınamaz.*fstab/); await press(h, "113", "no"); assert.equal(tasks(h).length, 0);
+  await press(h, "110", "disk_delete"); assert.doesNotMatch(txt(card(h, "110")), /fstab/); await press(h, "110", "yes"); assert.deepEqual(vars(h), [["guest", "ct 110 ag"], ["setting", "disk=mp0 gb=20"]]); assert.deepEqual(tasks(h), [["web1", PKG, "disk_delete", false]], "onay terminalde");
+  assert.match(txt(card(h, "110")), /disk siliniyor…/); await exit(h, "disk_delete"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["setting", null]]); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("NFS deposu ve güncellemeler: istek denetlenir; liste yalnız gösterilir; İngilizce tamdır", async () => {
+  const U = { updates: [{ name: "pve-<b>", from: "1", to: "2" }, { name: "yeni", from: "", to: "3" }] }, h = await open({ pve: W(U) }), yes = async () => { await h.click('.pve-over [data-pve="yes"]'); await h.settle(); };
+  assert.match(txt(h.$('[data-fold="updates"]')), /^Bekleyen güncellemeler 2.*pve-<b> 1 → 2yeni 3$/); assert.equal(h.$('[data-fold="updates"] button'), null);
+  await h.click('[data-pve="storage_add"]'); const ok = { name: "nas2", host: "192.0.2.9", path: "/volume1/yedek" };
+  for (const [x, why] of [[{ name: "" }, /Depo adı/], [{ name: "nas" }, /zaten/], [{ host: "a b" }, /NFS sunucusu/], [{ path: "yedek" }, /Paylaşılan/], [{ path: "/a/../b" }, /Paylaşılan/], [{ backup: false }, /neyi tutacağını/]]) { setf(h, { ...ok, backup: true, ...x }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), why, JSON.stringify(x)); } assert.equal(tasks(h).length, 0);
+  setf(h, { ...ok, backup: true, iso: true, disks: true }); await yes(); assert.deepEqual(vars(h), [["setting", "ad=nas2 sunucu=192.0.2.9 yol=/volume1/yedek icerik=backup,iso,vztmpl,images,rootdir"]]); assert.deepEqual(tasks(h), [["web1", PKG, "storage_add", true]]); await exit(h, "storage_add"); assert.ok(h.$('[data-pve="storage_add"]')); assert.deepEqual(h.errors, []); h.close();
+  const n = await open({ pve: W({ updates: null }) }); assert.equal(n.$('[data-fold="updates"]'), null); n.close();
+  const e = await open({ pve: W({ ...U, guests: [CTN, G("113", "k", { running: false, disks: [{ name: "scsi1", size: 5, path: "" }] })] }) }, { lang: "en" }), tr = el => { e.win.KeyLabI18n.translateTree(); return txt(el()); };
+  assert.match(tr(() => e.$('[data-fold="updates"]')), /^Pending updates 2KeyLab only/); await e.click('[data-pve="storage_add"]'); assert.doesNotMatch(tr(() => e.$(".vm-ask")), /[çğışÇĞİŞ]|Ekle|Yedek/); await e.click('.pve-over [data-pve="no"]');
+  for (const id of ["110", "113"]) { await press(e, id, "disk_delete"); assert.match(tr(() => e.$(".vm-ask")), /^Delete this disk\?.*cannot be undone.*Delete diskCancel$/); await press(e, id, "no"); } e.close();
+});
+
 const PLANS = [{ id: "keylab-1", on: true, when: "mon,wed 03:00", store: "nas", guests: ["101"], all: false, keep: 7, next: T + 60 }, { id: "backup-9", on: false, when: "*-*-1 <b>", store: "nas", guests: [], all: true, keep: 0, next: 0 }], BST = [{ name: "nas", free: 50, total: 90 }];
 test("zamanlanmış yedek: liste, ekleme, silme; Proxmox'ta açılana dokunulmaz", async () => {
   const h = await open({ pve: W({ schedules: PLANS, backupStores: BST }) }), rows = h.$$("[data-plan]").map(txt); assert.match(rows[0], /^Pzt Çar 03:00 nas 101 saklanan: 7 sıradaki: .* Sil$/); assert.match(rows[1], /^\*-\*-1 <b> nas Hepsi kapalı Proxmox'ta açılmış/);

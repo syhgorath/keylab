@@ -55,7 +55,7 @@ func TestLoadProxmox(t *testing.T) {
 
 func TestLoadProxmoxDaily(t *testing.T) {
 	iso := "local:iso/debian-13.iso"
-	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"cds":["`+iso+`","local:iso/../x.iso"],
+	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"updates":[{"name":"<b>","from":"1","to":"2"},{"to":"3"}],"cds":["`+iso+`","local:iso/../x.iso"],
 	 "schedules":[{"id":"keylab-1","on":true,"when":"03:00","store":"nas","guests":["101","1;x"],"keep":-1,"next":5},{"id":"--x"},{"id":"backup-1","store":"a b","all":true}],
 	 "tasks":[{"type":"vzdump","status":"x","log":["<b>"]}],"guests":[
 	 {"kind":"ct","id":"101","name":"a","onboot":true,"net":"192.0.2.5/24","gateway":"192.0.2.1","bridge":"vmbr0","disks":[{"name":"mp0","size":20,"path":"/mnt/veri"},{"name":"<b>"},{"name":"scsi1","size":-1}],"series":{"cpu":[3],"memory":null}},
@@ -64,16 +64,17 @@ func TestLoadProxmoxDaily(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, c := range map[string][2]any{
-		"grafik":    {*w.Series, PVESeries{[]int64{-1, 50, 100}, []int64{1}}},
-		"iso":       {w.CDs, []string{iso}},
-		"zaman":     {w.Schedules, []PVESchedule{{"keylab-1", true, "03:00", "nas", []string{"101"}, false, 0, 5}, {"backup-1", false, "", "", []string{}, true, 0, 0}}},
-		"günlük":    {w.Tasks[0].Log, []string{"<b>"}},
-		"ağ":        {[]string{w.Guests[0].Net, w.Guests[0].Gateway, w.Guests[0].Bridge, w.Guests[1].Net, w.Guests[2].Net, w.Guests[2].Gateway, w.Guests[2].Bridge}, []string{"192.0.2.5/24", "192.0.2.1", "vmbr0", "dhcp", "", "", ""}},
-		"takılı":    {[]string{w.Guests[2].CD, w.Guests[3].CD}, []string{iso, ""}},
-		"diskler":   {w.Guests[0].Disks, []PVEDisk{{"mp0", 20, "/mnt/veri"}, {"scsi1", 0, ""}}},
-		"konuk":     {*w.Guests[0].Series, PVESeries{[]int64{3}, []int64{}}},
-		"açılış":    {[]bool{w.Guests[0].OnBoot, w.Guests[1].OnBoot}, []bool{true, false}},
-		"grafiksiz": {w.Guests[1].Series == nil, true},
+		"grafik":     {*w.Series, PVESeries{[]int64{-1, 50, 100}, []int64{1}}},
+		"güncelleme": {w.Updates, []PVEUpdate{{"<b>", "1", "2"}}},
+		"iso":        {w.CDs, []string{iso}},
+		"zaman":      {w.Schedules, []PVESchedule{{"keylab-1", true, "03:00", "nas", []string{"101"}, false, 0, 5}, {"backup-1", false, "", "", []string{}, true, 0, 0}}},
+		"günlük":     {w.Tasks[0].Log, []string{"<b>"}},
+		"ağ":         {[]string{w.Guests[0].Net, w.Guests[0].Gateway, w.Guests[0].Bridge, w.Guests[1].Net, w.Guests[2].Net, w.Guests[2].Gateway, w.Guests[2].Bridge}, []string{"192.0.2.5/24", "192.0.2.1", "vmbr0", "dhcp", "", "", ""}},
+		"takılı":     {[]string{w.Guests[2].CD, w.Guests[3].CD}, []string{iso, ""}},
+		"diskler":    {w.Guests[0].Disks, []PVEDisk{{"mp0", 20, "/mnt/veri"}, {"scsi1", 0, ""}}},
+		"konuk":      {*w.Guests[0].Series, PVESeries{[]int64{3}, []int64{}}},
+		"açılış":     {[]bool{w.Guests[0].OnBoot, w.Guests[1].OnBoot}, []bool{true, false}},
+		"grafiksiz":  {w.Guests[1].Series == nil, true},
 	} {
 		if !reflect.DeepEqual(c[0], c[1]) {
 			t.Errorf("%s: gelen %+v, beklenen %+v", name, c[0], c[1])
