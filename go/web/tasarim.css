@@ -1792,6 +1792,11 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .vm-card progress::-webkit-progress-bar{background:var(--border)}
 .vm-card progress::-webkit-progress-value{background:var(--accent)}
 .vm-card progress::-moz-progress-bar{background:var(--accent)}
+.vm-snaps summary{cursor:pointer}
+.vm-snaps ul{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
+.vm-snaps li{border-top:1px solid var(--border);padding-top:8px}
+.vm-snaps .app-btns{margin-top:6px}
+.vm-snaps>.btn{margin-top:8px}
 .vm-ask{display:flex;flex-direction:column;gap:8px;margin-top:auto}
 .vm-modal{max-width:640px;display:flex;flex-direction:column;max-height:calc(100vh - 2 * var(--sp-4))}
 .vm-modal .modal-body{overflow:auto;min-height:0}
