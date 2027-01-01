@@ -115,6 +115,14 @@ test("genel bakış: kullanım, depolar ve görevler; eksik okumada VM'ler yine 
   const g = await open({ pve: W({ node: null, storages: null, tasks: null }) }); assert.match(txt(g.$(".pve-over")), /Genel durum okunmamış.*ISO tutabilen etkin depo yok/); assert.equal(g.$$(".vm-grid .vm-card").length, LIST.length); assert.deepEqual(g.errors, []); g.close();
 });
 
+test("ISO silme: önce sorulur, yalnız seçilen ISO gider, iş sürerken düğme yok", async () => {
+  const two = ISO.replace("26.04", "24.04.4"), h = await open({ pve: W({ isos: [ISO, two] }) }), del = i => h.click(`[data-iso="${i}"] [data-pve="iso_delete"]`); assert.equal(h.$$('[data-pve="iso_delete"]').length, 2);
+  await del(two); assert.match(txt(h.$(`[data-iso="${two}"]`)), /ISO silinsin mi\?.*Bir VM kullanıyorsa silinmez/); assert.equal(h.$$(".vm-ask").length, 1); assert.equal(tasks(h).length, 0);
+  await h.click('[data-iso] [data-pve="no"]'); assert.equal(h.$(".vm-ask"), null); assert.equal(vars(h).length, 0);
+  await del(two); await h.click('[data-iso] [data-pve="yes"]'); await h.settle(); assert.deepEqual(vars(h), [["iso", two]]); assert.deepEqual(tasks(h), [["web1", PKG, "iso_delete", true]]); assert.match(txt(h.$('[data-fold="isos"] summary')), /siliniyor…/); assert.equal(h.$('[data-pve="iso_delete"]'), null);
+  await exit(h, "iso_delete"); assert.deepEqual(vars(h).slice(1), [["iso", null]]); assert.equal(h.$$('[data-pve="iso_delete"]').length, 2); assert.equal(h.$(".vm-ask"), null); assert.deepEqual(h.errors, []); h.close();
+});
+
 test("ISO indirme: sürüm ve depo yazılır, yer yetmezse başlamaz, bitince değişkenler silinir", async () => {
   const h = await open({ pve: W({ isos: [] }) }); assert.ok(h.$('[data-fold="isos"]').open, "ISO yoksa bölüm açık gelir"); assert.match(txt(h.$("#vm-stop")), /ISO indir/);
   const ask = () => h.click('[data-pve="iso_download"]'), pick = (k, v) => { const e = h.$(`[data-pve${k}]`); e.value = v; e.dispatchEvent(new h.win.Event("input", { bubbles: true })); };
