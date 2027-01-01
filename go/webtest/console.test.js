@@ -34,14 +34,15 @@ async function open({ vault = true, lang, task, stream = {} } = {}) {
   };
   return h;
 }
-const press = async (h, id, act = "console") => { await h.click(h.$(`[data-guest="${id}"] [data-pve="${act}"]`)); await h.settle(); await h.settle(); };
+const pick = (h, id) => h.$(`.pve-row[data-pick="${id}"]`).click();
+const press = async (h, id, act = "console") => { pick(h, id); await h.click(h.$(`[data-guest="${id}"] [data-pve="${act}"]`)); await h.settle(); await h.settle(); };
 const live = async h => { h.rfb.at(-1).dispatchEvent(new h.win.Event("connect")); await h.settle(); };
 const shown = h => h.$("#conmodal").classList.contains("open"), termShown = h => h.$("#termmodal").classList.contains("open");
 const paths = (h, p) => h.calls.filter(c => c.path.startsWith(p));
 
 test("düğme yalnız çalışan konukta; ekran açılır, veri iki yönde akar, kapatınca görev biter", async () => {
   const h = await open();
-  assert.equal(h.$('[data-guest="104"] [data-pve="console"]'), null);
+  pick(h, "104"); assert.ok(h.$('[data-guest="104"]')); assert.equal(h.$('[data-pve="console"]'), null);
   await press(h, "103"); assert.ok(shown(h)); assert.equal(termShown(h), false, "sudo parolası kasada: terminal açılmaz");
   assert.deepEqual(paths(h, "/api/term/task").map(c => [c.body.server, c.body.task, c.body.guest]), [["web1", "vm_console", "103"]]);
   assert.equal(paths(h, "/api/console/stream")[0].path, "/api/console/stream?id=k1");

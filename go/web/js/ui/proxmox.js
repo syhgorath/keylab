@@ -5,6 +5,7 @@
 import { $, $$, esc, json, ago, toast } from "../lib/util.js";
 import { appState } from "../state.js";
 import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
+import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
 const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", NFS = "storage_add", GUARD = "backup_protect", PAUSE = "backup_schedule_set";
@@ -95,6 +96,10 @@ const OPS = {
   stop: ["Zorla durdur", "durduruluyor…", "Zorla durdurulsun mu?", "Fişi çekmek gibidir: kaydedilmemiş veri kaybolabilir. Yalnız Kapat işe yaramazsa kullanın."],
 };
 
+// soru açan işlemin sekmesi: iş bitince sonucu orada görünür
+const TAB_OF = { [RESIZE]: "hw", [ADDDISK]: "hw", [DELDISK]: "hw", [SNAP]: "snap", [BACK]: "snap", [UNSNAP]: "snap", [BACKUP]: "back", [RESTORE]: "back", [OVER]: "back", [UNBACK]: "back", [GUARD]: "back", [SETTINGS]: "set" };
+const MANY = 6; // bundan çok makinede arama kutusu çıkar
+
 // boyut alanları: [istekteki ad, konuktaki değer, etiket]
 const SIZES = [["cekirdek", "cores", "İşlemci çekirdeği"], ["bellek", "memory", "Bellek (MB)"], ["disk", "disk", "Disk (GB)"]];
 // snapshot işi: [düğme, sürerken, soru, açıklama]
@@ -132,7 +137,8 @@ export function initProxmox(hooks) {
   let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
   let making = ""; // anahtarı üretilen VM'in adı
   let ask = null; // karttaki soru: { id, op, snap, vol, store, size, ver } (op: güç işlemi, "resize", "delete", snapshot ya da yedek işi; size: yazılan boyutlar; id "": silinmiş konuğun yedeği ya da ISO indirme/silme, ver: Ubuntu sürümü)
-  const unfolded = new Set(); // açık snapshot ve yedek listeleri: yeniden çizilince açık kalır
+  const unfolded = new Set(); // sunucu sayfasında açık bölümler: yeniden çizilince açık kalır
+  let sel = "", tab = "sum", find = "", inside = false; // seçili makine ("": sunucu sayfası), sekmesi, arama; inside: dar ekranda ayrıntı önde
   let work = null; // süren eylem: { action, id, text } (id "" ise yeni VM)
 
   let cleaning = null;
@@ -143,7 +149,7 @@ export function initProxmox(hooks) {
   const warn = t => `<div class="small set-warn">${t}</div>`;
   const btn = (act, text, cls = "") => `<button type="button" class="btn sm${cls ? " " + cls : ""}" data-pve="${act}">${text}</button>`;
 
-  /* ---- kartlar ---- */
+  /* ---- sorular ---- */
   const when = sec => (sec ? esc(ago(new Date(sec * 1000).toISOString())) : "");
   const size = mb => (mb >= 1024 ? `${gb(mb)} GB` : `${esc(mb)} MB`);
   const dump = () => (data.pve.backups || []).find(b => b.vol === ask.vol);
@@ -176,29 +182,47 @@ export function initProxmox(hooks) {
       <div class="app-btns"><button type="button" class="btn sm ${del || ask.op === "stop" ? "dangerbtn" : "primary"}" data-pve="yes"${del ? " disabled" : ""}>${label}</button>${btn("no", "Vazgeç")}</div></div>`;
   }
 
+  // kurulumu bitmemiş VM'de yalnız güç işlemleri açıktır: paket de ötekileri reddeder
+  const settled = (g, can) => can && g.target && (!g.mine || g.stage === "ready");
+
+  // konukta şu an yapılabilecek her şey, menüdeki gruplarıyla. main: ayrıntının başında düğmesi de olur ("primary" öne çıkar)
+  function actionsFor(g, can) {
+    const may = can && g.target, done = settled(g, can), boot = g.stage === "installing", first = { off: true, hint: "Önce kapatın" };
+    const op = (act, main) => ({ act, label: OPS[act][0], main });
+    return [[
+      data.action === "ready" && g.running && { act: "console", label: "Konsol", main: boot ? "primary" : "yes" },
+      ...(!may ? [] : boot ? [op("stop", "yes")] : g.stage === "finish" && !g.running ? [{ act: "finish", label: "Kurulumu tamamla", main: "primary" }] : g.running ? [op("reboot"), op("shutdown", "yes"), op("stop")] : [op("start", "primary")]),
+    ], [
+      done && { act: SNAP, label: SNAPS[SNAP][0] },
+      done && (data.pve.backupStores || []).length > 0 && { act: BACKUP, label: BACKS[BACKUP][0] },
+      done && { act: CLONE, label: "Kopyala", ...(g.running ? first : {}) },
+    ], [
+      done && { act: RESIZE, label: "Boyut" },
+      done && g.unused && g.running && g.stage === "ready" && { act: "grow", label: "Bölümü büyüt", main: "primary" },
+      done && { act: ADDDISK, label: "Disk ekle" },
+      done && { act: SETTINGS, label: "Ayarları değiştir" },
+    ], [
+      known(g) ? { act: "open", label: "Sunucuyu aç", main: "yes" } : g.stage === "ready" && g.ip && g.user && data.keys.some(k => k.fp === g.key) && { act: "add", label: "KeyLab'a ekle", main: "primary" },
+    ], [
+      may && g.mine && !boot && { act: "delete", label: "Sil", danger: true, ...(g.running ? first : {}) },
+    ]].map(list => list.filter(Boolean));
+  }
+  const hostActions = can => (!can ? [] : [[
+    { act: GETISO, label: "ISO indir", off: !isoStores(data.pve).length }, { act: PLAN, label: "Yedek zamanla" }, { act: NFS, label: "NFS deposu ekle" },
+  ], [
+    { act: "new", label: "Yeni VM", off: blockers(data.pve).length > 0 }, { act: "newct", label: "Yeni container", off: ctBlockers(data.pve).length > 0 },
+  ]]);
+
   function buttonsHtml(g, can) {
-    const have = known(g), key = data.keys.find(k => k.fp === g.key), out = [];
-    if (data.action === "ready" && g.running) out.push(btn("console", "Konsol", g.stage === "installing" ? "primary" : ""));
-    if (can && g.target) {
-      if (g.stage === "installing") out.push(btn("stop", OPS.stop[0]));
-      else if (g.stage === "finish" && !g.running) out.push(btn("finish", "Kurulumu tamamla", "primary"));
-      else if (g.running) out.push(...["reboot", "shutdown", "stop"].map(op => btn(op, OPS[op][0])));
-      else out.push(btn("start", OPS.start[0], "primary"));
-      if (g.unused && g.running && g.stage === "ready") out.push(btn("grow", "Bölümü büyüt", "primary"));
-      if (!g.mine || g.stage === "ready") out.push(btn(RESIZE, "Boyut"));
-      if (g.mine && !g.running) out.push(btn("delete", "Sil"));
-    }
-    if (have) out.push(btn("open", "Sunucuyu aç"));
-    else if (g.stage === "ready" && g.ip && g.user && key) out.push(btn("add", "KeyLab'a ekle", "primary"));
-    return out.length ? `<div class="app-btns">${out.join("")}</div>` : "";
+    const list = actionsFor(g, can).flat();
+    return list.length ? `<div class="app-btns">${list.filter(i => i.main).map(i => btn(i.act, i.label, i.main === "primary" ? "primary" : "")).join("")}<button type="button" class="btn sm" data-pvemenu aria-haspopup="menu" aria-label="Bütün işlemler">⋯</button></div>` : "";
   }
 
-  // kurulumu bitmemiş VM'de snapshot alınmaz: paket de reddeder
   function snapsHtml(g, can) {
-    const list = g.snapshots || [], take = can && g.target && (!g.mine || g.stage === "ready");
+    const list = g.snapshots || [], take = settled(g, can);
     if (!list.length && !take) return "";
-    return `<details class="vm-snaps small" data-fold="snap:${esc(g.id)}"${unfolded.has("snap:" + g.id) ? " open" : ""}><summary>Snapshot'lar <b>${list.length}</b></summary>${list.length ? `<ul>${list.map(s => `<li data-snap="${esc(s.name)}"><code>${esc(s.name)}</code> <span class="muted">${when(s.time)}</span>${s.ram ? ` ${badge("plain", "bellek dahil")}` : ""}${s.ready ? "" : ` ${badge("warn", "yarım kalmış")}`}
-      ${can && g.target ? `<span class="app-btns">${s.ready ? btn(BACK, SNAPS[BACK][0]) : ""}${btn(UNSNAP, "Sil")}</span>` : ""}</li>`).join("")}</ul>` : '<div class="muted">Snapshot yok.</div>'}${take ? btn(SNAP, SNAPS[SNAP][0]) : ""}</details>`;
+    return `<div class="vm-snaps small">${list.length ? `<ul>${list.map(s => `<li data-snap="${esc(s.name)}"><code>${esc(s.name)}</code> <span class="muted">${when(s.time)}</span>${s.ram ? ` ${badge("plain", "bellek dahil")}` : ""}${s.ready ? "" : ` ${badge("warn", "yarım kalmış")}`}
+      ${can && g.target ? `<span class="app-btns">${s.ready ? btn(BACK, SNAPS[BACK][0]) : ""}${btn(UNSNAP, "Sil")}</span>` : ""}</li>`).join("")}</ul>` : '<div class="muted">Snapshot yok.</div>'}${take ? btn(SNAP, SNAPS[SNAP][0]) : ""}</div>`;
   }
 
   const choose = (name, list, label) => `<label class="small"><span class="muted">${label}</span> <select data-pvef="${name}">${list.map(([v, t]) => opt(v, t, v === String(ask.f[name]))).join("")}</select></label>`;
@@ -223,13 +247,19 @@ export function initProxmox(hooks) {
       g.mine ? "Bütün diskleri kopyalanır, aslı değişmez. Kopyanın makine kimliği ve SSH sunucu anahtarı yenilenir; kapalı gelir. Bitene kadar KeyLab'ı kapatmayın." : "Bütün diskleri kopyalanır, aslı değişmez; kopya kapalı gelir. KeyLab kurmadığı için içindeki SSH sunucu anahtarı ve ayarlar aslıyla aynı kalır. Bitene kadar KeyLab'ı kapatmayın.", "Kopyala", stores.length > 0);
   }
 
-  function moreHtml(g, can) {
-    const disks = g.disks || [], edit = can && g.target && (!g.mine || g.stage === "ready");
-    if (!edit && !g.onboot && !g.cd && !g.net && !disks.length) return "";
-    return `<details class="vm-snaps small" data-fold="more:${esc(g.id)}"${unfolded.has("more:" + g.id) ? " open" : ""}><summary>Ayarlar</summary><ul><li><span>Sunucuyla birlikte başlar:</span> <b>${g.onboot ? "Evet" : "Hayır"}</b></li>
-      ${g.net ? `<li><span>Adres:</span> ${g.net === "dhcp" ? "<span>Otomatik (DHCP)</span>" : `<code>${esc(g.net)}</code>`}</li>` : ""}${g.cd ? `<li><span>Takılı ISO:</span> <code>${esc(g.cd)}</code></li>` : ""}
-      ${disks.map(d => `<li><span>Ek disk:</span> <code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit && !g.running ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}">Sil</button>` : ""}</li>`).join("")}</ul>
-      ${edit ? `<span class="app-btns">${btn(SETTINGS, "Değiştir")}${btn(ADDDISK, "Disk ekle")}${g.running ? "" : btn(CLONE, "Kopyala")}</span>${g.running ? "<div class=\"muted\">Kopyalamak için önce kapatın.</div>" : ""}` : ""}</details>`;
+  const fact = (label, value) => `<li><span class="muted">${label}</span> ${value}</li>`;
+  function hardwareHtml(g, can) {
+    const edit = settled(g, can);
+    return `<div class="vm-snaps small"><ul>${fact("İşlemci çekirdeği", `<b>${esc(g.cores)}</b>`)}${fact("Bellek", `<b>${gb(g.memory)} GB</b>`)}${fact("Disk", `<b>${esc(g.disk)} GB</b>`)}
+      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit && !g.running ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}">Sil</button>` : ""}`)).join("")}</ul>
+      ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}</span>${g.running && (g.disks || []).length ? "<div class=\"muted\">Ek diski silmek için önce kapatın.</div>" : ""}` : ""}</div>`;
+  }
+  function settingsHtml(g, can) {
+    const edit = settled(g, can);
+    if (!edit && !g.onboot && !g.cd && !g.net) return "";
+    return `<div class="vm-snaps small"><ul>${fact("Sunucuyla birlikte başlar:", `<b>${g.onboot ? "Evet" : "Hayır"}</b>`)}
+      ${g.net ? fact("Adres:", g.net === "dhcp" ? "<span>Otomatik (DHCP)</span>" : `<code>${esc(g.net)}</code>`) : ""}${g.cd ? fact("Takılı ISO:", `<code>${esc(g.cd)}</code>`) : ""}</ul>
+      ${edit ? btn(SETTINGS, "Değiştir") : ""}</div>`;
   }
 
   const dumpHtml = (b, name = "") => `<b>${when(b.time)}</b> <span class="muted">${size(b.size)} · ${esc(b.vol.split(":")[0])}</span>${b.note && b.note !== name ? ` <code>${esc(b.note)}</code>` : ""}${b.protected ? ` ${badge("plain", "korumalı")}` : ""}`;
@@ -237,10 +267,10 @@ export function initProxmox(hooks) {
   const dumpActs = (b, can, over) => (can ? [btn(RESTORE, BACKS[RESTORE][0]), over ? btn(OVER, BACKS[OVER][0]) : "", btn(GUARD, b.protected ? "Korumayı kaldır" : "Koru"), b.protected ? "" : btn(UNBACK, "Sil")] : []);
 
   function backupsHtml(g, can) {
-    const list = (data.pve.backups || []).filter(b => b.kind === g.kind && b.guest === g.id), take = can && g.target && (!g.mine || g.stage === "ready");
+    const list = (data.pve.backups || []).filter(b => b.kind === g.kind && b.guest === g.id), take = settled(g, can);
     if (!list.length && !take) return "";
-    return `<details class="vm-snaps vm-backs small" data-fold="back:${esc(g.id)}"${unfolded.has("back:" + g.id) ? " open" : ""}><summary>Yedekler <b>${list.length}</b></summary>${list.length ? `<ul>${list.map(b => dumpRow(b, g.name, dumpActs(b, can, g.target && !g.running))).join("")}</ul>` : '<div class="muted">Yedek yok.</div>'}
-      ${list.length && can && g.running ? "<div class=\"muted\">Yedeği bunun üstüne yazmak için önce kapatın.</div>" : ""}${!take ? "" : (data.pve.backupStores || []).length ? btn(BACKUP, BACKS[BACKUP][0]) : '<div class="muted">Yedek tutabilen depo yok. Proxmox\'ta Datacenter > Storage altında bir deponun Content listesine Backup ekleyin.</div>'}</details>`;
+    return `<div class="vm-snaps vm-backs small">${list.length ? `<ul>${list.map(b => dumpRow(b, g.name, dumpActs(b, can, g.target && !g.running))).join("")}</ul>` : '<div class="muted">Yedek yok.</div>'}
+      ${list.length && can && g.running ? "<div class=\"muted\">Yedeği bunun üstüne yazmak için önce kapatın.</div>" : ""}${!take ? "" : (data.pve.backupStores || []).length ? btn(BACKUP, BACKS[BACKUP][0]) : '<div class="muted">Yedek tutabilen depo yok. Proxmox\'ta Datacenter > Storage altında bir deponun Content listesine Backup ekleyin.</div>'}</div>`;
   }
 
   // listede konuğu kalmamış yedekler
@@ -251,25 +281,56 @@ export function initProxmox(hooks) {
       : `<li data-vol="${esc(b.vol)}"><span class="tag">${b.kind === "ct" ? "CT" : "VM"}</span> <span class="mono">${esc(b.guest)}</span> ${dumpHtml(b)}${work && work.vol === b.vol ? ` ${badge("info", work.text)}` : ""}${can && !work ? `<span class="app-btns">${dumpActs(b, can, false).join("")}</span>` : ""}</li>`)).join("")}</ul></details>` : "";
   }
 
-  function cardHtml(g, can) {
-    const on = work && work.id === g.id, state = on ? ["info", work.text] : g.stage === "installing" ? ["info", "kuruluyor"] : g.stage === "finish" ? ["warn", "tamamlanmayı bekliyor"] : g.stage === "broken" ? ["warn", "yarım kaldı"] : g.running ? ["ok", "çalışıyor"] : ["plain", "kapalı"];
-    const lostKey = g.stage === "ready" && g.ip && g.user && !known(g) && !data.keys.some(k => k.fp === g.key);
-    return `<li class="vm-card${g.running ? "" : " off"}" data-guest="${esc(g.id)}"><div class="vm-name"><span class="tag">${g.kind === "ct" ? "CT" : "VM"}</span><b>${esc(g.name)}</b>${badge(state[0], state[1])}</div>
-      <div class="small muted"><span class="mono">${esc(g.id)}</span> · ${esc(g.cores)} <span>çekirdek</span> · <span>disk</span> ${esc(g.disk)} GB${g.ip ? ` · <code>${esc(g.ip)}</code>` : ""}</div>
-      ${g.running && g.memory && g.stage !== "installing" ? `<div class="small muted"><span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress></div>` : `<div class="small muted"><span>bellek</span> ${gb(g.memory)} GB</div>`}
+  const stateOf = g => (work && work.id === g.id ? ["info", work.text] : g.stage === "installing" ? ["info", "kuruluyor"] : g.stage === "finish" ? ["warn", "tamamlanmayı bekliyor"] : g.stage === "broken" ? ["warn", "yarım kaldı"] : g.running ? ["ok", "çalışıyor"] : ["plain", "kapalı"]);
+  const memory = g => (g.running && g.memory && g.stage !== "installing" ? `<span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress>` : `<span>bellek</span> ${gb(g.memory)} GB`);
+
+  function summaryHtml(g) {
+    return `<div class="small muted"><span class="mono">${esc(g.id)}</span> · ${esc(g.cores)} <span>çekirdek</span> · <span>disk</span> ${esc(g.disk)} GB</div>
+      <div class="small muted">${memory(g)}</div>
       ${g.running && g.uptime ? `<div class="small muted"><span>açılış:</span> ${esc(ago(new Date((data.pve.read - g.uptime) * 1000).toISOString()))}</div>` : ""}
       ${g.running ? chart(g.series) : ""}
+      ${g.checks.length ? `<div class="set-badges">${g.checks.map(c => `<span class="badge ${RESULT[c.result][0]}"${c.text ? ` title="${esc(c.text)}"` : ""}><span>${CHECK[c.id]}</span> <span>${RESULT[c.result][1]}</span></span>`).join("")}</div>` : ""}
+      ${g.checks.filter(c => c.result === "problem" && c.text).map(c => `<div class="small set-warn"><span>${CHECK[c.id]}:</span> <code>${esc(c.text)}</code></div>`).join("")}
+      ${g.hostKey && !known(g) ? `<details class="small muted"><summary>Sunucu anahtarı</summary><span>İlk bağlantıda bununla karşılaştırın:</span> <code>${esc(g.hostKey)}</code></details>` : ""}`;
+  }
+
+  // seçilen makine: ad, düğmeler (ya da sorulan soru), uyarılar, sekmeler
+  function detailHtml(g, can) {
+    const on = work && work.id === g.id, state = stateOf(g), asking = ask && ask.id === g.id && can, free = can && !work && !asking;
+    const lostKey = g.stage === "ready" && g.ip && g.user && !known(g) && !data.keys.some(k => k.fp === g.key), count = n => ` <b>${n}</b>`;
+    const tabs = [["sum", "Özet", summaryHtml(g)], ["hw", "Donanım", hardwareHtml(g, free)], ["snap", `<span>Snapshot'lar</span>${count((g.snapshots || []).length)}`, snapsHtml(g, free)],
+      ["back", `<span>Yedekler</span>${count((data.pve.backups || []).filter(b => b.kind === g.kind && b.guest === g.id).length)}`, backupsHtml(g, free)], ["set", "Ayarlar", settingsHtml(g, free)]].filter(t => t[2]), now = tabs.some(t => t[0] === tab) ? tab : "sum";
+    return `<section class="card vm-detail${g.running ? "" : " off"}" data-guest="${esc(g.id)}"><div class="card-head" data-pvehead><div class="vm-name"><span class="tag">${g.kind === "ct" ? "CT" : "VM"}</span><b>${esc(g.name)}</b>${badge(state[0], state[1])}</div>${g.ip ? `<code class="small">${esc(g.ip)}</code>` : ""}</div>
+      <div class="card-body">
+      ${on ? (g.running && g.kind === "vm" && work.action === FINISH ? `<div class="app-btns">${btn("console", "Konsol")}</div>` : "") : asking ? askHtml(g) : buttonsHtml(g, can && !work)}
       ${g.pending ? warn("Yeni bir ayar bekliyor: yeniden başlatınca geçerli olur.") : ""}
       ${g.unused ? `<div class="small set-warn"><span>Diskte kullanılmayan alan:</span> ${esc(g.unused)} GB</div>` : ""}
       ${g.stage === "installing" ? "<ol class=\"small\"><li>Konsol'u açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa \"yes yaz\" düğmesine basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
       ${g.stage === "broken" ? warn("Kurulumu yarım kaldı: kapatıp silin, sonra yeniden açın.") : ""}
       ${g.stage === "finish" ? '<div class="small muted">Kurulum bitti gibi görünüyor. "Kurulumu tamamla" VM\'i açar, kurulduğunu doğrular ve kurulum ISO\'larını çıkarır.</div>' : ""}
-      ${g.checks.length ? `<div class="set-badges">${g.checks.map(c => `<span class="badge ${RESULT[c.result][0]}"${c.text ? ` title="${esc(c.text)}"` : ""}><span>${CHECK[c.id]}</span> <span>${RESULT[c.result][1]}</span></span>`).join("")}</div>` : ""}
-      ${g.checks.filter(c => c.result === "problem" && c.text).map(c => `<div class="small set-warn"><span>${CHECK[c.id]}:</span> <code>${esc(c.text)}</code></div>`).join("")}
-      ${g.hostKey && !known(g) ? `<details class="small muted"><summary>Sunucu anahtarı</summary><span>İlk bağlantıda bununla karşılaştırın:</span> <code>${esc(g.hostKey)}</code></details>` : ""}
       ${lostKey ? warn("İçine konan SSH anahtarı bu bilgisayarda bulunamadı. Sunucuyu \"Sunucu ekle\" sayfasından ekleyip anahtarını seçin.") : ""}
-      ${ask && ask.id === g.id && can ? "" : snapsHtml(g, can && !work) + backupsHtml(g, can && !work) + moreHtml(g, can && !work)}
-      ${on ? (g.running && g.kind === "vm" && work.action === FINISH ? `<div class="app-btns">${btn("console", "Konsol")}</div>` : "") : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
+      <div class="tabs pve-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" data-pvetab="${id}" aria-selected="${id === now}">${label}</button>`).join("")}</div>
+      ${tabs.map(([id, , html]) => `<div class="pve-panel" role="tabpanel" data-panel="${id}"${id === now ? "" : " hidden"}>${html}</div>`).join("")}</div></section>`;
+  }
+
+  // sunucu sayfasındaki küçük kart: tıklayınca ayrıntı açılır
+  function miniHtml(g) {
+    const state = stateOf(g);
+    return `<li class="vm-card mini${g.running ? "" : " off"}"><button type="button" data-pick="${esc(g.id)}"><span class="vm-name"><span class="tag">${g.kind === "ct" ? "CT" : "VM"}</span><b>${esc(g.name)}</b>${badge(state[0], state[1])}</span><span class="small muted">${g.ip ? `<code>${esc(g.ip)}</code>` : `<span class="mono">${esc(g.id)}</span>`}</span><span class="small muted">${memory(g)}</span></button></li>`;
+  }
+
+  function sideHtml(w) {
+    const row = g => { const st = stateOf(g); return `<li data-find="${esc(`${g.name} ${g.id} ${g.ip}`.toLowerCase())}"><button type="button" class="pve-row${g.running ? " on" : ""}" data-pick="${esc(g.id)}"${g.id === sel ? ' aria-current="true"' : ""}><span class="dot" aria-hidden="true"></span><span class="pve-rname">${esc(g.name)}<small>${st[1]}</small></span><span class="mono muted">${esc(g.id)}</span></button></li>`; };
+    const group = (title, list) => (list.length ? `<h3 class="small muted">${title}</h3><ul>${list.map(row).join("")}</ul>` : "");
+    return `<nav class="card pve-side" aria-label="Makineler">${w.guests.length >= MANY ? `<input type="search" data-pvefind value="${esc(find)}" placeholder="Makine ara…" aria-label="Makine ara…" autocomplete="off" spellcheck="false">` : ""}
+      <div class="pve-list"><ul><li><button type="button" class="pve-row host" data-pick=""${sel ? "" : ' aria-current="true"'}><span class="pve-rname">Sunucu<small>depolar, yedekler, görevler</small></span></button></li></ul>${group("VM", w.guests.filter(g => g.kind !== "ct"))}${group("Container", w.guests.filter(g => g.kind === "ct"))}<div class="small muted" data-pvenone hidden>Eşleşen makine yok.</div></div></nav>`;
+  }
+  // arama satırları gizler, yeniden çizmez: yazarken odak yerinde kalır
+  function filter() {
+    const rows = [...box.querySelectorAll("[data-find]")], q = find.trim().toLowerCase();
+    for (const li of rows) li.hidden = !li.dataset.find.includes(q);
+    const none = $("[data-pvenone]", box);
+    if (none) none.hidden = !rows.length || rows.some(li => !li.hidden);
   }
   /* ---- genel bakış ---- */
   const meter = (label, value, used, total) => `<div class="pve-meter small"><div>${label} <span class="muted">${value}</span></div><progress max="${esc(total || 1)}" value="${esc(Math.min(used, total || 1))}"${total && used / total >= 0.9 ? ' class="full"' : ""}></progress></div>`;
@@ -333,14 +394,15 @@ export function initProxmox(hooks) {
         ${tasks.length ? `<details class="vm-snaps small" data-fold="tasks"${unfolded.has("tasks") ? " open" : ""}><summary>Son görevler <b>${tasks.length}</b>${failed ? ` ${badge("warn", `<span>hatalı:</span> ${failed}`)}` : ""}</summary><ul>${tasks.map(taskHtml).join("")}</ul></details>` : ""}</div></section>`;
   }
 
-  const newCard = () => `<li class="vm-card" data-guest=""><div class="vm-name"><span class="tag">${work.action === CREATE_CT ? "CT" : "VM"}</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">${work.action === CREATE_CT ? "Container'ın parolasını terminalde belirleyin; gerisi kendiliğinden kurulur." : "VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar."}</div></li>`;
+  const hostHtml = (w, can) => `${overviewHtml(w, can)}<section class="card"><div class="card-body">${w.guests.length || (work && work.name) ? `<ul class="vm-grid">${work && work.name ? newCard() : ""}${w.guests.map(miniHtml).join("")}</ul>` : '<div class="small muted">Bu Proxmox\'ta sanal makine ya da container yok.</div>'}${orphansHtml(w, can)}</div></section>`;
+  const newCard = () => `<li class="vm-card" data-fresh><div class="vm-name"><span class="tag">${work.action === CREATE_CT ? "CT" : "VM"}</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">${work.action === CREATE_CT ? "Container'ın parolasını terminalde belirleyin; gerisi kendiliğinden kurulur." : "VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar."}</div></li>`;
 
   // Yeni VM'i engelleyen her şey; boşsa açılabilir. Kapasite engel değildir, pencerede uyarı olarak yazılır.
   const blockers = w => [
     !w.kvm && "Bu Proxmox'ta donanım sanallaştırması (KVM) kapalı. Proxmox'un kendisi bir VM ise dış tarafta iç içe sanallaştırmayı açın.",
     w.cluster && "Bu Proxmox bir kümenin parçası; yeni VM yalnız tek sunuculu Proxmox'ta açılır.",
     !w.stores.length && "VM diski tutabilen etkin depo yok.",
-    !w.isos.length && "Ubuntu Server ISO'su yok. Genel bakış bölümünde \"ISO indir\" deyin.",
+    !w.isos.length && "Ubuntu Server ISO'su yok. Listedeki Sunucu sayfasında \"ISO indir\" deyin.",
     !w.bridges.length && "Ağ köprüsü yok.",
     !w.next && "Boş VM numarası okunamadı.",
   ].filter(Boolean);
@@ -360,13 +422,25 @@ export function initProxmox(hooks) {
     const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
     if (ask && ![GETISO, PLAN, NFS].includes(ask.op) && !(ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
-    box.innerHTML = `${w ? overviewHtml(w, can) : ""}<section class="card"><div class="card-head"><h2>Sanal makineler ve container'lar</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
+    if (sel && !guests.some(g => g.id === sel)) sel = "";
+    const g = guests.find(x => x.id === sel), at = ($(".pve-list", box) || {}).scrollTop || 0;
+    const info = `${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}`;
+    closeMenu();
+    box.innerHTML = `<section class="card pve-top"><div class="card-head"><h2>Sanal makineler ve container'lar</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
         ${ready ? `<button type="button" class="btn sm" data-pve="read"${work ? " disabled" : ""}>${work && work.action === READ ? "okunuyor…" : "Sunucudan oku"}</button>` : ""}${can ? `<button type="button" class="btn sm primary" data-pve="new"${stop.length ? ' disabled aria-describedby="vm-stop"' : work ? " disabled" : ""}>+ Yeni VM</button> <button type="button" class="btn sm primary" data-pve="newct"${ctStop.length ? ' disabled aria-describedby="ct-stop"' : work ? " disabled" : ""}>+ Yeni container</button>` : ""}</div>
-      <div class="card-body">${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}
-        ${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}
-        <div class="small set-warn" data-pvemsg role="status"></div>
-        ${guests.length || (work && work.name) ? `<ul class="vm-grid">${work && work.name ? newCard() : ""}${guests.map(g => cardHtml(g, can)).join("")}</ul>` : ""}
-        ${w && !guests.length ? '<div class="small muted">Bu Proxmox\'ta sanal makine ya da container yok.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}${w ? orphansHtml(w, can) : ""}</div></section>`;
+      ${info ? `<div class="card-body">${info}</div>` : ""}</section>
+      ${w ? `<div class="pve-wrap"><div class="pve-lay${inside ? " in" : ""}">${sideHtml(w)}<div class="pve-main"><button type="button" class="btn sm pve-back" data-pveback>← Makineler</button><div class="small set-warn" data-pvemsg role="status"></div>${g ? detailHtml(g, can) : hostHtml(w, can)}</div></div></div>` : '<div class="small set-warn" data-pvemsg role="status"></div>'}`;
+    filter();
+    if (at) $(".pve-list", box).scrollTop = at;
+  }
+  // ask başka makineye geçince kapanır: yazılan, görünmeyen bir soruda kalmasın
+  function pick(id) {
+    if (id !== sel) { sel = id; ask = null; }
+    inside = true; paint();
+  }
+  function popup(from, x, y, id) {
+    const g = id && data.pve.guests.find(v => v.id === id), can = data.action === "ready" && !work;
+    openMenu({ x, y, from, title: g ? `${g.name} (${g.id})` : srv, groups: g ? actionsFor(g, can) : hostActions(can), onPick: act => run(act, g || null, null) });
   }
   const note = t => { const m = box && $("[data-pvemsg]", box); if (m) m.textContent = t; };
 
@@ -468,7 +542,7 @@ export function initProxmox(hooks) {
   }
   function render(el, server) {
     if (server === srv && data && box && el.contains(box)) return ask ? undefined : mount(); // sayfa yeniden çizilirken karttaki soru ve yazılan ad yerinde kalır
-    if (server !== srv) { form = null; data = null; making = ""; ask = null; work = null; unfolded.clear(); shut(); }
+    if (server !== srv) { form = null; data = null; making = ""; ask = null; work = null; unfolded.clear(); sel = ""; tab = "sum"; find = ""; inside = false; shut(); }
     el.innerHTML = '<div id="srv-pve"></div>';
     box = $("#srv-pve", el); srv = server;
     return mount();
@@ -486,7 +560,9 @@ export function initProxmox(hooks) {
       await cleaning; // önceki eylemin değişkenleri silinirken yazılan yeni istek kaybolmasın
       for (const [name, value] of vars) await setVar(mine, name, value);
       if (mine !== srv) return false;
-      work = { action, ...job }; ask = null; paint(); // biten eylemin olayı açma yanıtından önce gelebilir: durum önce yazılır
+      work = { action, ...job }; ask = null;
+      if (job.name) { sel = ""; inside = true; } // açılan makinenin kartı sunucu sayfasındadır
+      paint(); // biten eylemin olayı açma yanıtından önce gelebilir: durum önce yazılır
       const now = work, ok = await hooks.openAction(mine, PKG, action, opts);
       if (!ok && work === now) { work = null; paint(); }
       return !!ok;
@@ -614,7 +690,9 @@ export function initProxmox(hooks) {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !$("#termmodal").classList.contains("open")) shut(); });
 
   document.addEventListener("input", e => {
-    if (!box || !ask || !box.contains(e.target)) return;
+    if (!box || !box.contains(e.target)) return;
+    if (e.target.matches("[data-pvefind]")) { find = e.target.value; return filter(); }
+    if (!ask) return;
     if (e.target.matches("[data-pvesnap]")) ask.snap = e.target.value.trim();
     if (e.target.matches("[data-pvesize]")) ask.size[e.target.dataset.pvesize] = e.target.value;
     if (e.target.matches("[data-pvef]")) {
@@ -625,7 +703,7 @@ export function initProxmox(hooks) {
     if (e.target.matches("[data-pvever]")) ask.ver = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
     if (!e.target.matches("[data-pvename]")) return;
-    $('[data-pve="yes"]', e.target.closest("li")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
+    $('[data-pve="yes"]', e.target.closest(".vm-ask")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
   });
   function more(g) {
     const { op, f } = ask, ct = g.kind === "ct", to = [GUEST, g.target];
@@ -642,19 +720,42 @@ export function initProxmox(hooks) {
     start(op, [to, [SIZE, "disk=" + String(f.size).trim()], [STORE, f.store], ...(path ? [[SETVAR, "yol=" + path]] : [])], { id: g.id, text: "disk ekleniyor…" }, IN_APP);
   }
 
+  const mine = e => !!box && box.isConnected && box.contains(e.target) && !!data;
   document.addEventListener("click", e => {
-    const b = box && box.isConnected && box.contains(e.target) ? e.target.closest("[data-pve]") : null;
+    if (!mine(e)) return;
+    const b = e.target.closest("[data-pve],[data-pick],[data-pvetab],[data-pvemenu],[data-pveback]");
     if (!b || b.disabled) return;
-    const act = b.dataset.pve, li = b.closest("[data-guest]"), g = li && data.pve.guests.find(x => x.id === li.dataset.guest);
+    const d = b.dataset, li = b.closest("[data-guest]"), g = li && data.pve.guests.find(x => x.id === li.dataset.guest);
+    if (d.pick !== undefined) { const row = b.matches(".pve-row"); pick(d.pick); return void (row ? $(`.pve-row[data-pick="${d.pick}"]`, box) : $("[data-pvetab][aria-selected=true]", box)).focus(); }
+    if (d.pvetab) { tab = d.pvetab; paint(); return void $(`[data-pvetab="${tab}"]`, box).focus(); }
+    if (d.pvemenu !== undefined) { const r = b.getBoundingClientRect(); return popup(b, r.left, r.bottom + 4, g.id); }
+    if (d.pveback !== undefined) { inside = false; paint(); return void $(".pve-row[aria-current]", box).focus(); }
+    run(d.pve, g, b);
+  });
+  document.addEventListener("contextmenu", e => {
+    const at = mine(e) ? e.target.closest("[data-pick],[data-pvehead]") : null;
+    if (!at) return;
+    e.preventDefault();
+    const r = at.getBoundingClientRect(), key = !e.clientX && !e.clientY; // menü tuşu: fare konumu yok
+    popup(at.matches("button") ? at : null, key ? r.left + 12 : e.clientX, key ? r.bottom : e.clientY, at.matches("button") ? at.dataset.pick : sel);
+  });
+
+  // b: basılan düğme; menüden gelen işlemde yoktur
+  function run(act, g, b) {
+    if (act !== "yes" && act !== "no" && !["console", "open", "add"].includes(act)) {
+      if (g || !b) { if (sel !== (g ? g.id : "")) { sel = g ? g.id : ""; ask = null; } inside = true; }
+      if (g && TAB_OF[act]) tab = TAB_OF[act];
+    }
     if (act === "read") return void start(READ, [], { id: null }, { quiet: true });
     if (act === "new") return newVM();
     if (act === "newct") return newCT();
     if (act === "no") { ask = null; return paint(); }
     if (BACKS[act]) {
-      const row = b.closest("[data-vol]"), id = g ? g.id : "";
+      const row = b && b.closest("[data-vol]"), id = g ? g.id : "";
       ask = { id, op: act, vol: row ? row.dataset.vol : "" };
       ask.store = (storesFor(act, dump())[0] || {}).name;
-      unfolded.add(g ? "back:" + id : "orphans"); paint(); $(".vm-ask [data-pve=no]", box).focus(); return;
+      if (!g) unfolded.add("orphans");
+      paint(); $(".vm-ask [data-pve=no]", box).focus(); return;
     }
     if (act === GETISO) { ask = { id: "", op: act, ver: UBUNTUS[0], store: isoStores(data.pve)[0].name }; paint(); $("[data-pvever]", box).focus(); return; }
     if (act === "yes" && ask && ask.op === GETISO) {
@@ -695,8 +796,8 @@ export function initProxmox(hooks) {
     if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
     if (act === "start") return void power(g, act);
     if (act === "grow") return void start(RESIZE, [[GUEST, g.target], [SIZE, "bolum"]], { id: g.id, text: "bölüm büyüyor…" }, IN_APP);
-    if (SNAPS[act]) { unfolded.add("snap:" + g.id); ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
-    if (act === DELDISK) { ask = { id: g.id, op: act, disk: g.disks.find(d => d.name === b.dataset.disk) }; unfolded.add("more:" + g.id); paint(); $(`[data-guest="${g.id}"] [data-pve="no"]`, box).focus(); return; }
+    if (SNAPS[act]) { ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
+    if (act === DELDISK) { ask = { id: g.id, op: act, disk: g.disks.find(d => d.name === b.dataset.disk) }; paint(); $(`[data-guest="${g.id}"] [data-pve="no"]`, box).focus(); return; }
     if ([SETTINGS, ADDDISK, CLONE].includes(act)) {
       const fixed = (g.net || "").includes("/"), names = new Set(data.pve.guests.map(x => x.name)), base = g.name.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 30).replace(/^-+|-+$/g, "");
       let n = 2;
@@ -704,7 +805,7 @@ export function initProxmox(hooks) {
       const f = { store: (diskStores(g.kind)[0] || {}).name };
       if (act === SETTINGS) Object.assign(f, { onboot: g.onboot ? "1" : "0", addr: fixed ? "fixed" : g.net || "", ip: fixed ? g.net : "", gw: fixed ? g.gateway : gatewayOf(g.bridge), cd: g.cd || "" });
       else Object.assign(f, act === ADDDISK ? { size: "20", path: "/mnt/veri" } : { name: `${base}-${n}` });
-      ask = { id: g.id, op: act, f }; unfolded.add("more:" + g.id); paint(); $(`[data-guest="${g.id}"] [data-pvef]`, box).focus(); return;
+      ask = { id: g.id, op: act, f }; paint(); $(`[data-guest="${g.id}"] [data-pvef]`, box).focus(); return;
     }
     if (act === RESIZE) { ask = { id: g.id, op: act, size: Object.fromEntries(SIZES.map(([k, from]) => [k, String(g[from])])) }; paint(); $(`[data-guest="${g.id}"] [data-pvesize]`, box).focus(); return; }
     if (act !== "yes") { ask = { id: g.id, op: act }; paint(); $(`[data-guest="${g.id}"] ${act === "delete" ? "[data-pvename]" : '[data-pve="no"]'}`, box).focus(); return; }
@@ -714,7 +815,7 @@ export function initProxmox(hooks) {
     if (ask.f) return more(g);
     if (ask.op === RESIZE) return resize(g);
     power(g, ask.op);
-  });
+  }
   document.addEventListener("toggle", e => { // toggle yukarı çıkmaz: yakalama aşamasında dinlenir
     if (box && box.contains(e.target) && e.target.matches("[data-fold]")) unfolded[e.target.open ? "add" : "delete"](e.target.dataset.fold);
   }, true);
