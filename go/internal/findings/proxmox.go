@@ -40,6 +40,13 @@ type PVEStore struct {
 	Total int64  `json:"total"`
 }
 
+// PVENetwork: ağ köprüsü ve sunucunun ondaki adresi; sabit IP önerisi buradan çıkar.
+type PVENetwork struct {
+	Name    string `json:"name"`
+	CIDR    string `json:"cidr"`
+	Gateway string `json:"gateway"`
+}
+
 // PVETemplate: container şablonu; Ready değilse açılırken indirilir.
 type PVETemplate struct {
 	Name  string `json:"name"`
@@ -137,6 +144,7 @@ type Proxmox struct {
 	Backups      []PVEBackup   `json:"backups"`
 	ISOs         []string      `json:"isos"`
 	Bridges      []string      `json:"bridges"`
+	Networks     []PVENetwork  `json:"networks"`
 	Templates    []PVETemplate `json:"templates"`
 	Node         *PVENode      `json:"node"` // okunamadıysa nil
 	Storages     []PVEStorage  `json:"storages"`
@@ -181,6 +189,15 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		return pveBackupRe.MatchString(b.Vol) && oneOf(b.Kind, "vm ct") && pveIDRe.MatchString(b.Guest)
 	})
 	p.ISOs = keep(p.ISOs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
+	p.Networks = keep(p.Networks, maxPVEOpts, func(n *PVENetwork) bool {
+		if ip, _, err := net.ParseCIDR(n.CIDR); err != nil || ip.To4() == nil {
+			n.CIDR = ""
+		}
+		if ip := net.ParseIP(n.Gateway); ip == nil || ip.To4() == nil {
+			n.Gateway = ""
+		}
+		return pveBridgeRe.MatchString(n.Name)
+	})
 	p.Templates = keep(p.Templates, maxPVEOpts, func(t *PVETemplate) bool { return pveTplRe.MatchString(t.Name) })
 	p.Bridges = keep(p.Bridges, maxPVEOpts, func(s *string) bool { return pveBridgeRe.MatchString(*s) })
 	if n := p.Node; n != nil {
