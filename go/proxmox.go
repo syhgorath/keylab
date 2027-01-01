@@ -16,8 +16,12 @@ import (
 	"keylab/internal/servers"
 )
 
-// Proxmox sunucusunun "Sanal makineler" sekmesi. VM açma ve tamamlama linux-hardening `vm_*` eylemleridir; burada yalnız son okuma,
-// VM'e konabilecek SSH anahtarları ve kurulan VM'in sunucu listesine eklenmesi vardır.
+// Proxmox sunucusunun "Sanal makineler" sekmesi. Bütün işi proxmox paketinin eylemleri yapar; burada yalnız son okuma, VM'e konabilecek
+// SSH anahtarları ve kurulan VM'in sunucu listesine eklenmesi vardır.
+const proxmoxPkg = "proxmox"
+
+// isProxmox: proxmox paketi yalnız bu sunucularda görünür.
+func (s Server) isProxmox() bool { return s.OS == "proxmox" || s.Platform == "proxmox-host" }
 
 // yalnız tür ve gövde: açıklama (ad, bilgisayar adı) VM'e gitmez
 var rePublicKey = regexp.MustCompile(`^((?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{40,}={0,3})(?:\s|$)`)
@@ -62,20 +66,20 @@ func (a *App) vmKeys(s Server) []vmKey {
 	return out
 }
 
-// GET /api/vms?server= → {server, vms|null, keys, error?, action}
-func (a *App) vmsHandler(w http.ResponseWriter, r *http.Request) {
-	name, action, ok := a.readTarget(w, r, logsPkg, "vm_status")
+// GET /api/proxmox?server= → {server, pve|null, keys, error?, action}
+func (a *App) proxmoxHandler(w http.ResponseWriter, r *http.Request) {
+	name, action, ok := a.readTarget(w, r, proxmoxPkg, "status")
 	if !ok {
 		return
 	}
-	out := map[string]any{"server": name, "vms": nil, "keys": []vmKey{}, "action": action}
+	out := map[string]any{"server": name, "pve": nil, "keys": []vmKey{}, "action": action}
 	if s, found := a.findServerQuiet(name); found && action == "ready" {
 		out["keys"] = a.vmKeys(s)
 	}
-	if l, err := findings.LoadVMs(a.stateDir, logsPkg, name); err != nil {
+	if l, err := findings.LoadProxmox(a.stateDir, proxmoxPkg, name); err != nil {
 		out["error"] = err.Error()
 	} else if l != nil {
-		out["vms"] = l
+		out["pve"] = l
 	}
 	writeJSON(w, out)
 }

@@ -1,0 +1,353 @@
+/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, silme, "Yeni VM" penceresi
+   (#vmmodal), kurulumu tamamlama ve kurulan VM'i sunucu listesine ekleme. Veri `proxmox` paketinin son okumasıdır; sekme açılınca sunucuya
+   bağlanılmaz. Değerler sunucudan ve VM'lerin içinden gelir: hepsi kaçışlanır. Asıl denetim pakettedir. Yeni VM'in parolası yalnız terminalde
+   sorulur, buraya hiç gelmez. Testler: go/webtest/proxmox.test.js */
+import { $, $$, esc, json, ago, toast } from "../lib/util.js";
+import { appState } from "../state.js";
+
+const PKG = "proxmox", READ = "status", POWER = "power", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete";
+export const PVE_TAB = PKG;
+const SPEC = "proxmox_vm_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power";
+const USES = { [POWER]: [GUEST, OP], [CREATE]: [SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST] }; // eylem bitince silinen değişkenler
+const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
+const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
+const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
+const ONE_BELOW = 30; // bundan küçük diskte önerilen düzen tek bölümdür
+export const PARTS = [["root", "/"], ["var", "/var"], ["log", "/var/log"], ["audit", "/var/log/audit"], ["vartmp", "/var/tmp"], ["home", "/home"], ["swap", "swap"]];
+
+// önerilen bölümler (GB). Docker: imajlar ve veriler /var altında durur, en büyük pay onundur. Normal sunucu: kök ve /home geniştir.
+export function propose(type, disk) {
+  const free = Math.max(1, Math.floor(disk / 16));
+  if (disk < 60) { // küçük disk: yan bölümler en küçükte, kalan kök ile /var arasında
+    const s = disk >= 30 ? 2 : 1, rest = Math.max(2, disk - FIXED - free - 5 * s), root = Math.max(1, Math.round(rest * (type === "docker" ? 0.4 : 0.6)));
+    return { root, var: Math.max(1, rest - root), log: s, audit: s, vartmp: s, home: s, swap: s };
+  }
+  const p = { log: 5, audit: 3, vartmp: 2, swap: 2 };
+  if (type === "docker") { p.root = disk < 80 ? 15 : 20; p.home = 5; p.var = disk - 20 - p.root - free; }
+  else { p.var = 10; const rest = disk - FIXED - 12 - p.var - free; p.root = Math.ceil(rest * 0.6); p.home = rest - p.root; }
+  return p;
+}
+export const freeOf = (disk, p) => disk - FIXED - PARTS.reduce((n, [k]) => n + (Number(p[k]) || 0), 0);
+
+export const isProxmox = s => !!s.valid && (s.platform === "proxmox-host" || s.os === "proxmox");
+
+const CHECK = { partitions: "Bölümler", ssh_password: "SSH yalnız anahtarla", services: "Servisler" };
+const RESULT = { ok: ["ok", "✔"], problem: ["warn", "⚠"], unreadable: ["plain", "okunamadı"] };
+// güç işlemi: [düğme, sürerken, soru, açıklama]; sorusu olmayan hemen başlar
+const OPS = {
+  start: ["Başlat", "başlatılıyor…"],
+  reboot: ["Yeniden başlat", "yeniden başlatılıyor…", "Yeniden başlatılsın mı?", "İçindeki servisler kısa süre durur."],
+  shutdown: ["Kapat", "kapatılıyor…", "Kapatılsın mı?", "İşletim sistemi düzgünce kapatılır; en çok 2 dakika beklenir."],
+  stop: ["Zorla durdur", "durduruluyor…", "Zorla durdurulsun mu?", "Fişi çekmek gibidir: kaydedilmemiş veri kaybolabilir. Yalnız Kapat işe yaramazsa kullanın."],
+};
+
+// VM adı → KeyLab sunucu adı (küçük harfle başlar; tire yerine alt çizgi)
+export const serverName = vm => { const n = vm.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); return (/^[a-z]/.test(n) ? n : "vm_" + n).slice(0, 40); };
+const gb = mb => String(Math.round(mb / 102.4) / 10);
+const whole = v => /^[1-9][0-9]{0,5}$/.test(String(v).trim());
+
+// hooks: { openAction(sunucu, paket, eylem, seçenek) → başladı mı, openTask(sunucu, görev, ipucu, ek), openServer(ad), load() }  →  { render(kutu, sunucu) }
+export function initProxmox(hooks) {
+  const modal = $("#vmmodal"), body = $("#vm-body");
+  let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
+  let making = ""; // anahtarı üretilen VM'in adı
+  let ask = null; // karttaki soru: { id, op } (op: güç işlemi ya da "delete")
+  let work = null; // süren eylem: { action, id, text } (id "" ise yeni VM)
+
+  let cleaning = null;
+
+  const isOpen = () => modal.classList.contains("open"), shut = () => modal.classList.remove("open");
+  const known = g => (appState.home.servers || []).find(s => g.ip && s.host === g.ip);
+  const badge = (cls, text) => `<span class="badge ${cls}">${text}</span>`;
+  const warn = t => `<div class="small set-warn">${t}</div>`;
+  const btn = (act, text, cls = "") => `<button type="button" class="btn sm${cls ? " " + cls : ""}" data-pve="${act}">${text}</button>`;
+
+  /* ---- kartlar ---- */
+  function askHtml(g) {
+    const del = ask.op === "delete", [label, , question, note] = del ? ["Sil", "", "Silinsin mi?", "Diskleri ve snapshot'ları da silinir; geri alınamaz. Onaylamak için VM'in adını yazın; terminalde ayrıca Proxmox sunucusunun adı sorulur."] : OPS[ask.op];
+    return `<div class="vm-ask"><b>${question}</b><div class="small muted">${note}</div>${del && known(g) ? '<div class="small muted">KeyLab\'daki sunucu kaydı silinmez; onu ayrıca silin.</div>' : ""}
+      ${del ? `<input type="text" data-pvename aria-label="VM'in adı" placeholder="${esc(g.name)}" autocomplete="off" autocapitalize="off" spellcheck="false">` : ""}
+      <div class="app-btns"><button type="button" class="btn sm ${del || ask.op === "stop" ? "dangerbtn" : "primary"}" data-pve="yes"${del ? " disabled" : ""}>${label}</button>${btn("no", "Vazgeç")}</div></div>`;
+  }
+
+  function buttonsHtml(g, can) {
+    const have = known(g), key = data.keys.find(k => k.fp === g.key), out = [];
+    if (can && g.target) {
+      if (g.stage === "installing") out.push(btn("stop", OPS.stop[0]));
+      else if (g.stage === "finish" && !g.running) out.push(btn("finish", "Kurulumu tamamla", "primary"));
+      else if (g.running) out.push(...["reboot", "shutdown", "stop"].map(op => btn(op, OPS[op][0])));
+      else out.push(btn("start", OPS.start[0], "primary"));
+      if (g.mine && !g.running) out.push(btn("delete", "Sil"));
+    }
+    if (have) out.push(btn("open", "Sunucuyu aç"));
+    else if (g.stage === "ready" && g.ip && g.user && key) out.push(btn("add", "KeyLab'a ekle", "primary"));
+    return out.length ? `<div class="app-btns">${out.join("")}</div>` : "";
+  }
+
+  function cardHtml(g, can) {
+    const on = work && work.id === g.id, state = on ? ["info", work.text] : g.stage === "installing" ? ["info", "kuruluyor"] : g.stage === "finish" ? ["warn", "tamamlanmayı bekliyor"] : g.running ? ["ok", "çalışıyor"] : ["plain", "kapalı"];
+    const lostKey = g.stage === "ready" && g.ip && g.user && !known(g) && !data.keys.some(k => k.fp === g.key);
+    return `<li class="vm-card${g.running ? "" : " off"}" data-guest="${esc(g.id)}"><div class="vm-name"><span class="tag">${g.kind === "ct" ? "CT" : "VM"}</span><b>${esc(g.name)}</b>${badge(state[0], state[1])}</div>
+      <div class="small muted"><span class="mono">${esc(g.id)}</span> · ${esc(g.cores)} <span>çekirdek</span> · <span>disk</span> ${esc(g.disk)} GB${g.ip ? ` · <code>${esc(g.ip)}</code>` : ""}</div>
+      ${g.running && g.memory && g.stage !== "installing" ? `<div class="small muted"><span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress></div>` : `<div class="small muted"><span>bellek</span> ${gb(g.memory)} GB</div>`}
+      ${g.running && g.uptime ? `<div class="small muted"><span>açılış:</span> ${esc(ago(new Date((data.pve.read - g.uptime) * 1000).toISOString()))}</div>` : ""}
+      ${g.stage === "installing" ? "<ol class=\"small\"><li>Proxmox ekranında bu VM'in Console sayfasını açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa yes yazıp Enter'a basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
+      ${g.stage === "finish" ? '<div class="small muted">Kurulum bitti gibi görünüyor. "Kurulumu tamamla" VM\'i açar, kurulduğunu doğrular ve kurulum ISO\'larını çıkarır.</div>' : ""}
+      ${g.checks.length ? `<div class="set-badges">${g.checks.map(c => `<span class="badge ${RESULT[c.result][0]}"${c.text ? ` title="${esc(c.text)}"` : ""}><span>${CHECK[c.id]}</span> <span>${RESULT[c.result][1]}</span></span>`).join("")}</div>` : ""}
+      ${g.checks.filter(c => c.result === "problem" && c.text).map(c => `<div class="small set-warn"><span>${CHECK[c.id]}:</span> <code>${esc(c.text)}</code></div>`).join("")}
+      ${g.hostKey && !known(g) ? `<details class="small muted"><summary>Sunucu anahtarı</summary><span>İlk bağlantıda bununla karşılaştırın:</span> <code>${esc(g.hostKey)}</code></details>` : ""}
+      ${lostKey ? warn("VM'e konan SSH anahtarı bu bilgisayarda bulunamadı. Sunucuyu \"Sunucu ekle\" sayfasından ekleyip anahtarını seçin.") : ""}
+      ${on ? "" : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
+  }
+  const newCard = () => `<li class="vm-card" data-guest=""><div class="vm-name"><span class="tag">VM</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar.</div></li>`;
+
+  // Yeni VM'i engelleyen her şey; boşsa açılabilir. Kapasite engel değildir, pencerede uyarı olarak yazılır.
+  const blockers = w => [
+    !w.kvm && "Bu Proxmox'ta donanım sanallaştırması (KVM) kapalı. Proxmox'un kendisi bir VM ise dış tarafta iç içe sanallaştırmayı açın.",
+    w.cluster && "Bu Proxmox bir kümenin parçası; yeni VM yalnız tek sunuculu Proxmox'ta açılır.",
+    !w.stores.length && "VM diski tutabilen etkin depo yok.",
+    !w.isos.length && "Ubuntu Server ISO'su yok. Proxmox ekranında local > ISO Images > Download from URL ile Ubuntu live-server amd64 ISO'sunu ekleyin, sonra \"Sunucudan oku\" deyin.",
+    !w.bridges.length && "Ağ köprüsü yok.",
+    !w.next && "Boş VM numarası okunamadı.",
+  ].filter(Boolean);
+
+  function paint() {
+    if (!box) return;
+    const w = data.pve, ready = data.action === "ready", can = ready && !!w, stop = can ? blockers(w) : [], guests = w ? w.guests : [];
+    const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
+      : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
+    if (ask && !guests.some(g => g.id === ask.id)) ask = null;
+    box.innerHTML = `<section class="card"><div class="card-head"><h2>Sanal makineler ve container'lar</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
+        ${ready ? `<button type="button" class="btn sm" data-pve="read"${work ? " disabled" : ""}>${work && work.action === READ ? "okunuyor…" : "Sunucudan oku"}</button>` : ""}${can ? `<button type="button" class="btn sm primary" data-pve="new"${stop.length ? ' disabled aria-describedby="vm-stop"' : work ? " disabled" : ""}>+ Yeni VM</button>` : ""}</div>
+      <div class="card-body">${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stop.length ? `<div class="small set-warn" id="vm-stop"><b>Yeni VM şu an açılamaz:</b><ul class="vm-stop">${stop.map(t => `<li>${t}</li>`).join("")}</ul></div>` : ""}
+        ${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}
+        <div class="small set-warn" data-pvemsg role="status"></div>
+        ${guests.length || (work && work.name) ? `<ul class="vm-grid">${work && work.name ? newCard() : ""}${guests.map(g => cardHtml(g, can)).join("")}</ul>` : ""}
+        ${w && !guests.length ? '<div class="small muted">Bu Proxmox\'ta sanal makine ya da container yok.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}</div></section>`;
+  }
+  const note = t => { const m = box && $("[data-pvemsg]", box); if (m) m.textContent = t; };
+
+  /* ---- Yeni VM penceresi ---- */
+  const opt = (v, text, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(text)}</option>`;
+  const field = (label, inner, cls = "") => `<label${cls ? ` class="${cls}"` : ""}><span class="small muted">${label}</span>${inner}</label>`;
+  const num = (k, attr, v) => `<input type="number" ${attr}="${k}" value="${esc(v)}" min="1" step="1" inputmode="numeric">`;
+  const text = (k, max, hint = "") => `<input type="text" data-vmf="${k}" value="${esc(form[k])}" maxlength="${max}"${hint ? ` placeholder="${hint}"` : ""} autocapitalize="off" spellcheck="false">`;
+  const say = t => { $("#vm-msg").textContent = t; };
+
+  function openModal(msg = "") {
+    const w = data.pve, more = !!$("details[open]", body);
+    $("#vm-sub").textContent = `${srv} · Ubuntu Server`;
+    body.innerHTML = `<div class="fw-form">
+        ${field("VM adı", text("name", 40, "web1"))}
+        ${field("Kullanım", `<select data-vmf="type">${opt("docker", "Docker", form.type === "docker")}${opt("sunucu", "Normal sunucu", form.type === "sunucu")}</select>`)}
+        ${field("Disk (GB)", num("disk", "data-vmf", form.disk))}${field("Bellek (GB)", num("memory", "data-vmf", form.memory))}${field("İşlemci çekirdeği", num("cores", "data-vmf", form.cores))}
+        ${field("SSH anahtarı (VM'e yalnız bununla girilir)", `<select data-vmf="key">${data.keys.map(k => opt(k.fp, `${k.path} · ${k.type}`, k.fp === form.key)).join("")}${opt(NEWKEY, "Bu VM için yeni anahtar üret", form.key === NEWKEY)}</select>`, "fw-wide")}</div>
+      <div class="small set-warn" data-vmwarn role="status"></div>
+      <details class="set-adv"${more ? " open" : ""}><summary><b>Ayrıntılar</b> <span class="small muted" data-vmsum></span></summary><div class="fw-form">
+        ${field("Kullanıcı adı", text("user", 32))}
+        ${field("Depo", `<select data-vmf="store">${w.stores.map(s => opt(s.name, `${s.name} · ${s.free} GB`, s.name === form.store)).join("")}</select>`)}
+        ${field("Ağ", `<select data-vmf="bridge">${w.bridges.map(b => opt(b, b, b === form.bridge)).join("")}</select>`)}
+        ${field("Ubuntu ISO'su", `<select data-vmf="iso">${w.isos.map(i => opt(i, i, i === form.iso)).join("")}</select>`, "fw-wide")}
+        ${field("Disk düzeni", `<select data-vmf="layout">${opt("tek", "Tek bölüm (küçük diskler için)", form.layout === "tek")}${opt("lvm", "Ayrı bölümler (/var, /home, loglar)", form.layout === "lvm")}</select>`, "fw-wide")}</div>
+        <div data-vmparts><div class="fw-form">${PARTS.map(([k, path]) => `<label><span class="small muted"><code>${path}</code></span>${num(k, "data-vmp", form.parts[k])}</label>`).join("")}</div>
+          <div class="small muted"><code>/boot/efi</code> 1 · <code>/boot</code> 2 · <span>boş kalan:</span> <b data-vmfree></b> · <button type="button" class="linkbtn" data-vmreset>Önerilene dön</button></div></div></details>
+      <div class="small muted">Yeni VM'in parolası terminalde sorulur. Kurulum başlayınca Proxmox konsolunda bir kez yes yazmanız gerekir. Docker ve sertleştirme kendiliğinden kurulmaz.</div>`;
+    say(msg); follow();
+    modal.classList.add("open");
+  }
+
+  // engellemeyen kapasite uyarıları
+  function cautions(w) {
+    const disk = Number(form.disk), store = w.stores.find(s => s.name === form.store);
+    return [
+      whole(form.disk) && disk < 5 && "Ubuntu kurulumu genelde en az 5 GB disk ister; kurulum yarıda kalabilir.",
+      whole(form.memory) && Number(form.memory) < 2 && "Ubuntu kurulumu genelde en az 1,5 GB bellek ister; kurulum başlamayabilir.",
+      whole(form.disk) && store && disk > store.free && "Disk, depodaki boş yerden büyük. VM açılabilir ama depo dolarsa durur.",
+    ].filter(Boolean);
+  }
+  // formun yazılan değerlere bağlı kısımları
+  function follow() {
+    const free = freeOf(Number(form.disk) || 0, form.parts), el = $("[data-vmfree]", body);
+    $("[data-vmparts]", body).hidden = form.layout !== "lvm";
+    el.textContent = String(free); el.classList.toggle("set-warn", free < 1);
+    $("[data-vmsum]", body).textContent = `${form.user} · ${form.store} · ${form.bridge}`;
+    $("[data-vmwarn]", body).innerHTML = cautions(data.pve).map(t => `<div>${t}</div>`).join("");
+  }
+  function suggest() {
+    if (!whole(form.disk)) return;
+    form.parts = propose(form.type, Number(form.disk));
+    $$("[data-vmp]", body).forEach(i => { i.value = form.parts[i.dataset.vmp]; });
+    if (!form.picked) { form.layout = Number(form.disk) < ONE_BELOW ? "tek" : "lvm"; $('[data-vmf="layout"]', body).value = form.layout; }
+  }
+  // formdaki ilk hata; yoksa boş
+  function problem(w) {
+    if (!NAME.test(form.name.trim())) return "VM adı küçük harfle başlamalı; küçük harf, rakam ve - kullanılabilir (en çok 40).";
+    if (w.guests.some(g => g.name === form.name.trim())) return "Bu adda bir VM ya da container zaten var.";
+    if (!USER.test(form.user.trim()) || ["root", "admin"].includes(form.user.trim())) return "Kullanıcı adı küçük harfle başlamalı; root ve admin kullanılamaz.";
+    if (![form.cores, form.memory, form.disk, ...(form.layout === "lvm" ? PARTS.map(([k]) => form.parts[k]) : [])].every(whole)) return "Sayılar pozitif tam sayı olmalı.";
+    if (w.cores && Number(form.cores) > w.cores) return "Bu sunucuda o kadar işlemci çekirdeği yok.";
+    if (w.memory && Number(form.memory) > w.memory) return "Bu sunucuda o kadar bellek yok.";
+    return form.layout === "lvm" && freeOf(Number(form.disk), form.parts) < 1 ? "Bölümler diske sığmıyor: en az 1 GB boş kalmalı. Küçük diskte tek bölüm seçin." : "";
+  }
+
+  /* ---- okuma ve çizim ---- */
+  async function mount() {
+    const mine = ++turn;
+    if (!box.innerHTML) box.innerHTML = '<div class="small muted">yükleniyor…</div>';
+    try { const d = await json("/api/proxmox?server=" + encodeURIComponent(srv)); if (mine !== turn) return; data = d; }
+    catch (e) { if (mine === turn && box) box.innerHTML = `<div class="small set-warn"><span>Yüklenemedi:</span> ${esc(e.message)}</div>`; return; }
+    paint();
+  }
+  function render(el, server) {
+    if (server === srv && data && box && el.contains(box)) return ask ? undefined : mount(); // sayfa yeniden çizilirken karttaki soru ve yazılan ad yerinde kalır
+    if (server !== srv) { form = null; data = null; making = ""; ask = null; work = null; shut(); }
+    el.innerHTML = '<div id="srv-pve"></div>';
+    box = $("#srv-pve", el); srv = server;
+    return mount();
+  }
+
+  /* ---- eylemler ---- */
+  const setVar = (server, name, value) => json("/api/vars", { server, package: PKG, name, value, action: value ? "set" : "unset", ack: false });
+
+  // Değişkenler yazılır, sonra eylem açılır; biri yazılamazsa eylem açılmaz. job: kartta görünen durum. Başladıysa true.
+  async function start(action, vars, job, opts) {
+    if (busy || work) return false;
+    busy = true;
+    const mine = srv;
+    try {
+      await cleaning; // önceki eylemin değişkenleri silinirken yazılan yeni istek kaybolmasın
+      for (const [name, value] of vars) await setVar(mine, name, value);
+      if (mine !== srv) return false;
+      work = { action, ...job }; ask = null; paint(); // biten eylemin olayı açma yanıtından önce gelebilir: durum önce yazılır
+      const now = work, ok = await hooks.openAction(mine, PKG, action, opts);
+      if (!ok && work === now) { work = null; paint(); }
+      return !!ok;
+    } catch (e) { (isOpen() ? say : note)("✖ " + e.message); return false; }
+    finally { busy = false; }
+  }
+  const IN_APP = { approved: true, quiet: true }; // soru kartta soruldu; sudo parolası kasadaysa terminal açılmaz
+  const power = (g, op) => start(POWER, [[GUEST, g.target], [OP, op]], { id: g.id, text: OPS[op][1] }, IN_APP);
+
+  const keyOf = vm => data.keys.find(k => k.path.endsWith("/id_ed25519_vm_" + vm));
+  // önce anahtar üretilir (passphrase'i terminalde sorulur); görev başarıyla bitince kurulum kendiliğinden sürer
+  async function makeKey(vm) {
+    if (keyOf(vm)) return say("Bu VM adı için anahtar zaten var: listeden onu seçin ya da başka ad verin.");
+    if (busy) return;
+    busy = true;
+    const mine = srv;
+    making = vm;
+    try { if (await hooks.openTask(mine, KEYTASK, "yeni VM'in SSH anahtarı üretiliyor; passphrase'ini terminalde belirleyin", { key: vm })) shut(); else making = ""; }
+    finally { busy = false; }
+  }
+  async function keyDone(code) {
+    const vm = making;
+    making = "";
+    if (!vm || !form) return;
+    if (code !== 0) return openModal("Anahtar üretilmedi, VM açılmadı.");
+    await mount();
+    const key = form && data.pve && keyOf(vm);
+    if (!key) return data.pve ? openModal("Üretilen anahtar okunamadı, VM açılmadı.") : undefined;
+    form.key = key.fp;
+    openModal();
+    await save();
+  }
+
+  async function save() {
+    const w = data.pve, bad = problem(w), key = data.keys.find(k => k.fp === form.key);
+    say(bad);
+    if (bad) return undefined;
+    if (form.key === NEWKEY) return makeKey(form.name.trim());
+    if (!key) return undefined;
+    const spec = { no: w.next, ad: form.name, kullanici: form.user, tur: form.type, cekirdek: form.cores, bellek: form.memory, disk: form.disk, depo: form.store, iso: form.iso, ag: form.bridge, duzen: form.layout, ...(form.layout === "lvm" ? Object.fromEntries(PARTS.map(([k]) => [k, form.parts[k]])) : {}) };
+    const ok = await start(CREATE, [[SPEC, ""], [KEY, key.public], [SPEC, Object.entries(spec).map(([k, v]) => `${k}=${String(v).trim()}`).join(" ")]], { id: "", name: form.name.trim(), text: "açılıyor…" }, { approved: true });
+    if (ok) shut();
+    return ok;
+  }
+
+  async function add(g) {
+    const key = data.keys.find(k => k.fp === g.key);
+    if (!key || busy) return;
+    busy = true;
+    const taken = new Set((appState.home.servers || []).map(s => s.name)), base = serverName(g.name);
+    let name = base;
+    for (let i = 2; taken.has(name); i++) name = `${base.slice(0, 36)}_${i}`;
+    try {
+      await json("/api/server-create", { name, host: g.ip, user: g.user, port: "22", os: "", key: key.path });
+      toast("Sunucu eklendi");
+      await hooks.load();
+      hooks.openServer(name);
+    } catch (e) { note("✖ " + e.message); }
+    finally { busy = false; }
+  }
+
+  function newVM() {
+    const w = data.pve, big = [...w.stores].sort((a, b) => b.free - a.free)[0], disk = Math.max(4, Math.min(80, big.free));
+    form ||= { type: "docker", name: "", user: "yonetici", cores: Math.min(2, w.cores || 2), memory: Math.max(1, Math.min(4, w.memory || 4)), disk, store: "", bridge: "", iso: "", key: data.keys.length ? data.keys[0].fp : NEWKEY, layout: disk < ONE_BELOW ? "tek" : "lvm", picked: false, parts: propose("docker", disk) };
+    // önceki denemeden kalan seçim artık yoksa ilkine döner
+    if (!w.stores.some(s => s.name === form.store)) form.store = big.name;
+    if (!w.bridges.includes(form.bridge)) form.bridge = w.bridges.includes("vmbr0") ? "vmbr0" : w.bridges[0];
+    if (!w.isos.includes(form.iso)) form.iso = w.isos[0];
+    if (form.key !== NEWKEY && !data.keys.some(k => k.fp === form.key)) form.key = data.keys.length ? data.keys[0].fp : NEWKEY;
+    openModal();
+    $('[data-vmf="name"]', body).focus();
+  }
+
+  function edit(e) {
+    const d = e.target.dataset;
+    if (!form || !d) return;
+    if (d.vmp) form.parts[d.vmp] = e.target.value;
+    else if (d.vmf) {
+      form[d.vmf] = e.target.value;
+      if (d.vmf === "layout") form.picked = true;
+      if (d.vmf === "type" || d.vmf === "disk") suggest();
+    } else return;
+    follow();
+  }
+  body.addEventListener("input", edit);
+  body.addEventListener("change", e => { if (e.target.tagName === "SELECT") edit(e); });
+  body.addEventListener("submit", e => { e.preventDefault(); if (form) save(); });
+  body.addEventListener("click", e => { if (form && e.target.closest("[data-vmreset]")) { suggest(); follow(); } });
+  $("#vm-x").addEventListener("click", shut);
+  $("#vm-cancel").addEventListener("click", () => { form = null; shut(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !$("#termmodal").classList.contains("open")) shut(); });
+
+  document.addEventListener("input", e => {
+    if (!box || !ask || !box.contains(e.target) || !e.target.matches("[data-pvename]")) return;
+    $('[data-pve="yes"]', e.target.closest("li")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
+  });
+  document.addEventListener("click", e => {
+    const b = box && box.isConnected && box.contains(e.target) ? e.target.closest("[data-pve]") : null;
+    if (!b || b.disabled) return;
+    const act = b.dataset.pve, li = b.closest("[data-guest]"), g = li && data.pve.guests.find(x => x.id === li.dataset.guest);
+    if (act === "read") return void start(READ, [], { id: null }, { quiet: true });
+    if (act === "new") return newVM();
+    if (!g) return;
+    if (act === "open") return void hooks.openServer(known(g).name);
+    if (act === "add") return void add(g);
+    if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
+    if (act === "start") return void power(g, act);
+    if (act === "no") { ask = null; return paint(); }
+    if (act !== "yes") { ask = { id: g.id, op: act }; paint(); $(`[data-guest="${g.id}"] ${act === "delete" ? "[data-pvename]" : '[data-pve="no"]'}`, box).focus(); return; }
+    if (ask.op === "delete") return void start(DELETE, [[GUEST, g.target]], { id: g.id, text: "siliniyor…" });
+    power(g, ask.op);
+  });
+  window.addEventListener("keylab:taskexit", e => {
+    const d = e.detail || {};
+    if (!d.pkg && d.action === KEYTASK && d.server === srv) return void keyDone(d.code);
+    if (d.pkg !== PKG) return;
+    cleaning = Promise.all((USES[d.action] || []).map(n => setVar(d.server, n, "").catch(() => { /* yalnız bu eylem okur; sonraki istek yeniden yazar */ })));
+    if (d.server !== srv) return;
+    if (work && work.action === d.action) work = null;
+    if (d.action === CREATE && d.code === 0) form = null; // hata olursa yazılanlar formda kalır
+    if (box && box.isConnected) mount();
+  });
+
+  // görev sekmesi bitmeden kapatıldı: çıkış olayı gelmez
+  window.addEventListener("keylab:taskclosed", e => {
+    if (e.detail.server !== srv) return;
+    making = ""; work = null;
+    if (data) paint();
+  });
+
+  return { render };
+}

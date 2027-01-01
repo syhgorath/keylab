@@ -1,0 +1,162 @@
+package findings
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"regexp"
+)
+
+// Proxmox'un son okuması: VM'ler, container'lar ve yeni VM için gerekenler (proxmox paketinin bütün eylemleri yazar; şema: o paketin docs/sema.md).
+// Dosya sunucudan gelir ve GÜVENİLMEZ: desene uymayan depo, ISO, köprü ve konuk atlanır; eyleme yalnız bunlar geri gönderilir.
+
+const (
+	ProxmoxFile   = "proxmox.json"
+	proxmoxSchema = 1
+	maxGuests     = 500
+	maxPVEOpts    = 200 // depo, ISO, köprü
+)
+
+var (
+	pveStoreRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}$`)
+	pveISORe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:iso/[A-Za-z0-9_.+-]{1,200}\.iso$`)
+	pveBridgeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,14}$`)
+	pveIDRe     = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
+	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
+	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+)
+
+// ErrProxmoxFile: dosya beklenen şemada değil.
+var ErrProxmoxFile = errors.New("Proxmox okuması tanınmadı; yeniden okuyun")
+
+type PVEStore struct {
+	Name  string `json:"name"`
+	Free  int64  `json:"free"` // GB
+	Total int64  `json:"total"`
+}
+
+type PVECheck struct {
+	ID     string `json:"id"`     // partitions | ssh_password | services
+	Result string `json:"result"` // ok | problem | unreadable
+	Text   string `json:"text"`
+}
+
+// Guest: bir VM ya da container. Target boş değilse güç, tamamlama ve silme eylemlerinin hedefidir ("vm 105 web1").
+type Guest struct {
+	Kind       string     `json:"kind"` // vm | ct
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Target     string     `json:"target"`
+	Running    bool       `json:"running"`
+	Mine       bool       `json:"mine"`  // KeyLab açtı
+	Stage      string     `json:"stage"` // yalnız Mine: installing | finish | ready
+	Cores      int64      `json:"cores"`
+	Memory     int64      `json:"memory"` // MB
+	MemoryUsed int64      `json:"memoryUsed"`
+	Disk       int64      `json:"disk"`   // GB
+	Uptime     int64      `json:"uptime"` // sn
+	User       string     `json:"user"`
+	IP         string     `json:"ip"`
+	Key        string     `json:"key"`     // VM'e konan SSH anahtarının parmak izi
+	HostKey    string     `json:"hostKey"` // sunucu anahtarının parmak izi
+	Checks     []PVECheck `json:"checks"`
+}
+
+type Proxmox struct {
+	Read    int64      `json:"read"`
+	Cut     bool       `json:"cut"`
+	KVM     bool       `json:"kvm"`
+	Cluster bool       `json:"cluster"`
+	Cores   int64      `json:"cores"`
+	Memory  int64      `json:"memory"` // GB
+	Next    string     `json:"next"`   // boş ilk konuk numarası
+	Stores  []PVEStore `json:"stores"`
+	ISOs    []string   `json:"isos"`
+	Bridges []string   `json:"bridges"`
+	Guests  []Guest    `json:"guests"`
+}
+
+// LoadProxmox: <state>/<pkg>/<server> altındaki en yeni okuma. Dosya yoksa (nil, nil).
+func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
+	if !nameRe.MatchString(pkg) || !nameRe.MatchString(server) {
+		return nil, ErrBadArgs
+	}
+	path, mtime, found := newestFile(state, pkg, server, ProxmoxFile)
+	if !found {
+		return nil, nil
+	}
+	raw, ok := readCapped(path)
+	if !ok {
+		return nil, nil
+	}
+	var in struct {
+		Schema int `json:"schema"`
+		Proxmox
+	}
+	if len(raw) > maxBytes || json.Unmarshal(raw, &in) != nil || in.Schema != proxmoxSchema {
+		return nil, ErrProxmoxFile
+	}
+	p := in.Proxmox
+	p.Read, p.Cut = int64(mtime), len(p.Guests) > maxGuests
+	p.Cores, p.Memory = max(0, p.Cores), max(0, p.Memory)
+	if !pveIDRe.MatchString(p.Next) {
+		p.Next = ""
+	}
+	p.Stores = keep(p.Stores, maxPVEOpts, func(s *PVEStore) bool {
+		s.Free, s.Total = max(0, s.Free), max(0, s.Total)
+		return pveStoreRe.MatchString(s.Name)
+	})
+	p.ISOs = keep(p.ISOs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
+	p.Bridges = keep(p.Bridges, maxPVEOpts, func(s *string) bool { return pveBridgeRe.MatchString(*s) })
+	seen := map[string]bool{}
+	p.Guests = keep(p.Guests, maxGuests, func(g *Guest) bool {
+		ok := !seen[g.ID] && g.clean()
+		seen[g.ID] = seen[g.ID] || ok
+		return ok
+	})
+	return &p, nil
+}
+
+// keep: geçerli öğeler, en çok n tane (hiç nil dönmez).
+func keep[T any](in []T, n int, ok func(*T) bool) []T {
+	out := []T{}
+	for i := range in {
+		if len(out) < n && ok(&in[i]) {
+			out = append(out, in[i])
+		}
+	}
+	return out
+}
+
+func (g *Guest) clean() bool {
+	if !oneOf(g.Kind, "vm ct") || !pveIDRe.MatchString(g.ID) || g.Mine && !oneOf(g.Stage, "installing finish ready") {
+		return false
+	}
+	g.Target = ""
+	if pveNameRe.MatchString(g.Name) {
+		g.Target = g.Kind + " " + g.ID + " " + g.Name
+	}
+	g.Name = clip(g.Name, 100)
+	for _, n := range []*int64{&g.Cores, &g.Memory, &g.MemoryUsed, &g.Disk, &g.Uptime} {
+		*n = max(0, *n)
+	}
+	if !g.Mine {
+		g.Stage, g.User, g.IP, g.Key, g.HostKey, g.Checks = "", "", "", "", "", nil
+	}
+	if !pveUserRe.MatchString(g.User) {
+		g.User = ""
+	}
+	if ip := net.ParseIP(g.IP); ip == nil || ip.To4() == nil {
+		g.IP = ""
+	}
+	for _, k := range []*string{&g.Key, &g.HostKey} {
+		if !accKeyRe.MatchString(*k) {
+			*k = ""
+		}
+	}
+	g.Checks = keep(g.Checks, 10, func(c *PVECheck) bool {
+		c.Text = clip(c.Text, 200)
+		return oneOf(c.ID, "partitions ssh_password services") && oneOf(c.Result, "ok problem unreadable")
+	})
+	return true
+}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,11 +42,11 @@ func TestVMKeys(t *testing.T) {
 	}
 }
 
-func TestVMsHandler(t *testing.T) {
+func TestProxmoxHandler(t *testing.T) {
 	a := termServerApp(t, "kvm")
 	get := func(q string) (int, map[string]any) {
 		w := httptest.NewRecorder()
-		a.vmsHandler(w, httptest.NewRequest("GET", "/api/vms?server="+q, nil))
+		a.proxmoxHandler(w, httptest.NewRequest("GET", "/api/proxmox?server="+q, nil))
 		m := map[string]any{}
 		_ = json.Unmarshal(w.Body.Bytes(), &m)
 		return w.Code, m
@@ -53,19 +54,48 @@ func TestVMsHandler(t *testing.T) {
 	if code, _ := get("../x"); code != 400 {
 		t.Errorf("kötü ad: %d", code)
 	}
-	if code, m := get("kvm"); code != 200 || m["vms"] != nil || m["action"] != "missing" || m["keys"] == nil {
+	if code, m := get("kvm"); code != 200 || m["pve"] != nil || m["action"] != "missing" || m["keys"] == nil {
 		t.Errorf("okuma yokken: %d %v", code, m)
 	}
-	d := filepath.Join(a.stateDir, "linux-hardening", "kvm", "out", "kvm")
+	d := filepath.Join(a.stateDir, proxmoxPkg, "kvm", "out", "kvm")
 	_ = os.MkdirAll(d, 0o700)
-	f := filepath.Join(d, "sanal-makineler.tsv")
-	_ = os.WriteFile(f, []byte("tur\tad\tdeger\tek\tdurum\tasama\tmetin\nmeta\tsonraki\t105\t\t\t\t\n"), 0o600)
-	if _, m := get("kvm"); m["vms"] == nil || m["vms"].(map[string]any)["next"] != "105" {
+	f := filepath.Join(d, "proxmox.json")
+	_ = os.WriteFile(f, []byte(`{"schema":1,"next":"105"}`), 0o600)
+	if _, m := get("kvm"); m["pve"] == nil || m["pve"].(map[string]any)["next"] != "105" {
 		t.Errorf("okuma: %v", m)
 	}
 	_ = os.WriteFile(f, []byte("baska\n"), 0o600)
 	if code, m := get("kvm"); code != 200 || m["error"] == nil {
 		t.Errorf("bozuk dosya: %d %v", code, m)
+	}
+}
+
+// proxmox paketi yalnız Proxmox sunucusunda görünür ve çalışır.
+func TestProxmoxPackageOnlyOnProxmox(t *testing.T) {
+	a := termServerApp(t, "kvm")
+	d := filepath.Join(a.compDir, proxmoxPkg)
+	_ = os.MkdirAll(filepath.Join(d, "0.1.0"), 0o700)
+	_ = os.WriteFile(filepath.Join(d, "current"), []byte("0.1.0\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(d, "0.1.0", "component.json"), []byte(`{"id":"proxmox","version":"0.1.0","runner":"ansible","actions":{
+		"power":{"effects":["changes-config"],"confirm":"yes-no","confirm_in_app":true},"delete":{"effects":["destructive"],"confirm":"type-server-name"}}}`), 0o600)
+	s, _ := a.findServerQuiet("kvm")
+	has := func(s Server) bool {
+		return slices.ContainsFunc(a.packageInfos(s), func(p PackageInfo) bool { return p.ID == proxmoxPkg })
+	}
+	if has(s) {
+		t.Error("sıradan sunucuda görünüyor")
+	}
+	pve, plat := s, s
+	pve.OS, plat.Platform = "proxmox", "proxmox-host"
+	if !has(pve) || !has(plat) {
+		t.Error("Proxmox sunucusunda görünmüyor")
+	}
+	for _, p := range a.packageInfos(pve) {
+		for _, x := range p.Actions {
+			if p.ID == proxmoxPkg && x.InApp != (x.ID == "power") {
+				t.Errorf("%s: inApp=%v", x.ID, x.InApp)
+			}
+		}
 	}
 }
 
@@ -154,5 +184,45 @@ func TestOpenVMKey(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(p); string(after) != string(before) {
 		t.Error("anahtar değişti")
+	}
+}
+
+// Arayüzde verilen onay: yalnız bildirimi izin veren eylemde `-approved` geçer; zincir, öğe ve sunucu göreviyle birlikte gönderilemez.
+func TestApprovedTask(t *testing.T) {
+	a := batchApp(t)
+	writePkg(t, a.compDir, "demo", "0.2.0", `{"id":"demo","version":"0.2.0","sshpocket_api":1,"runner":"ansible","name":"Demo","description":"d",
+	 "actions":{"guc":{"cmd":"x","effects":["changes-config"],"confirm":"yes-no","confirm_in_app":true},"yaz":{"cmd":"x","effects":["changes-config"],"confirm":"yes-no"}}}`)
+	old := taskProgram
+	taskProgram = func(string) string { return "echo" }
+	t.Cleanup(func() { taskProgram = old })
+	do := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		a.termTaskHandler(w, httptest.NewRequest("POST", "/api/term/task", strings.NewReader(body)))
+		return w
+	}
+	if w := do(`{"server":"s1","package":"demo","action":"yaz","approved":true}`); w.Code != 409 || !strings.Contains(w.Body.String(), "terminalde verilir") {
+		t.Errorf("izinsiz eylem: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []string{`"package":"demo","action":"guc","chain":true`, `"package":"demo","action":"guc","item":"x"`, `"task":"session"`} {
+		if w := do(`{"server":"s1","approved":true,` + bad + `}`); w.Code != 400 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	for server, approved := range map[string]bool{"s1": true, "s2": false} {
+		var ts *TermSession
+		var err error
+		if approved {
+			ts, _, err = a.openApproved(server, "demo", "guc", 24, 80)
+		} else {
+			ts, _, err = a.openTask(server, "demo", "guc", "", 24, 80)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		endTask(t, ts)
+		waitDone(t, ts, 5*time.Second)
+		if got := strings.Contains(taskOutput(ts), "-approved"); got != approved {
+			t.Errorf("approved=%v: %q", approved, taskOutput(ts))
+		}
 	}
 }

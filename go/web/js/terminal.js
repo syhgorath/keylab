@@ -194,6 +194,14 @@
     $("#term-find-close").addEventListener("click", closeSearch);
   }
 
+  // Sessiz görev (penceresi açılmamış): satır sonu gelmeden ":" ya da "?" ile duran çıktı bir sorudur (kasadaki parola kabul edilmedi, yeni sunucu
+  // anahtarı, passphrase…). Yanıtlanabilsin diye pencere açılır.
+  function watchPrompt(s, bytes) {
+    s.tail = ((s.tail || "") + String.fromCharCode(...bytes.slice(-400))).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").slice(-400);
+    clearTimeout(s.promptT);
+    if (/[:?\])][ \t]*$/.test(s.tail.split(/[\r\n]/).pop())) s.promptT = setTimeout(() => { if (s.quiet && !s.closed) show(s); }, 700);
+  }
+
   async function connect(s) { // oturum kimliği biliniyor: girdi + akış
     s.term.onData(d => { s.queue += d; flushInput(s); });
     let rt; s.term.onResize(({ rows, cols }) => { clearTimeout(rt); rt = setTimeout(() => { if (!s.closed) post("/api/term/resize", { id: s.id, rows, cols }).catch(() => {}); }, 120); });
@@ -205,13 +213,13 @@
       if (!tr0.ok) throw new Error(String(tr0.status));
       ticket = String((await tr0.json()).ticket || "");
     } catch {
-      if (!s.closed) { s.closed = true; s.done?.(-1); s.note = "✖ " + tr("term_ticket_fail", "Akış bileti alınamadı; oturum süresi dolmuş olabilir."); if (s === active) setNote(s.note); renderBars(); }
+      if (!s.closed) { s.closed = true; s.done?.(-1); s.note = "✖ " + tr("term_ticket_fail", "Akış bileti alınamadı; oturum süresi dolmuş olabilir."); if (s === active) setNote(s.note); if (s.quiet) show(s); renderBars(); }
       return;
     }
     if (s.closed) return; // bilet beklenirken oturum kapatıldı
     const es = s.es = new EventSource("/api/term/stream?id=" + encodeURIComponent(s.id) + "&ticket=" + encodeURIComponent(ticket));
     es.addEventListener("data", ev => {
-      try { s.term.write(b64ToBytes(ev.data)); } catch {}
+      try { const b = b64ToBytes(ev.data); s.term.write(b); if (s.quiet) watchPrompt(s, b); } catch {}
       if (s !== active || !modalOpen()) { if (!s.unread) { s.unread = true; renderBars(); } }
     });
     es.addEventListener("sudo", ev => { s.ask = ev.data === "1"; if (s === active) renderSudo(); });
@@ -223,11 +231,13 @@
       s.term.write("\r\n\x1b[90m[" + (s.kind === "task" ? tr("term_task_done", "eylem bitti") : tr("term_exited", "oturum bitti")) + ": " + code + "]\x1b[0m\r\n");
       renderBars();
       if (s.kind === "task") window.dispatchEvent(new CustomEvent("keylab:taskexit", { detail: { server: s.server, pkg: s.pkg, action: s.action, code: parseInt(code, 10) || 0 } }));
+      if (s.quiet) { if (s.code === 0) drop(s); else show(s); }
     });
     es.onerror = () => { if (!s.closed && s === active) setNote(tr("term_conn_lost", "Akış koptu; oturum kapanmış olabilir.")); };
   }
 
   function show(s) {
+    s.quiet = false;
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { alert(tr("term_lib_missing", "xterm.js yüklenemedi.")); return; }
     active = s; s.unread = false;
     modal().classList.add("open");
@@ -247,13 +257,15 @@
   function minimize() { modal().classList.remove("open"); renderBars(); }
 
   function disposeSession(s, kill) {
-    s.closed = true;
+    const cut = kill && s.kind === "task" && !s.closed; // bitmeden kapatılan görev: çıkış olayı gelmeyecek
+    s.closed = true; clearTimeout(s.promptT);
     s.done?.(-1);
     try { s.es && s.es.close(); } catch {}
     try { s.ro && s.ro.disconnect(); } catch {}
     if (kill && s.id) post("/api/term/close", { id: s.id }).catch(() => {});
     try { s.term && s.term.dispose(); } catch {}
     if (s.host) s.host.remove();
+    if (cut) window.dispatchEvent(new CustomEvent("keylab:taskclosed", { detail: { server: s.server, pkg: s.pkg, action: s.action } }));
   }
 
   // çalışan eylemi kapatmak onu YARIDA keser (sunucu yarım kalabilir): ilk basış uyarır, 6 sn içindeki ikinci basış kapatır (confirm() gömülü pencerede çalışmaz)
@@ -315,7 +327,9 @@
 
   // eylemi (paket eylemi: `keylab run …`) görev sekmesi olarak başlatır; parola ve onaylar terminalde yazılır. spec: { server, package, action, item?, snapshot?, confirm?, ackDestructive? }
   // → { ok: true, id } ya da { ok: false, error }. Bitince window "keylab:taskexit" olayı gönderilir.
-  async function openTask(spec, retried) {
+  // quiet: o sunucunun sudo parolası kasadaysa pencere açılmaz; görev alt çubukta görünür, soru sorulursa ya da başarısız biterse pencere açılır,
+  // başarıyla biterse sekme kendiliğinden kapanır.
+  async function openTask(spec, quiet, retried) {
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { const m = tr("term_lib_missing", "xterm.js yüklenemedi."); alert(m); return { ok: false, error: m }; }
     if (sessions.length >= MAX) {
       const m = tr("term_max", "En fazla 4 terminal oturumu açık olabilir; birini kapatın.");
@@ -325,7 +339,7 @@
     // paket eylemi { package, action } ya da sunucu görevi { task } (pkg boş)
     const s = { id: "", server: spec.server, kind: "task", title: spec.task || spec.package + " · " + spec.action, pkg: spec.package || "", action: spec.task || spec.action, term: null, fit: null, es: null, ro: null, host: null, closed: false, queue: "", sending: false, unread: false, built: false, opened: false, lazy: false, note: "" };
     sessions.push(s);
-    show(s);
+    if (quiet && vaultSudo.includes(spec.server)) { s.quiet = true; buildView(s); renderBars(); } else show(s);
     let res;
     try {
       const r = await post("/api/term/task", { ...spec, rows: s.term.rows, cols: s.term.cols });
@@ -333,7 +347,7 @@
       if (r.status === 428 && !retried && spec.task !== "session") {
         drop(s);
         const opened = await openShared(spec.server);
-        return opened.ok ? openTask(spec, true) : opened;
+        return opened.ok ? openTask(spec, quiet, true) : opened;
       }
       if (!r.ok) throw new Error((await r.text()).trim() || r.status);
       res = await r.json();
@@ -344,7 +358,7 @@
     if (!sessions.includes(s)) { post("/api/term/close", { id: res.id }).catch(() => {}); return { ok: false, error: "kapatıldı" }; }
     s.id = res.id; connect(s); renderBars();
     if (active === s && modalOpen()) s.term.focus();
-    return { ok: true, id: res.id };
+    return { ok: true, id: res.id, ...(s.quiet ? { quiet: true } : {}) };
   }
 
   // boş kalan ya da işi biten sekmeyi kaldırır

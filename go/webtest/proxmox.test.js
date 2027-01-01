@@ -1,0 +1,181 @@
+// "Proxmox" sekmesi: VM/CT kartları, güç düğmeleri, silme, Yeni VM penceresi, bölüm önerisi, tamamlama ve KeyLab'a ekleme (js/ui/proxmox.js)
+import test from "node:test";
+import assert from "node:assert/strict";
+import { boot, fixture, NOW } from "./harness.js";
+
+const txt = el => el.textContent.replace(/\s+/g, " ").trim();
+const T = Math.floor(NOW / 1000), PKG = "proxmox", FP = c => "SHA256:" + c.repeat(43), ISO = "local:iso/ubuntu-26.04-live-server-amd64.iso", PUB = "ssh-ed25519 " + "A".repeat(68);
+const G = (id, name, x) => ({ kind: "vm", id, name, target: `${(x && x.kind) || "vm"} ${id} ${name}`, running: true, mine: false, stage: "", cores: 2, memory: 4096, memoryUsed: 1024, disk: 80, uptime: 7200, user: "", ip: "", key: "", hostKey: "", checks: [], ...x });
+const MINE = (id, name, stage, x) => G(id, name, { mine: true, stage, user: "ayse", key: FP("a"), ...x });
+const LIST = [G("101", "<b>eski</b>", { target: "" }), G("102", "dns", { kind: "ct", running: false }), G("103", "dosya"), MINE("105", "kur1", "installing"), MINE("106", "tam1", "finish", { running: false }),
+  MINE("107", "web-1", "ready", { ip: "192.0.2.7", hostKey: FP("h"), checks: [{ id: "partitions", result: "problem", text: "/var <i>" }, { id: "ssh_password", result: "ok", text: "" }, { id: "services", result: "unreadable", text: "" }] }), MINE("109", "eskiweb", "ready", { running: false })];
+const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], guests: LIST, ...x });
+const KEYS = [{ path: "~/.ssh/pve", type: "ED25519", fp: FP("a"), public: PUB }, { path: "~/.ssh/iki", type: "ED25519", fp: FP("b"), public: PUB + "B" }];
+
+async function open(d = {}, { platform = "proxmox-host", failVar = "", lang, home, noTask, vault } = {}) {
+  let n = 0;
+  return boot({ ...(lang ? { lang } : {}), hash: "#s=web1&p=proxmox", overrides: {
+    "/api/server": u => { const s = fixture("server-" + u.searchParams.get("name")); Object.assign(s.server, { platform, os: "linux" }); return s; },
+    ...(home ? { "/api/home": home } : {}),
+    ...(vault ? { "/api/vault": { available: true, exists: true, unlocked: true, retryAfter: 0, idleMin: 15, stored: [], sudo: ["web1"] } } : {}),
+    "/api/proxmox": () => ({ server: "web1", pve: W(), keys: KEYS, action: "ready", ...(typeof d === "function" ? d() : d) }),
+    "/api/vars": (u, o) => { const b = typeof o.body === "string" ? JSON.parse(o.body) : o.body; if (b && b.name === failVar) return { status: 500, body: "yazılamadı" }; return b ? { ok: true } : { vars: [] }; },
+    "/api/server-create": { ok: true },
+    "/api/term/task": () => (noTask ? { status: 409, body: "dolu" } : { id: "k" + (++n), kind: "task", title: "x" }), "/api/term/close": { ok: true }, "/api/term/resize": { ok: true }, "/api/term/input": { ok: true },
+  } });
+}
+const posts = (h, path) => h.calls.filter(c => c.path === path && c.body).map(c => c.body);
+const vars = h => posts(h, "/api/vars").map(b => [b.name.replace("proxmox_", ""), b.action === "set" ? b.value : null]);
+const tasks = h => posts(h, "/api/term/task").map(b => [b.server, b.package, b.action, !!b.approved]);
+const exit = async (h, action, code = 0, server = "web1") => { h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server, pkg: PKG, action, code } })); await h.settle(); };
+const set = (h, sel, v) => { const el = h.$(sel); el.value = v; el.dispatchEvent(new h.win.Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true })); };
+const fill = (h, v) => Object.entries(v).forEach(([k, x]) => set(h, `[data-vmf="${k}"]`, String(x)));
+const parts = h => Object.fromEntries(h.$$("[data-vmp]").map(i => [i.dataset.vmp, Number(i.value)]));
+const msg = h => txt(h.$("#vm-msg"));
+const shown = h => h.$("#vmmodal").classList.contains("open"), termOpen = h => h.$("#termmodal").classList.contains("open");
+const save = async h => { h.$("#vm-body").dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); await h.settle(); };
+const card = (h, id) => h.$(`[data-guest="${id}"]`), acts = (h, id) => [...card(h, id).querySelectorAll("[data-pve]")].map(b => b.dataset.pve);
+const press = async (h, id, act) => { await h.click(card(h, id).querySelector(`[data-pve="${act}"]`)); await h.settle(); };
+const closeTerms = async h => { for (const s of h.win.__esObj) s.emit("exit", "0"); await h.settle(); while (h.$("#term-dock .term-chip-x")) await h.click("#term-dock .term-chip-x"); };
+const openNew = h => h.click('[data-pve="new"]');
+
+test("sekme yalnız Proxmox sunucusunda; açılınca sunucuya bağlanılmaz", async () => {
+  const h = await open(); assert.equal(txt(h.$('#srv-tabs [aria-selected="true"]')), "Proxmox"); assert.equal(h.$$("#tab-proxmox").length, 1); assert.equal(tasks(h).length, 0); assert.deepEqual(h.errors, []); h.close();
+  const g = await open({}, { platform: "generic" }); assert.equal(g.$("#tab-proxmox"), null); assert.equal(g.$("#srv-pve"), null); g.close();
+});
+
+test("kartlar: VM ve CT, duruma göre düğmeler; adı tanınmayan konuğa dokunulmaz; metin kaçışlanır", async () => {
+  const h = await open();
+  assert.equal(h.$$(".vm-grid .vm-card").length, LIST.length);
+  assert.match(txt(card(h, "101")), /^VM<b>eski<\/b>çalışıyor/); assert.deepEqual(acts(h, "101"), []);
+  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start"]); assert.deepEqual(acts(h, "103"), ["reboot", "shutdown", "stop"]);
+  assert.match(txt(card(h, "103")), /2 çekirdek · disk 80 GB bellek 1 \/ 4 GB açılış:/);
+  assert.match(txt(card(h, "105")), /kuruluyor.*Continue with autoinstall/); assert.deepEqual(acts(h, "105"), ["stop"]);
+  assert.match(txt(card(h, "106")), /tamamlanmayı bekliyor/); assert.deepEqual(acts(h, "106"), ["finish", "delete"]);
+  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["reboot", "shutdown", "stop", "add"]);
+  assert.deepEqual(acts(h, "109"), ["start", "delete"]); h.close();
+});
+
+test("güç: soru kartta sorulur, hedef ve işlem yazılır, terminalde e/h istenmez; bitince değişkenler silinir", async () => {
+  const h = await open();
+  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["reboot", "shutdown", "stop"]);
+  for (const [id, op, target, word] of [["103", "shutdown", "vm 103 dosya", "kapatılıyor…"], ["103", "reboot", "vm 103 dosya", "yeniden başlatılıyor…"], ["103", "stop", "vm 103 dosya", "durduruluyor…"], ["102", "start", "ct 102 dns", "başlatılıyor…"]]) {
+    const v = vars(h).length, t = tasks(h).length;
+    await press(h, id, op); if (op !== "start") await press(h, id, "yes");
+    assert.deepEqual(vars(h).slice(v), [["guest", target], ["power", op]]); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, "power", true]]);
+    assert.match(txt(card(h, id)), new RegExp(word)); assert.deepEqual(h.$$(".vm-card [data-pve]").map(b => b.dataset.pve).filter(a => !["add", "open"].includes(a)), [], "iş sürerken başka eylem başlatılamaz"); assert.ok(h.$('[data-pve="read"]').disabled);
+    await exit(h, "power"); assert.deepEqual(vars(h).slice(v + 2), [["guest", null], ["power", null]]); assert.ok(acts(h, id).length);
+    await closeTerms(h);
+  }
+  assert.deepEqual(h.errors, []); h.close();
+});
+
+test("kasadaki parolayla terminal açılmaz; soru sorulursa ya da hata olursa açılır, başarıda sekme kalkar", async () => {
+  const enc = s => Buffer.from(s, "utf8").toString("base64"), last = h => h.win.__esObj.at(-1);
+  const go = async o => { const h = await open({}, o); await h.settle(); await press(h, "102", "start"); return h; };
+  const plain = await go({}); assert.ok(termOpen(plain), "parola kasada değilse terminal açılır"); plain.close();
+  const h = await go({ vault: true }); assert.equal(termOpen(h), false); assert.equal(h.$$("#term-dock .term-chip").length, 1);
+  last(h).emit("data", enc("TASK [motor] ***\r\nok: [web1]\r\n")); h.timers.run(1000); assert.equal(termOpen(h), false);
+  last(h).emit("exit", "0"); await h.settle(); assert.equal(termOpen(h), false); assert.equal(h.$$("#term-dock .term-chip").length, 0); assert.ok(acts(h, "102").includes("start")); assert.deepEqual(h.errors, []); h.close();
+  const bad = await go({ vault: true }); last(bad).emit("exit", "2"); await bad.settle(); assert.ok(termOpen(bad)); bad.close();
+  for (const q of ["sudo parolası kabul edilmedi\r\n\x1b[1mpve sudo parolası: \x1b[0m", "Are you sure (yes/no)?"]) { const g = await go({ vault: true }); last(g).emit("data", enc(q)); assert.equal(termOpen(g), false); g.timers.run(1000); assert.ok(termOpen(g), q); last(g).emit("exit", "0"); await g.settle(); assert.ok(termOpen(g), "açılmış pencere kendiliğinden kapanmaz"); g.close(); }
+  const cut = await go({ vault: true }); last(cut).emit("data", enc("TASK [a:")); last(cut).emit("data", enc(" b]\r\n")); cut.timers.run(1000); assert.equal(termOpen(cut), false, "yarım gelen satır soru sayılmaz");
+  await cut.click("#term-dock .term-chip-x"); await cut.click("#term-dock .term-chip-x"); assert.ok(acts(cut, "102").includes("start"), "görev kapatılınca kart serbest kalır"); cut.close();
+});
+
+test("silme: VM'in adı birebir yazılmadan başlamaz; sunucu adı terminalde sorulur", async () => {
+  const h = await open({}, { vault: true }); await press(h, "109", "delete");
+  const yes = () => card(h, "109").querySelector('[data-pve="yes"]'); assert.ok(yes().disabled);
+  for (const v of ["eski", "Eskiweb", "eskiweb "]) { set(h, "[data-pvename]", v); assert.ok(yes().disabled, v); } yes().dispatchEvent(new h.win.MouseEvent("click", { bubbles: true })); await h.settle(); assert.equal(tasks(h).length, 0);
+  set(h, "[data-pvename]", "eskiweb"); await press(h, "109", "yes"); assert.deepEqual(vars(h), [["guest", "vm 109 eskiweb"]]); assert.deepEqual(tasks(h), [["web1", PKG, "delete", false]]); assert.ok(termOpen(h)); h.close();
+});
+
+test("bölüm önerisi her diskte sığar; küçük diskte tek bölüm önerilir, elle seçim korunur", async () => {
+  const h = await open(); await openNew(h); assert.ok(shown(h));
+  assert.deepEqual(parts(h), { root: 20, var: 35, log: 5, audit: 3, vartmp: 2, home: 5, swap: 2 }); assert.equal(txt(h.$("[data-vmfree]")), "5"); assert.equal(h.$("[data-vmparts]").hidden, false);
+  for (const type of ["docker", "sunucu"]) for (const disk of [11, 12, 20, 29, 30, 45, 59, 60, 61, 79, 80, 120, 500, 2000]) {
+    fill(h, { type, disk }); const p = parts(h), sum = Object.values(p).reduce((a, b) => a + b, 0);
+    for (const k in p) assert.ok(p[k] >= 1 && Number.isInteger(p[k]), `${type} ${disk} ${k}=${p[k]}`); assert.ok(disk - 3 - sum >= 1, `${type} ${disk}`); assert.equal(Number(txt(h.$("[data-vmfree]"))), disk - 3 - sum);
+    assert.equal(h.$('[data-vmf="layout"]').value, disk < 30 ? "tek" : "lvm"); assert.equal(h.$("[data-vmparts]").hidden, disk < 30);
+  }
+  fill(h, { type: "sunucu", disk: 80 }); assert.deepEqual(parts(h), { root: 30, var: 10, log: 5, audit: 3, vartmp: 2, home: 20, swap: 2 });
+  set(h, '[data-vmp="home"]', "24"); assert.equal(txt(h.$("[data-vmfree]")), "1"); await h.click("[data-vmreset]"); assert.equal(parts(h).home, 20);
+  fill(h, { layout: "tek" }); fill(h, { disk: 100 }); assert.equal(h.$('[data-vmf="layout"]').value, "tek"); h.close();
+});
+
+test("Kur: istek en son yazılır, pencere kapanır, kart görünür; hata olunca yazılanlar kalır", async () => {
+  const h = await open(); await openNew(h); assert.equal(h.$('#vmmodal [type="password"]'), null);
+  fill(h, { name: "web2", user: "ali", cores: 4, memory: 8, bridge: "vmbr1", key: FP("b") }); set(h, '[data-vmp="var"]', "36"); await save(h);
+  const spec = `no=108 ad=web2 kullanici=ali tur=docker cekirdek=4 bellek=8 disk=80 depo=local-lvm iso=${ISO} ag=vmbr1 duzen=lvm root=20 var=36 log=5 audit=3 vartmp=2 home=5 swap=2`;
+  assert.deepEqual(vars(h), [["vm_spec", null], ["vm_key", PUB + "B"], ["vm_spec", spec]]); assert.deepEqual(tasks(h), [["web1", PKG, "vm_create", true]]); assert.equal(shown(h), false); assert.ok(termOpen(h), "yeni VM'in parolası terminalde"); assert.match(txt(card(h, "")), /web2açılıyor/);
+  await exit(h, "vm_create", 0, "db1"); assert.ok(card(h, ""), "başka sunucunun işi kartı kaldırmaz");
+  await exit(h, "vm_create", 2); assert.equal(card(h, ""), null); assert.deepEqual(vars(h).slice(3), [["vm_spec", null], ["vm_key", null], ["vm_spec", null], ["vm_key", null]]);
+  await openNew(h); assert.equal(h.$('[data-vmf="name"]').value, "web2"); await h.click("#vm-x"); await exit(h, "vm_create"); await openNew(h); assert.equal(h.$('[data-vmf="name"]').value, ""); h.close();
+});
+
+test("kapasite sınırı yok: 4 GB disk ve dolu depo yalnız uyarır; tek bölümde bölüm alanları gönderilmez", async () => {
+  const h = await open(); await openNew(h); const w = () => txt(h.$("[data-vmwarn]")); assert.equal(w(), "");
+  fill(h, { name: "mini", disk: 4, memory: 1, store: "kucuk" }); assert.match(w(), /5 GB disk.*1,5 GB bellek/); fill(h, { disk: 9 }); assert.match(w(), /boş yerden büyük/); fill(h, { disk: 4 }); await save(h);
+  assert.equal(msg(h), ""); assert.equal(vars(h)[2][1], `no=108 ad=mini kullanici=yonetici tur=docker cekirdek=2 bellek=1 disk=4 depo=kucuk iso=${ISO} ag=vmbr0 duzen=tek`); h.close();
+  const g = await open({ pve: W({ memory: 1, stores: [{ name: "a", free: 3, total: 9 }] }) }); assert.equal(g.$("#vm-stop"), null); await openNew(g); assert.deepEqual(["disk", "memory", "layout"].map(k => g.$(`[data-vmf="${k}"]`).value), ["4", "1", "tek"]); g.close();
+});
+
+test("geçersiz form hiçbir yere yazılmaz", async () => {
+  const h = await open(); await openNew(h);
+  const ok = { name: "web2", user: "ali", cores: 2, memory: 4, disk: 80, store: "local-lvm" };
+  for (const [v, re] of [[{ name: "" }, /VM adı/], [{ name: "Web" }, /VM adı/], [{ name: "a b" }, /VM adı/], [{ name: "a-" }, /VM adı/], [{ name: "dns" }, /zaten var/], [{ user: "root" }, /Kullanıcı adı/], [{ user: "a;b" }, /Kullanıcı adı/], [{ cores: 9 }, /çekirdeği yok/], [{ cores: "1.5" }, /tam sayı/], [{ cores: "" }, /tam sayı/], [{ memory: 0 }, /tam sayı/], [{ disk: -4 }, /tam sayı/], [{ memory: 32 }, /bellek yok/]]) { fill(h, { ...ok, ...v }); await save(h); assert.match(msg(h), re, JSON.stringify(v)); }
+  fill(h, ok); set(h, '[data-vmp="var"]', "40"); await save(h); assert.match(msg(h), /sığmıyor/); set(h, '[data-vmp="var"]', "0"); await save(h); assert.match(msg(h), /tam sayı/);
+  assert.deepEqual([vars(h).length, tasks(h).length], [0, 0]); fill(h, { layout: "tek" }); await save(h); assert.equal(tasks(h).length, 1, "tek bölümde gizli bölüm değerleri denetlenmez"); h.close();
+  const f = await open({}, { failVar: "proxmox_vm_key" }); await openNew(f); fill(f, { name: "web2" }); await save(f); assert.equal(tasks(f).length, 0); assert.match(msg(f), /✖/); assert.ok(shown(f)); assert.equal(vars(f).some(v => v[0] === "vm_spec" && v[1]), false); f.close();
+  const n = await open({}, { noTask: true }); await openNew(n); fill(n, { name: "web2" }); await save(n); assert.ok(shown(n), "eylem başlamadıysa pencere kalır"); assert.equal(card(n, ""), null); n.close();
+});
+
+test("tamamlama yalnız hedefi yazar; KeyLab'a ekleme doğru anahtarla ve boş adla yapılır", async () => {
+  const h = await open(); await press(h, "106", "finish"); assert.deepEqual(vars(h), [["guest", "vm 106 tam1"]]); assert.deepEqual(tasks(h), [["web1", PKG, "vm_finish", true]]);
+  await exit(h, "vm_finish"); assert.deepEqual(vars(h).slice(1), [["guest", null]]); h.close();
+  const add = async home => { const g = await open({}, { home }); await press(g, "107", "add"); const r = posts(g, "/api/server-create"); g.close(); return r; };
+  assert.deepEqual(await add(), [{ name: "web_1", host: "192.0.2.7", user: "ayse", port: "22", os: "", key: "~/.ssh/pve" }]);
+  const H = () => { const x = fixture("home"); x.servers.push({ ...x.servers[0], name: "web_1", host: "192.0.2.99" }); return x; }; assert.equal((await add(H))[0].name, "web_1_2");
+  const K = () => { const x = fixture("home"); x.servers.push({ ...x.servers[0], name: "bizim", host: "192.0.2.7" }); return x; }, g = await open({}, { home: K }); assert.ok(acts(g, "107").includes("open") && !acts(g, "107").includes("add")); g.close();
+  const n = await open({ keys: [KEYS[1]] }); assert.ok(!acts(n, "107").includes("add")); assert.match(txt(card(n, "107")), /bulunamadı/); n.close();
+});
+
+test("engeller: paket yok, okunmadı, bozuk dosya, KVM, küme, ISO; kapasite engel değildir", async () => {
+  const at = async (d, re) => { const h = await open(d); assert.match(txt(h.$("#srv-pve")), re); const r = [!!h.$('[data-pve="read"]'), !!h.$('[data-pve="new"]:not(:disabled)')]; if (h.$("#vm-stop")) assert.ok(h.$('[data-pve="new"]:disabled'), "düğme görünür ama soluk"); h.close(); return r; };
+  assert.deepEqual(await at({ action: "missing", pve: null }, /Paketler sayfasından kurun/), [false, false]); assert.deepEqual(await at({ action: "blocked" }, /okunamaz/), [false, false]); assert.deepEqual(await at({ pve: null }, /Önce "Sunucudan oku"/), [true, false]);
+  await at({ pve: null, error: "<i>x" }, /Son okuma açılamadı: <i>x/); assert.deepEqual(await at({}, /Sanal makineler/), [true, true]);
+  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Download from URL/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ pve: W(x) }, re), [true, false]);
+  assert.deepEqual(await at({ keys: [] }, /Sanal makineler/), [true, true], "anahtar yoksa formda üretilir");
+  const all = await open({ pve: W({ kvm: false, cluster: true, isos: [] }) }); assert.equal(all.$$("#vm-stop li").length, 3); all.close();
+  let n = 0; const h = await open(() => { n++; return {}; }); await h.click('[data-pve="read"]'); await h.settle(); assert.deepEqual(tasks(h), [["web1", PKG, "status", false]]); const was = n; await exit(h, "status"); assert.ok(n > was); h.close();
+});
+
+test("yeni anahtar: önce üretilir, bitince kurulum o anahtarla sürer; üretilmezse VM açılmaz", async () => {
+  let keys = KEYS; const NEW = { path: "~/x/servers/web1/id_ed25519_vm_web2", type: "ED25519", fp: FP("n"), public: PUB + "N" };
+  const made = async (h, code, server = "web1") => { h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server, pkg: "", action: "vm_key", code } })); await h.settle(); await h.settle(); };
+  const h = await open(() => ({ keys })); await openNew(h); assert.equal(h.$('[data-vmf="key"]').value, FP("a"));
+  await made(h, 0); assert.equal(tasks(h).length, 0, "istenmeden biten görev VM açmaz");
+  fill(h, { name: "web2", memory: 3, key: "yeni" }); await save(h); assert.equal(shown(h), false);
+  assert.deepEqual(posts(h, "/api/term/task").map(b => [b.server, b.task, b.key]), [["web1", "vm_key", "web2"]]); assert.deepEqual(vars(h), []);
+  await made(h, 1); assert.ok(shown(h)); assert.match(msg(h), /üretilmedi/); assert.equal(vars(h).length, 0); keys = [...KEYS, NEW]; await made(h, 0); assert.equal(vars(h).length, 0, "başarısız denemeden sonra kendiliğinden sürmez");
+  keys = KEYS; await exit(h, "status"); await save(h); await made(h, 0, "db1"); assert.equal(vars(h).length, 0); await made(h, 0); assert.match(msg(h), /okunamadı/); assert.equal(vars(h).length, 0);
+  await save(h); keys = [...KEYS, NEW]; await made(h, 0);
+  assert.equal(h.$('[data-vmf="key"]').value, FP("n")); assert.equal(h.$('[data-vmf="memory"]').value, "3"); assert.deepEqual(vars(h)[1], ["vm_key", PUB + "N"]); assert.equal(tasks(h).at(-1)[2], "vm_create"); assert.equal(shown(h), false);
+  const n = tasks(h).length; await exit(h, "vm_create", 2); await openNew(h); fill(h, { key: "yeni" }); await save(h); assert.match(msg(h), /zaten var/); assert.equal(tasks(h).length, n); h.close();
+  const g = await open({ keys: [] }, { noTask: true }); await openNew(g); assert.equal(g.$('[data-vmf="key"]').value, "yeni"); fill(g, { name: "web2" }); await save(g); assert.equal(tasks(g).length >= 1, true);
+  await made(g, 0); assert.deepEqual([msg(g), vars(g).length], ["", 0], "terminal açılamadıysa anahtar beklenmez"); g.close();
+});
+
+test("İngilizce: sekmede ve pencerede Türkçe metin kalmaz", async () => {
+  const left = new Set(), scan = h => { h.win.KeyLabI18n.translateTree(); for (const root of [h.$("#srv-pve"), h.$("#vmmodal")]) { const w = h.win.document.createTreeWalker(root, 4); while (w.nextNode()) { const s = w.currentNode.data.trim(); if (/[çğıöşüÇĞİÖŞÜ]|\b(yok|depo|kapal|oku|sunucu|kur|bellek|silinsin)\b/i.test(s) && !w.currentNode.parentElement.closest("code")) left.add(s); } } };
+  const h = await open({}, { lang: "en" }); scan(h);
+  for (const [id, op] of [["103", "reboot"], ["103", "shutdown"], ["103", "stop"], ["109", "delete"]]) { await press(h, id, op); scan(h); await press(h, id, "no"); }
+  await press(h, "103", "reboot"); await press(h, "103", "yes"); scan(h); await exit(h, "power"); await h.click('[data-pve="read"]'); await h.settle(); scan(h); await exit(h, "status"); await openNew(h); scan(h);
+  const made = async code => { h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server: "web1", pkg: "", action: "vm_key", code } })); await h.settle(); await h.settle(); scan(h); };
+  for (const c of [1, 0]) { fill(h, { name: "web2", key: "yeni" }); await save(h); await made(c); }
+  await closeTerms(h); fill(h, { key: FP("a") });
+  for (const v of [{ name: "" }, { name: "dns" }, { name: "web2", user: "root" }, { user: "ali", cores: 0 }, { cores: 9 }, { cores: 2, memory: 99 }, { memory: 1, disk: 4, store: "kucuk", layout: "lvm" }, { disk: 9 }]) { fill(h, v); await save(h); scan(h); }
+  fill(h, { disk: 4, layout: "tek" }); await save(h); assert.ok(card(h, "")); scan(h); h.close();
+  for (const d of [{ action: "missing" }, { action: "blocked" }, { pve: null, error: "x" }, { keys: [] }, { keys: [KEYS[1]] }, ...[{ kvm: false }, { cluster: true }, { isos: [] }, { stores: [] }, { bridges: [] }, { next: "" }, { guests: [], cut: true }].map(x => ({ pve: W(x) }))]) { const g = await open(d, { lang: "en" }); scan(g); g.close(); }
+  assert.deepEqual([...left], []);
+});

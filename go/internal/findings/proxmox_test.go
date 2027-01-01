@@ -1,0 +1,74 @@
+package findings
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func pveState(t *testing.T, body string) string {
+	t.Helper()
+	d := t.TempDir()
+	p := filepath.Join(d, "proxmox", "pve", "out", "pve")
+	if err := os.MkdirAll(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p, ProxmoxFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestLoadProxmox(t *testing.T) {
+	fp, iso := "SHA256:"+strings.Repeat("a", 43), "local:iso/ubuntu-26.04-live-server-amd64.iso"
+	body := `{"schema":1,"read":9,"yeni_alan":{"x":1},"kvm":true,"cores":8,"memory":31,"next":"106",
+	 "stores":[{"name":"local-lvm","free":200,"total":300},{"name":"a b","free":1},{"name":"x,y"},{"name":"eksi","free":-5,"total":9}],
+	 "isos":["` + iso + `","local:iso/../x.iso","local:iso/a b.iso"],"bridges":["vmbr0","--x"],"guests":[
+	 {"kind":"vm","id":"101","name":"<b>eski</b>","running":true,"cores":2,"memory":4096,"memoryUsed":1024,"disk":80,"uptime":90,"target":"vm 1 x","user":"ayse","ip":"192.0.2.9","stage":"ready","checks":[{"id":"services","result":"ok"}]},
+	 {"kind":"ct","id":"102","name":"dns.ev","uptime":-3},
+	 {"kind":"vm","id":"105","name":"web1","running":true,"mine":true,"stage":"ready","user":"ayse","ip":"192.0.2.7","key":"` + fp + `","hostKey":"` + fp + `","checks":[{"id":"partitions","result":"problem","text":"/var"},{"id":"baska","result":"ok"},{"id":"services","result":"<b>"}]},
+	 {"kind":"vm","id":"105","name":"ikinci"},{"kind":"vm","id":"1; id","name":"x"},{"kind":"kvm","id":"107","name":"x"},{"kind":"vm","id":"108","name":"x","mine":true,"stage":"baska"},
+	 {"kind":"vm","id":"109","name":"-x","mine":true,"stage":"finish","user":"Root;","ip":"evil.example","key":"MD5:x"}]}`
+	w, err := LoadProxmox(pveState(t, body), "proxmox", "pve")
+	if err != nil || w == nil || w.Read < 1000 {
+		t.Fatal(w, err)
+	}
+	w.Read = 0
+	want := &Proxmox{KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, ISOs: []string{iso}, Bridges: []string{"vmbr0"}, Guests: []Guest{
+		{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Checks: []PVECheck{}},
+		{Kind: "ct", ID: "102", Name: "dns.ev", Target: "ct 102 dns.ev", Checks: []PVECheck{}},
+		{Kind: "vm", ID: "105", Name: "web1", Target: "vm 105 web1", Running: true, Mine: true, Stage: "ready", User: "ayse", IP: "192.0.2.7", Key: fp, HostKey: fp, Checks: []PVECheck{{"partitions", "problem", "/var"}}},
+		{Kind: "vm", ID: "109", Name: "-x", Mine: true, Stage: "finish", Checks: []PVECheck{}}}}
+	if !reflect.DeepEqual(w, want) {
+		t.Errorf("\ngelen    %+v\nbeklenen %+v", w, want)
+	}
+}
+
+func TestLoadProxmoxEdges(t *testing.T) {
+	if w, err := LoadProxmox(t.TempDir(), "proxmox", "pve"); w != nil || err != nil {
+		t.Error("dosya yokken nil beklenir", w, err)
+	}
+	if _, err := LoadProxmox(t.TempDir(), "proxmox", "../x"); !errors.Is(err, ErrBadArgs) {
+		t.Error("kötü ad", err)
+	}
+	for _, bad := range []string{"", "baska", `{"schema":2}`, `{}`, `{"schema":1,"guests":"x"}`, `{"schema":1,"x":"` + strings.Repeat("a", maxBytes) + `"}`} {
+		if _, err := LoadProxmox(pveState(t, bad), "proxmox", "pve"); !errors.Is(err, ErrProxmoxFile) {
+			t.Errorf("%.30q: %v", bad, err)
+		}
+	}
+	w, err := LoadProxmox(pveState(t, `{"schema":1}`), "proxmox", "pve")
+	if err != nil || w.Stores == nil || w.ISOs == nil || w.Bridges == nil || w.Guests == nil {
+		t.Error("boş listeler null olmamalı", w, err)
+	}
+	many := `{"kind":"vm","id":"100"}`
+	for i := 101; i < 700; i++ {
+		many += `,{"kind":"ct","id":"` + strconv.Itoa(i) + `"}`
+	}
+	if w, err := LoadProxmox(pveState(t, `{"schema":1,"guests":[`+many+`]}`), "proxmox", "pve"); err != nil || len(w.Guests) != maxGuests || !w.Cut {
+		t.Error("sınır", err)
+	}
+}

@@ -1774,7 +1774,23 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 @media (max-width:900px){.fx-cols{grid-template-columns:minmax(0,1fr)}.fx-mid{flex-direction:row}.fx-list{height:260px}}
 
 /* Taslak v2'den: sekme sayaçları, Lynis ölçüm kutuları, "Öne çıkan öneriler" */
-.vm-parts{display:flex;flex-direction:column;gap:8px}
 .vm-stop{margin:6px 0 10px;padding-left:18px;display:flex;flex-direction:column;gap:4px}
-.vm-parts .fw-form{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));padding:10px}
+.vm-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.vm-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md,10px);background:var(--surface-2)}
+.vm-card .vm-name{display:flex;align-items:center;gap:8px;min-width:0}
+.vm-card .vm-name b{overflow-wrap:anywhere;flex:1;min-width:0}
+.vm-card.off .vm-name b{color:var(--muted)}
+.vm-card .app-btns{margin-top:auto}
+.vm-card code{overflow-wrap:anywhere}
+.vm-card ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.vm-card progress{display:block;width:100%;height:5px;margin-top:6px;border:0;border-radius:3px;overflow:hidden;appearance:none;background:var(--border)}
+.vm-card progress::-webkit-progress-bar{background:var(--border)}
+.vm-card progress::-webkit-progress-value{background:var(--accent)}
+.vm-card progress::-moz-progress-bar{background:var(--accent)}
+.vm-ask{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.vm-modal{max-width:640px;display:flex;flex-direction:column;max-height:calc(100vh - 2 * var(--sp-4))}
+.vm-modal .modal-body{overflow:auto;min-height:0}
+.vm-modal .fw-form{padding:0;border:0;grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+.vm-modal select{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md,10px);padding:6px 10px;min-width:0;width:100%}
+.vm-modal details .fw-form{margin-top:10px}
 [hidden]{display:none !important} /* sj-sonu: !important yardımcı sınıfların display bildirimi hidden özniteliğini ezmesin; DOSYANIN SONUNDA kalmalı */
