@@ -25,6 +25,7 @@ async function open({ vault = true, lang, task, stream = {} } = {}) {
   w.fetch = async (u, o) => {
     if (!u.startsWith("/api/console/stream")) return real(u, o);
     h.calls.push({ method: o.method, path: u, body: null });
+    if (stream.hold) await stream.hold;
     if (stream.status) return { ok: false, status: stream.status };
     const wait = []; let more = null, aborted = false;
     h.push = v => { wait.push(v); if (more) { more(); more = null; } };
@@ -68,6 +69,13 @@ test("kasada parola yoksa terminal sorar, ekran gelince küçülür; açılamaya
   await h.click("#term-dock .term-chip-x"); assert.match(txt(h.$("#con-state")), /Ekran kapatıldı/); h.close();
   const g = await open({ vault: false, stream: { status: 502 } }); await press(g, "103"); assert.ok(termShown(g), "neden terminalde"); assert.match(txt(g.$("#con-state")), /nedeni terminalde/); assert.equal(g.rfb.length, 0); assert.equal(paths(g, "/api/term/close").length, 0); g.close();
   const k = await open({ task: { status: 409, body: "okuma yok" } }); await press(k, "103"); assert.match(txt(k.$("#con-state")), /okuma yok/); k.close();
+});
+
+test("parola beklenirken boş ekran gösterilmez; terminal kapatılırsa nedeni söylenir", async () => {
+  let go; const h = await open({ vault: false, stream: { hold: new Promise(r => { go = r; }) } }); await press(h, "103");
+  assert.ok(termShown(h)); assert.equal(shown(h), false); go(); await h.settle(); await h.settle(); assert.equal(termShown(h), false); assert.ok(shown(h)); await h.click("#con-x"); h.close();
+  const g = await open({ vault: false, stream: { hold: new Promise(() => {}) } }); await press(g, "103"); await g.click("#term-tabs .term-chip-x");
+  assert.equal(shown(g), false); assert.match(txt(g.$("#toast")), /sudo parolasını terminale yazın/); assert.deepEqual(g.errors, []); g.close();
 });
 
 test("container konsolu gömülü terminalde açılır", async () => {

@@ -1,7 +1,7 @@
 /* KeyLab — VM ekranı (#conmodal): Proxmox'taki VM'in klavye, fare ve görüntüsü. Görüntüyü noVNC çizer (vendor/novnc, yalnız pencere açılınca
    yüklenir); veri `vm_console` görevinden gelir: /api/console/stream ham akış, /api/console/input sıralı gönderim. Sudo parolası kasada yoksa
-   görevin terminalinde sorulur ve ekran gelince terminal küçülür. Pencere kapanınca görev de biter. Testler: go/webtest/console.test.js */
-import { $ } from "../lib/util.js";
+   görevin terminalinde sorulur: o sırada bu pencere açılmaz (boş ekran "gelmedi" sanılır), görüntü gelince terminalin yerini alır. Pencere kapanınca görev de biter. Testler: go/webtest/console.test.js */
+import { $, toast } from "../lib/util.js";
 
 export const TASK = "vm_console";
 const H = { "X-Requested-With": "sshpocket", "Content-Type": "application/octet-stream" };
@@ -44,7 +44,7 @@ class Channel {
 
 let cur = null; // açık ekran: { server, id, name, installing, task, rfb, abort }
 const term = () => window.KeyLabTerminal;
-const isOpen = () => $("#conmodal").classList.contains("open");
+const isOpen = () => $("#conmodal").classList.contains("open"), reveal = on => $("#conmodal").classList.toggle("open", on);
 
 function state(cls, text) { const el = $("#con-state"); el.className = "term-window-state" + (cls ? " " + cls : ""); el.textContent = text; }
 function paint(live) {
@@ -66,6 +66,7 @@ function ended(c, text) {
   if (cur !== c || c.over) return;
   c.over = true;
   stop(); state("bad", text); paint(false);
+  if (!isOpen()) toast(text);
 }
 
 export async function openConsole(server, guest) {
@@ -74,9 +75,9 @@ export async function openConsole(server, guest) {
   $("#con-title").textContent = `${guest.name} · ${server}`;
   $("#con-screen").replaceChildren();
   state("warn", "bağlanıyor…"); paint(false);
-  $("#conmodal").classList.add("open");
   const t = await term().openTask({ server, task: TASK, guest: guest.id }, true);
   if (cur !== c || c.over) { if (t.ok) term().end(t.id); return; }
+  reveal(!t.ok || !!t.quiet);
   if (!t.ok) return ended(c, "✖ " + t.error);
   c.task = t.id;
   try {
@@ -84,7 +85,7 @@ export async function openConsole(server, guest) {
       fetch("/api/console/stream?id=" + encodeURIComponent(t.id), { method: "POST", headers: H, signal: c.abort.signal })]);
     if (cur !== c || c.over) return;
     if (!res.ok) { c.task = ""; return ended(c, "Ekran açılamadı; nedeni terminalde yazar."); } // görev sekmesi nedeni göstersin diye kalır
-    term().hide(t.id);
+    term().hide(t.id); reveal(true);
     const ch = new Channel(t.id, res.body, c.abort);
     const rfb = c.rfb = new lib.default($("#con-screen"), ch, { credentials: { password: res.headers.get("X-Console-Key") } });
     rfb.scaleViewport = true; rfb.background = "#000";
@@ -95,7 +96,7 @@ export async function openConsole(server, guest) {
   } catch { ended(c, "Ekran açılamadı."); }
 }
 
-function shut() { stop(); cur = null; $("#con-screen").replaceChildren(); $("#conmodal").classList.remove("open"); }
+function shut() { stop(); cur = null; $("#con-screen").replaceChildren(); reveal(false); }
 
 export function initConsole() {
   const act = (id, f) => $(id).addEventListener("click", f), live = f => () => { if (cur && cur.rfb) { f(cur.rfb); cur.rfb.focus(); } };
@@ -105,5 +106,5 @@ export function initConsole() {
   act("#con-yes", live(r => YES.forEach(([sym, code]) => r.sendKey(sym, code))));
   act("#con-again", () => { if (cur) openConsole(cur.server, { id: cur.id, name: cur.name, stage: cur.installing ? "installing" : "" }); });
   // görev sekmesi elle kapatıldı
-  window.addEventListener("keylab:taskclosed", e => { if (e.detail.action === TASK && cur && cur.task === e.detail.id && isOpen()) { cur.task = ""; ended(cur, "Ekran kapatıldı."); } });
+  window.addEventListener("keylab:taskclosed", e => { if (e.detail.action === TASK && cur && cur.task === e.detail.id) { cur.task = ""; ended(cur, !cur.rfb ? "Terminal kapatıldığı için ekran açılmadı. Konsol'a yeniden basıp sudo parolasını terminale yazın." : "Ekran kapatıldı."); } });
 }

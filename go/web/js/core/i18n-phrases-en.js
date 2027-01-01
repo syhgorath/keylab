@@ -297,6 +297,7 @@ window.KeyLabPhrasesEN = {
     "bağlı": "connected",
     "Ekran açılamadı; nedeni terminalde yazar.": "The screen could not be opened; the terminal shows why.",
     "Ekran açılamadı.": "The screen could not be opened.",
+    "Terminal kapatıldığı için ekran açılmadı. Konsol'a yeniden basıp sudo parolasını terminale yazın.": "The screen was not opened because the terminal was closed. Press Console again and type the sudo password in the terminal.",
     "Ekran kapatıldı.": "The screen was closed.",
     "Proxmox ekran parolasını kabul etmedi.": "Proxmox did not accept the screen password.",
     "Ekran bağlantısı bitti. VM kapanmış olabilir.": "The screen connection ended. The VM may have shut down.",
