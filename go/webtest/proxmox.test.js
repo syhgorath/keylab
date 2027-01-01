@@ -10,7 +10,7 @@ const G = (id, name, x) => ({ kind: "vm", id, name, target: `${(x && x.kind) || 
 const MINE = (id, name, stage, x) => G(id, name, { mine: true, stage, user: "ayse", key: FP("a"), ...x });
 const LIST = [G("101", "<b>eski</b>", { target: "" }), G("102", "dns", { kind: "ct", running: false }), G("103", "dosya"), MINE("105", "kur1", "installing"), MINE("106", "tam1", "finish", { running: false }),
   MINE("107", "web-1", "ready", { ip: "192.0.2.7", hostKey: FP("h"), checks: [{ id: "partitions", result: "problem", text: "/var <i>" }, { id: "ssh_password", result: "ok", text: "" }, { id: "services", result: "unreadable", text: "" }] }), MINE("109", "eskiweb", "ready", { running: false })];
-const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], ctStores: [{ name: "local-lvm", free: 500, total: 600 }], templates: [{ name: DEB, ready: false }, { name: UBU, ready: true }], node: { cpu: 13, memory: 32768, memoryUsed: 8192, disk: 90, diskUsed: 85, uptime: 7200, version: "9.1.1" },
+const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], networks: [{ name: "vmbr0", cidr: "192.0.2.5/24", gateway: "192.0.2.1" }, { name: "vmbr1", cidr: "10.9.0.1/16", gateway: "" }], ctStores: [{ name: "local-lvm", free: 500, total: 600 }], templates: [{ name: DEB, ready: false }, { name: UBU, ready: true }], node: { cpu: 13, memory: 32768, memoryUsed: 8192, disk: 90, diskUsed: 85, uptime: 7200, version: "9.1.1" },
   storages: [{ name: "local", type: "dir", active: true, iso: true, free: 9, total: 20 }, { name: "nas", type: "nfs", active: true, iso: true, free: 3, total: 90 }, { name: "eski<b>", type: "cifs", active: false, iso: false, free: 0, total: 0 }],
   tasks: [{ type: "vzdump", id: "101", user: "root@pam", start: T - 60, end: 0, status: "" }, { type: "qmstart", id: "103", user: "root@pam", start: T - 600, end: T - 590, status: "OK" }, { type: "imgcopy", id: "", user: "root@pam", start: T - 700, end: T - 690, status: "bozuk <i>" }, { type: "vzdump", id: "102", user: "x", start: T - 800, end: T - 700, status: "WARNINGS: 1" }], guests: LIST, ...x });
 const KEYS = [{ path: "~/.ssh/pve", type: "ED25519", fp: FP("a"), public: PUB }, { path: "~/.ssh/iki", type: "ED25519", fp: FP("b"), public: PUB + "B" }];
@@ -136,6 +136,13 @@ test("yeni container: sade pencere, istek ve anahtar yazılır, VM penceresiyle 
   await exit(h, "ct_create", 1); assert.deepEqual(vars(h).slice(3), [["ct_spec", null], ["vm_key", null]]);
   await h.click('[data-pve="newct"]'); assert.equal(h.$('[data-vmf="name"]').value, "dns2", "hata olunca yazılanlar kalır"); await h.click("#vm-x"); await closeTerms(h);
   await openNew(h); assert.equal(txt(h.$("#vm-title")), "Yeni VM"); assert.equal(h.$('[data-vmf="name"]').value, ""); assert.ok(h.$('[data-vmf="iso"]')); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("yeni container: sabit IP; geçit köprüden gelir, yanlış adres yazılmaz", async () => {
+  const h = await open(); await h.click('[data-pve="newct"]'); const box = h.$("[data-vmfixed]"); assert.ok(box.hidden); fill(h, { name: "dns2", addr: "fixed" }); assert.equal(box.hidden, false); assert.equal(h.$('[data-vmf="gw"]').value, "192.0.2.1");
+  for (const [v, why] of [[{ ip: "" }, /gibi yazılmalı/], [{ ip: "192.0.2.300" }, /gibi yazılmalı/], [{ ip: "192.0.2.9/31" }, /gibi yazılmalı/], [{ ip: "192.0.2.9 x=1" }, /gibi yazılmalı/], [{ ip: "192.0.2.255" }, /ayrılmış/], [{ ip: "192.0.2.1" }, /geçidi/], [{ ip: "198.51.100.9" }, /geçidi/], [{ ip: "192.0.2.50", gw: "x" }, /geçidi/]]) { fill(h, v); await save(h); assert.match(msg(h), why, JSON.stringify(v)); assert.equal(tasks(h).length, 0); }
+  fill(h, { gw: "192.0.2.1", bridge: "vmbr1" }); assert.equal(h.$('[data-vmf="gw"]').value, "10.9.0.1", "geçidi olmayan köprüde Proxmox'un adresi"); fill(h, { gw: "10.9.0.7", bridge: "vmbr0" }); assert.equal(h.$('[data-vmf="gw"]').value, "10.9.0.7", "elle yazılan kalır");
+  fill(h, { bridge: "vmbr1", ip: " 10.9.3.4 " }); await save(h); assert.match(vars(h).at(-1)[1], / ag=vmbr1 ip=10\.9\.3\.4\/16 gw=10\.9\.0\.7$/); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("yeni container: engeller yalnız onu kapatır; yarım kalan container silinip yeniden açılır", async () => {

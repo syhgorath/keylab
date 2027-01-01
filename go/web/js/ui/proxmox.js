@@ -31,6 +31,16 @@ export function propose(type, disk) {
 }
 export const freeOf = (disk, p) => disk - FIXED - PARTS.reduce((n, [k]) => n + (Number(p[k]) || 0), 0);
 
+// sabit IPv4: { ip (önekli), bad }. Önek yazılmadıysa köprününki kullanılır. Adresin boş olduğuna paket bakar.
+const ipNum = s => (/^\d{1,3}(\.\d{1,3}){3}$/.test(s) && s.split(".").every(x => Number(x) < 256) ? s.split(".").reduce((n, x) => n * 256 + Number(x), 0) : NaN);
+export function fixedAddress(ip, gw, cidr) {
+  const [addr, bits = (cidr || "").split("/")[1] || "24"] = ip.trim().split("/"), a = ipNum(addr), g = ipNum(gw.trim()), len = Number(bits);
+  if (Number.isNaN(a) || !/^\d{1,2}$/.test(bits) || len < 8 || len > 30) return { bad: "Sabit IP 192.168.1.50 ya da 192.168.1.50/24 gibi yazılmalı." };
+  const size = 2 ** (32 - len), base = Math.floor(a / size) * size, usable = n => n > base && n < base + size - 1;
+  if (!usable(a)) return { bad: "Bu adres ağın kendisine ayrılmış; başka bir adres yazın." };
+  return usable(g) && g !== a ? { ip: `${addr}/${len}` } : { bad: "Ağ geçidi aynı ağda başka bir adres olmalı." };
+}
+
 export const isProxmox = s => !!s.valid && (s.platform === "proxmox-host" || s.os === "proxmox");
 
 const CHECK = { partitions: "Bölümler", ssh_password: "SSH yalnız anahtarla", services: "Servisler" };
@@ -267,15 +277,19 @@ export function initProxmox(hooks) {
     modal.classList.add("open");
   }
 
+  const network = name => (data.pve.networks || []).find(n => n.name === name) || { cidr: "", gateway: "" };
+  const gatewayOf = name => network(name).gateway || network(name).cidr.split("/")[0]; // geçidi olmayan köprüde (NAT) geçit Proxmox'un kendisidir
   const ctFormHtml = (w, more) => `<div class="fw-form">
         ${field("Container adı", text("name", 40, "dns"))}
         ${field("Şablon", `<select data-vmf="template">${w.templates.map(t => opt(t.name, t.name.split("_")[0].replace("-standard", "") + (t.ready ? "" : " · indirilecek"), t.name === form.template)).join("")}</select>`, "fw-wide")}
         ${field("Disk (GB)", num("disk", "data-vmf", form.disk))}${field("Bellek (MB)", num("memory", "data-vmf", form.memory))}${field("İşlemci çekirdeği", num("cores", "data-vmf", form.cores))}
+        ${field("Adres", `<select data-vmf="addr">${opt("dhcp", "Otomatik (DHCP)", form.addr === "dhcp")}${opt("fixed", "Sabit IP", form.addr === "fixed")}</select>`, "fw-wide")}
+        <div class="fw-form fw-wide" data-vmfixed>${field("IP adresi", text("ip", 18, "192.168.1.50"))}${field("Ağ geçidi", text("gw", 15, "192.168.1.1"))}</div>
         ${keyField("SSH anahtarı (container'a yalnız bununla girilir)", "Bu container için yeni anahtar üret")}</div>
       <div class="small set-warn" data-vmwarn role="status"></div>
       <details class="set-adv"${more ? " open" : ""}><summary><b>Ayrıntılar</b> <span class="small muted" data-vmsum></span></summary><div class="fw-form">
         ${field("Kullanıcı adı", text("user", 32))}${storeField(w.ctStores)}${bridgeField(w)}</div></details>
-      <div class="small muted">Yeni container'ın parolası terminalde sorulur; konsolda başka bir şey yapmanız gerekmez. Adresini ağdaki DHCP verir, kurulumda internete çıkması gerekebilir. Docker kullanacaksanız VM açın.</div>`;
+      <div class="small muted">Yeni container'ın parolası terminalde sorulur; konsolda başka bir şey yapmanız gerekmez. Sabit IP'yi modeminizin dağıttığı aralığın dışından seçin. Kurulumda internete çıkması gerekebilir. Docker kullanacaksanız VM açın.</div>`;
 
   const vmFormHtml = (w, more) => `<div class="fw-form">
         ${field("VM adı", text("name", 40, "web1"))}
@@ -303,7 +317,8 @@ export function initProxmox(hooks) {
   }
   // formun yazılan değerlere bağlı kısımları
   function follow() {
-    if (!form.ct) {
+    if (form.ct) $("[data-vmfixed]", body).hidden = form.addr !== "fixed";
+    else {
       const free = freeOf(Number(form.disk) || 0, form.parts), el = $("[data-vmfree]", body);
       $("[data-vmparts]", body).hidden = form.layout !== "lvm";
       el.textContent = String(free); el.classList.toggle("set-warn", free < 1);
@@ -324,6 +339,7 @@ export function initProxmox(hooks) {
     if (!USER.test(form.user.trim()) || ["root", "admin"].includes(form.user.trim())) return "Kullanıcı adı küçük harfle başlamalı; root ve admin kullanılamaz.";
     if (![form.cores, form.memory, form.disk, ...(form.layout === "lvm" ? PARTS.map(([k]) => form.parts[k]) : [])].every(whole)) return "Sayılar pozitif tam sayı olmalı.";
     if (w.cores && Number(form.cores) > w.cores) return "Bu sunucuda o kadar işlemci çekirdeği yok.";
+    if (form.ct && form.addr === "fixed") { const { bad } = fixedAddress(form.ip, form.gw, network(form.bridge).cidr); if (bad) return bad; }
     if (form.ct && Number(form.memory) < 64) return "Bellek en az 64 MB olmalı.";
     if (w.memory && Number(form.memory) > (form.ct ? (w.memory + 1) * 1024 - 1 : w.memory)) return "Bu sunucuda o kadar bellek yok.";
     return form.layout === "lvm" && freeOf(Number(form.disk), form.parts) < 1 ? "Bölümler diske sığmıyor: en az 1 GB boş kalmalı. Küçük diskte tek bölüm seçin." : "";
@@ -419,7 +435,7 @@ export function initProxmox(hooks) {
     if (form.key === NEWKEY) return makeKey(form.name.trim());
     if (!key) return undefined;
     const ct = form.ct, [action, name] = ct ? [CREATE_CT, CT_SPEC] : [CREATE, SPEC];
-    const spec = ct ? { no: w.next, ad: form.name, kullanici: form.user, cekirdek: form.cores, bellek: form.memory, disk: form.disk, depo: form.store, sablon: form.template, ag: form.bridge }
+    const spec = ct ? { no: w.next, ad: form.name, kullanici: form.user, cekirdek: form.cores, bellek: form.memory, disk: form.disk, depo: form.store, sablon: form.template, ag: form.bridge, ...(form.addr === "fixed" ? { ip: fixedAddress(form.ip, form.gw, network(form.bridge).cidr).ip, gw: form.gw } : {}) }
       : { no: w.next, ad: form.name, kullanici: form.user, tur: form.type, cekirdek: form.cores, bellek: form.memory, disk: form.disk, depo: form.store, iso: form.iso, ag: form.bridge, duzen: form.layout, ...(form.layout === "lvm" ? Object.fromEntries(PARTS.map(([k]) => [k, form.parts[k]])) : {}) };
     const ok = await start(action, [[name, ""], [KEY, key.public], [name, Object.entries(spec).map(([k, v]) => `${k}=${String(v).trim()}`).join(" ")]], { id: "", name: form.name.trim(), text: "açılıyor…" }, { approved: true });
     if (ok) shut();
@@ -451,13 +467,14 @@ export function initProxmox(hooks) {
   }
   function newCT() {
     const w = data.pve, big = [...w.ctStores].sort((a, b) => b.free - a.free)[0];
-    if (!form || !form.ct) form = { ct: true, name: "", user: "yonetici", cores: 1, memory: 512, disk: Math.max(1, Math.min(8, big.free)), store: "", bridge: "", template: "", key: data.keys.length ? data.keys[0].fp : NEWKEY };
+    if (!form || !form.ct) form = { ct: true, name: "", user: "yonetici", cores: 1, memory: 512, disk: Math.max(1, Math.min(8, big.free)), store: "", bridge: "", template: "", addr: "dhcp", ip: "", gw: "", key: data.keys.length ? data.keys[0].fp : NEWKEY };
     if (!w.templates.some(t => t.name === form.template)) form.template = (w.templates.find(t => t.ready) || w.templates[0]).name;
     showNew(w, w.ctStores, big);
   }
   function showNew(w, stores, big) {
     if (!stores.some(s => s.name === form.store)) form.store = big.name;
     if (!w.bridges.includes(form.bridge)) form.bridge = w.bridges.includes("vmbr0") ? "vmbr0" : w.bridges[0];
+    if (form.ct && !form.gw) form.gw = gatewayOf(form.bridge);
     if (form.key !== NEWKEY && !data.keys.some(k => k.fp === form.key)) form.key = data.keys.length ? data.keys[0].fp : NEWKEY;
     openModal();
     $('[data-vmf="name"]', body).focus();
@@ -468,6 +485,7 @@ export function initProxmox(hooks) {
     if (!form || !d) return;
     if (d.vmp) form.parts[d.vmp] = e.target.value;
     else if (d.vmf) {
+      if (form.ct && d.vmf === "bridge" && form.gw === gatewayOf(form.bridge)) form.gw = $('[data-vmf="gw"]', body).value = gatewayOf(e.target.value); // elle yazılan geçide dokunulmaz
       form[d.vmf] = e.target.value;
       if (d.vmf === "layout") form.picked = true;
       if (d.vmf === "type" || d.vmf === "disk") suggest();
