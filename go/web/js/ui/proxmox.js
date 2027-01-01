@@ -1,4 +1,4 @@
-/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, boyut, snapshot'lar, yedekler, silme, "Yeni VM" ve "Yeni container" penceresi
+/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: genel bakış (kullanım, depolar, son görevler, ISO indirme), sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, boyut, snapshot'lar, yedekler, silme, "Yeni VM" ve "Yeni container" penceresi
    (#vmmodal), kurulumu tamamlama ve kurulan VM'i sunucu listesine ekleme. Veri `proxmox` paketinin son okumasıdır; sekme açılınca sunucuya
    bağlanılmaz. Değerler sunucudan ve VM'lerin içinden gelir: hepsi kaçışlanır. Asıl denetim pakettedir. Yeni konuğun parolası yalnız terminalde
    sorulur, buraya hiç gelmez. Testler: go/webtest/proxmox.test.js */
@@ -7,10 +7,10 @@ import { appState } from "../state.js";
 import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download";
 export const PVE_TAB = PKG;
-const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL] }; // eylem bitince silinen değişkenler
+const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso";
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -58,6 +58,10 @@ const BACKS = {
   [OVER]: ["Üstüne yaz", "geri yükleniyor…", "Yedek bunun üstüne yazılsın mı?", "Şimdiki diskleri ve snapshot'ları silinir, yerine yedektekiler gelir; geri alınamaz. Terminalde Proxmox sunucusunun adı sorulur.", true],
   [UNBACK]: ["Yedeği sil", "yedek siliniyor…", "Yedek silinsin mi?", "Yedek depodan silinir; geri alınamaz. Terminalde Proxmox sunucusunun adı sorulur.", true],
 };
+const UBUNTUS = ["26.04", "24.04"], ISO_ROOM = 4; // indirilebilen Ubuntu sürümleri; paketin istediği en az boş yer (GB)
+// Proxmox'un görev türleri; listede olmayan kendi adıyla yazılır
+const TASKS = { vzdump: "Yedek alma", download: "İndirme", vncproxy: "Konsol", vncshell: "Sunucu konsolu", aptupdate: "Paket listesi yenileme", startall: "Toplu başlatma", stopall: "Toplu kapatma", imgdel: "Dosya silme", resize: "Disk büyütme",
+  ...Object.fromEntries(Object.entries({ create: "Oluşturma", start: "Başlatma", stop: "Zorla durdurma", shutdown: "Kapatma", reboot: "Yeniden başlatma", destroy: "Silme", snapshot: "Snapshot alma", rollback: "Snapshot'a dönme", delsnapshot: "Snapshot silme", restore: "Geri yükleme", config: "Ayar değişikliği", migrate: "Taşıma" }).flatMap(([k, v]) => [["qm" + k, v], ["vz" + k, v]])) };
 const SNAPNAME = /^[A-Za-z][A-Za-z0-9_-]{1,39}$/, SNAPOWN = ["current", "pending", "vzdump"]; // Proxmox'un kendi adları
 const two = n => String(n).padStart(2, "0");
 const stamp = d => `once-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
@@ -73,7 +77,7 @@ export function initProxmox(hooks) {
   const modal = $("#vmmodal"), body = $("#vm-body");
   let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
   let making = ""; // anahtarı üretilen VM'in adı
-  let ask = null; // karttaki soru: { id, op, snap, vol, store, size } (op: güç işlemi, "resize", "delete", snapshot ya da yedek işi; size: yazılan boyutlar; id "": silinmiş konuğun yedeği)
+  let ask = null; // karttaki soru: { id, op, snap, vol, store, size, ver } (op: güç işlemi, "resize", "delete", snapshot ya da yedek işi; size: yazılan boyutlar; id "": silinmiş konuğun yedeği ya da ISO indirme, ver: Ubuntu sürümü)
   const unfolded = new Set(); // açık snapshot ve yedek listeleri: yeniden çizilince açık kalır
   let work = null; // süren eylem: { action, id, text } (id "" ise yeni VM)
 
@@ -176,6 +180,34 @@ export function initProxmox(hooks) {
       ${ask && ask.id === g.id && can ? "" : snapsHtml(g, can && !work) + backupsHtml(g, can && !work)}
       ${on ? (g.running && g.kind === "vm" && work.action === FINISH ? `<div class="app-btns">${btn("console", "Konsol")}</div>` : "") : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
   }
+  /* ---- genel bakış ---- */
+  const meter = (label, value, used, total) => `<div class="pve-meter small"><div>${label} <span class="muted">${value}</span></div><progress max="${esc(total || 1)}" value="${esc(Math.min(used, total || 1))}"${total && used / total >= 0.9 ? ' class="full"' : ""}></progress></div>`;
+  const isoStores = w => (w.storages || []).filter(s => s.iso).sort((a, b) => b.free - a.free);
+
+  function isosHtml(w, can) {
+    const stores = isoStores(w), asking = can && ask && ask.op === GETISO, on = work && work.action === GETISO;
+    return `<details class="vm-snaps small" data-fold="isos"${unfolded.has("isos") || !w.isos.length || asking || on ? " open" : ""}><summary>Ubuntu Server ISO'ları <b>${w.isos.length}</b>${on ? ` ${badge("info", work.text)}` : ""}</summary>${w.isos.length ? `<ul>${w.isos.map(i => `<li><code>${esc(i)}</code></li>`).join("")}</ul>` : ""}
+      ${asking ? `<div class="vm-ask"><b>Ubuntu Server ISO'su indirilsin mi?</b><label class="small"><span class="muted">Sürüm</span> <select data-pvever>${UBUNTUS.map(v => opt(v, `Ubuntu ${v}`, v === ask.ver)).join("")}</select></label>
+        <label class="small"><span class="muted">Depo</span> <select data-pvestore>${stores.map(s => opt(s.name, `${s.name} · ${s.free} GB`, s.name === ask.store)).join("")}</select></label>
+        <div class="small muted">3-4 GB, releases.ubuntu.com'dan doğrudan Proxmox sunucusuna iner ve özeti doğrulanır. Bitene kadar KeyLab'ı kapatmayın.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">İndir</button>${btn("no", "Vazgeç")}</div></div>`
+      : !can || work ? "" : stores.length ? btn(GETISO, "ISO indir") : '<div class="muted">ISO tutabilen etkin depo yok. Proxmox\'ta Datacenter > Storage altında bir deponun Content listesine ISO image ekleyin.</div>'}</details>`;
+  }
+
+  function taskHtml(t) {
+    const state = !t.status ? ["info", "sürüyor"] : t.status === "OK" ? ["ok", "✔"] : t.status.startsWith("WARNINGS") ? ["warn", "uyarı"] : ["warn", "hata"];
+    return `<li>${badge(state[0], state[1])} <span>${esc(TASKS[t.type] || t.type)}</span>${t.id ? ` <span class="mono">${esc(t.id)}</span>` : ""} <span class="muted">${when(t.start)}</span> <span class="muted">${esc(t.user)}</span>${state[1] === "hata" ? `<div><code>${esc(t.status)}</code></div>` : ""}</li>`;
+  }
+
+  function overviewHtml(w, can) {
+    const n = w.node, all = w.storages || [], tasks = w.tasks || [], failed = tasks.filter(t => t.status && t.status !== "OK" && !t.status.startsWith("WARNINGS")).length;
+    return `<section class="card pve-over"><div class="card-head"><h2>Genel bakış</h2><div class="spacer"></div>${n ? `<span class="small muted">Proxmox VE ${esc(n.version)}</span>${n.uptime ? ` <span class="small muted"><span>açılış:</span> ${when(w.read - n.uptime)}</span>` : ""}` : ""}</div>
+      <div class="card-body">${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
+        ${all.length ? `<h3 class="small muted">Depolar</h3><div class="pve-meters">${all.filter(s => s.active).map(s => meter(`<code>${esc(s.name)}</code>`, `${esc(s.type)} · ${esc(s.total - s.free)} / ${esc(s.total)} GB`, s.total - s.free, s.total)).join("")}</div>` : ""}
+        ${all.filter(s => !s.active).map(s => `<div class="small set-warn"><code>${esc(s.name)}</code> <span>deposu etkin değil.</span></div>`).join("")}
+        ${isosHtml(w, can)}
+        ${tasks.length ? `<details class="vm-snaps small" data-fold="tasks"${unfolded.has("tasks") ? " open" : ""}><summary>Son görevler <b>${tasks.length}</b>${failed ? ` ${badge("warn", `<span>hatalı:</span> ${failed}`)}` : ""}</summary><ul>${tasks.map(taskHtml).join("")}</ul></details>` : ""}</div></section>`;
+  }
+
   const newCard = () => `<li class="vm-card" data-guest=""><div class="vm-name"><span class="tag">${work.action === CREATE_CT ? "CT" : "VM"}</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">${work.action === CREATE_CT ? "Container'ın parolasını terminalde belirleyin; gerisi kendiliğinden kurulur." : "VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar."}</div></li>`;
 
   // Yeni VM'i engelleyen her şey; boşsa açılabilir. Kapasite engel değildir, pencerede uyarı olarak yazılır.
@@ -183,7 +215,7 @@ export function initProxmox(hooks) {
     !w.kvm && "Bu Proxmox'ta donanım sanallaştırması (KVM) kapalı. Proxmox'un kendisi bir VM ise dış tarafta iç içe sanallaştırmayı açın.",
     w.cluster && "Bu Proxmox bir kümenin parçası; yeni VM yalnız tek sunuculu Proxmox'ta açılır.",
     !w.stores.length && "VM diski tutabilen etkin depo yok.",
-    !w.isos.length && "Ubuntu Server ISO'su yok. Proxmox ekranında local > ISO Images > Download from URL ile Ubuntu live-server amd64 ISO'sunu ekleyin, sonra \"Sunucudan oku\" deyin.",
+    !w.isos.length && "Ubuntu Server ISO'su yok. Genel bakış bölümünde \"ISO indir\" deyin.",
     !w.bridges.length && "Ağ köprüsü yok.",
     !w.next && "Boş VM numarası okunamadı.",
   ].filter(Boolean);
@@ -202,8 +234,8 @@ export function initProxmox(hooks) {
     const w = data.pve, ready = data.action === "ready", can = ready && !!w, stop = can ? blockers(w) : [], ctStop = can ? ctBlockers(w) : [], guests = w ? w.guests : [];
     const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
-    if (ask && !(ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
-    box.innerHTML = `<section class="card"><div class="card-head"><h2>Sanal makineler ve container'lar</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
+    if (ask && ask.op !== GETISO && !(ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
+    box.innerHTML = `${w ? overviewHtml(w, can) : ""}<section class="card"><div class="card-head"><h2>Sanal makineler ve container'lar</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
         ${ready ? `<button type="button" class="btn sm" data-pve="read"${work ? " disabled" : ""}>${work && work.action === READ ? "okunuyor…" : "Sunucudan oku"}</button>` : ""}${can ? `<button type="button" class="btn sm primary" data-pve="new"${stop.length ? ' disabled aria-describedby="vm-stop"' : work ? " disabled" : ""}>+ Yeni VM</button> <button type="button" class="btn sm primary" data-pve="newct"${ctStop.length ? ' disabled aria-describedby="ct-stop"' : work ? " disabled" : ""}>+ Yeni container</button>` : ""}</div>
       <div class="card-body">${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}
         ${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}
@@ -452,6 +484,7 @@ export function initProxmox(hooks) {
     if (!box || !ask || !box.contains(e.target)) return;
     if (e.target.matches("[data-pvesnap]")) ask.snap = e.target.value.trim();
     if (e.target.matches("[data-pvesize]")) ask.size[e.target.dataset.pvesize] = e.target.value;
+    if (e.target.matches("[data-pvever]")) ask.ver = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
     if (!e.target.matches("[data-pvename]")) return;
     $('[data-pve="yes"]', e.target.closest("li")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
@@ -469,6 +502,12 @@ export function initProxmox(hooks) {
       ask = { id, op: act, vol: row ? row.dataset.vol : "" };
       ask.store = (storesFor(act, dump())[0] || {}).name;
       unfolded.add(g ? "back:" + id : "orphans"); paint(); $(".vm-ask [data-pve=no]", box).focus(); return;
+    }
+    if (act === GETISO) { ask = { id: "", op: act, ver: UBUNTUS[0], store: isoStores(data.pve)[0].name }; paint(); $("[data-pvever]", box).focus(); return; }
+    if (act === "yes" && ask && ask.op === GETISO) {
+      const room = isoStores(data.pve).find(s => s.name === ask.store).free >= ISO_ROOM;
+      note(room ? "" : "Bu depoda yer yetmiyor: ISO için en az 4 GB boş yer gerekir.");
+      return void (room && start(GETISO, [[ISOVER, ask.ver], [STORE, ask.store]], { id: null, text: "indiriliyor…" }, IN_APP));
     }
     if (act === "yes" && ask && BACKS[ask.op]) return backup(g);
     if (!g) return;
