@@ -95,7 +95,7 @@
     if (active) {
       const add = document.createElement("button"); add.type = "button"; add.className = "term-chip-add"; add.textContent = "+";
       const addTip = tr("term_add", "Bu sunucuda yeni terminal aç"); add.title = addTip; add.setAttribute("aria-label", addTip + ": " + active.server);
-      add.disabled = sessions.length >= MAX;
+      add.disabled = full();
       add.addEventListener("click", () => open(active.server));
       els.push(add);
     }
@@ -307,9 +307,10 @@
   // ct: Proxmox container numarası; kabuk yerine onun konsolu açılır
   async function open(server, ct) {
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { alert(tr("term_lib_missing", "xterm.js yüklenemedi.")); return; }
-    if (sessions.length >= MAX) {
+    if (full()) {
       const s0 = active || sessions[0]; show(s0); const m = tr("term_max", "En fazla 4 terminal oturumu açık olabilir; birini kapatın."); setNote(m); setTimeout(() => { if ($("#term-note").textContent === m) setNote(s0.note || ""); }, 4000); return;
     }
+    makeRoom();
     const s = { id: "", server, term: null, fit: null, es: null, ro: null, host: null, closed: false, queue: "", sending: false, unread: false, built: false, opened: false, lazy: false, note: "" };
     sessions.push(s);
     show(s);
@@ -335,11 +336,12 @@
   // başarıyla biterse sekme kendiliğinden kapanır.
   async function openTask(spec, quiet, retried) {
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { const m = tr("term_lib_missing", "xterm.js yüklenemedi."); alert(m); return { ok: false, error: m }; }
-    if (sessions.length >= MAX) {
+    if (full()) {
       const m = tr("term_max", "En fazla 4 terminal oturumu açık olabilir; birini kapatın.");
       const s0 = active || sessions[0]; show(s0); setNote(m); setTimeout(() => { if ($("#term-note").textContent === m) setNote(s0.note || ""); }, 4000);
       return { ok: false, error: m };
     }
+    makeRoom();
     // paket eylemi { package, action } ya da sunucu görevi { task } (pkg boş)
     const s = { id: "", server: spec.server, kind: "task", title: spec.task || spec.package + " · " + spec.action, pkg: spec.package || "", action: spec.task || spec.action, term: null, fit: null, es: null, ro: null, host: null, closed: false, queue: "", sending: false, unread: false, built: false, opened: false, lazy: false, note: "" };
     sessions.push(s);
@@ -363,6 +365,15 @@
     s.id = res.id; connect(s); renderBars();
     if (active === s && modalOpen()) s.term.focus();
     return { ok: true, id: res.id, ...(s.quiet ? { quiet: true } : {}) };
+  }
+
+  // başarıyla bitmiş en eski görev: yer gerekince sekmesi kapanır (çıktısı günlükte durur). Hatayla biten, çalışan ve elle açılan terminal kalır
+  function spent() { return sessions.find(x => x.kind === "task" && x.closed && x.code === 0); }
+  function full() { return sessions.length >= MAX && !spent(); }
+  function makeRoom() {
+    const s = sessions.length >= MAX && spent(); if (!s) return;
+    disposeSession(s, false); sessions = sessions.filter(x => x !== s);
+    if (active === s) { active = null; modal().classList.remove("open"); setNote(""); }
   }
 
   // boş kalan ya da işi biten sekmeyi kaldırır
