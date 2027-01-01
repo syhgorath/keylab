@@ -14,7 +14,7 @@ const (
 	ProxmoxFile   = "proxmox.json"
 	proxmoxSchema = 1
 	maxGuests     = 500
-	maxPVEOpts    = 200 // depo, ISO, köprü
+	maxPVEOpts    = 200 // depo, ISO, köprü, konuk başına snapshot
 )
 
 var (
@@ -23,6 +23,7 @@ var (
 	pveBridgeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,14}$`)
 	pveIDRe     = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
 	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
+	pveSnapRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
@@ -41,25 +42,33 @@ type PVECheck struct {
 	Text   string `json:"text"`
 }
 
-// Guest: bir VM ya da container. Target boş değilse güç, tamamlama ve silme eylemlerinin hedefidir ("vm 105 web1").
+type PVESnapshot struct {
+	Name  string `json:"name"`
+	Time  int64  `json:"time"`  // Unix sn
+	RAM   bool   `json:"ram"`   // belleği de kayıtlı
+	Ready bool   `json:"ready"` // yarım kalmamış
+}
+
+// Guest: bir VM ya da container. Target boş değilse güç, tamamlama, snapshot ve silme eylemlerinin hedefidir ("vm 105 web1").
 type Guest struct {
-	Kind       string     `json:"kind"` // vm | ct
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Target     string     `json:"target"`
-	Running    bool       `json:"running"`
-	Mine       bool       `json:"mine"`  // KeyLab açtı
-	Stage      string     `json:"stage"` // yalnız Mine: installing | finish | ready
-	Cores      int64      `json:"cores"`
-	Memory     int64      `json:"memory"` // MB
-	MemoryUsed int64      `json:"memoryUsed"`
-	Disk       int64      `json:"disk"`   // GB
-	Uptime     int64      `json:"uptime"` // sn
-	User       string     `json:"user"`
-	IP         string     `json:"ip"`
-	Key        string     `json:"key"`     // VM'e konan SSH anahtarının parmak izi
-	HostKey    string     `json:"hostKey"` // sunucu anahtarının parmak izi
-	Checks     []PVECheck `json:"checks"`
+	Kind       string        `json:"kind"` // vm | ct
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Target     string        `json:"target"`
+	Running    bool          `json:"running"`
+	Mine       bool          `json:"mine"`  // KeyLab açtı
+	Stage      string        `json:"stage"` // yalnız Mine: installing | finish | ready
+	Cores      int64         `json:"cores"`
+	Memory     int64         `json:"memory"` // MB
+	MemoryUsed int64         `json:"memoryUsed"`
+	Disk       int64         `json:"disk"`   // GB
+	Uptime     int64         `json:"uptime"` // sn
+	User       string        `json:"user"`
+	IP         string        `json:"ip"`
+	Key        string        `json:"key"`     // VM'e konan SSH anahtarının parmak izi
+	HostKey    string        `json:"hostKey"` // sunucu anahtarının parmak izi
+	Checks     []PVECheck    `json:"checks"`
+	Snapshots  []PVESnapshot `json:"snapshots"`
 }
 
 type Proxmox struct {
@@ -154,6 +163,10 @@ func (g *Guest) clean() bool {
 			*k = ""
 		}
 	}
+	g.Snapshots = keep(g.Snapshots, maxPVEOpts, func(s *PVESnapshot) bool {
+		s.Time = max(0, s.Time)
+		return pveSnapRe.MatchString(s.Name)
+	})
 	g.Checks = keep(g.Checks, 10, func(c *PVECheck) bool {
 		c.Text = clip(c.Text, 200)
 		return oneOf(c.ID, "partitions ssh_password services") && oneOf(c.Result, "ok problem unreadable")

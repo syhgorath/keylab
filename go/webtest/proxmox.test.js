@@ -34,7 +34,7 @@ const parts = h => Object.fromEntries(h.$$("[data-vmp]").map(i => [i.dataset.vmp
 const msg = h => txt(h.$("#vm-msg"));
 const shown = h => h.$("#vmmodal").classList.contains("open"), termOpen = h => h.$("#termmodal").classList.contains("open");
 const save = async h => { h.$("#vm-body").dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); await h.settle(); };
-const card = (h, id) => h.$(`[data-guest="${id}"]`), acts = (h, id) => [...card(h, id).querySelectorAll("[data-pve]")].map(b => b.dataset.pve);
+const card = (h, id) => h.$(`[data-guest="${id}"]`), acts = (h, id) => [...card(h, id).querySelectorAll("[data-pve]")].filter(b => !b.closest(".vm-snaps")).map(b => b.dataset.pve);
 const press = async (h, id, act) => { await h.click(card(h, id).querySelector(`[data-pve="${act}"]`)); await h.settle(); };
 const closeTerms = async h => { for (const s of h.win.__esObj) s.emit("exit", "0"); await h.settle(); while (h.$("#term-dock .term-chip-x")) await h.click("#term-dock .term-chip-x"); };
 const openNew = h => h.click('[data-pve="new"]');
@@ -81,6 +81,20 @@ test("kasadaki parolayla terminal açılmaz; soru sorulursa ya da hata olursa a�
   for (const q of ["sudo parolası kabul edilmedi\r\n\x1b[1mpve sudo parolası: \x1b[0m", "Are you sure (yes/no)?"]) { const g = await go({ vault: true }); last(g).emit("data", enc(q)); assert.equal(termOpen(g), false); g.timers.run(1000); assert.ok(termOpen(g), q); last(g).emit("exit", "0"); await g.settle(); assert.ok(termOpen(g), "açılmış pencere kendiliğinden kapanmaz"); g.close(); }
   const cut = await go({ vault: true }); last(cut).emit("data", enc("TASK [a:")); last(cut).emit("data", enc(" b]\r\n")); cut.timers.run(1000); assert.equal(termOpen(cut), false, "yarım gelen satır soru sayılmaz");
   await cut.click("#term-dock .term-chip-x"); await cut.click("#term-dock .term-chip-x"); assert.ok(acts(cut, "102").includes("start"), "görev kapatılınca kart serbest kalır"); cut.close();
+});
+
+test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", async () => {
+  const snapshots = [{ name: "son", time: T - 3600, ram: true, ready: true }, { name: "yarim", time: 0, ram: false, ready: false }], guests = LIST.map(g => (g.id === "103" ? { ...g, snapshots } : g));
+  const h = await open({ pve: W({ guests }) }, { vault: true }), box = id => card(h, id).querySelector(".vm-snaps"), ops = (id, s) => [...box(id).querySelectorAll(s + " [data-pve]")].map(b => b.dataset.pve);
+  assert.match(txt(box("103")), /Snapshot'lar 2.*son 1 sa bellek dahil.*yarim yarım kalmış/); assert.deepEqual(ops("103", '[data-snap="son"]'), ["snapshot_rollback", "snapshot_delete"]); assert.deepEqual(ops("103", '[data-snap="yarim"]'), ["snapshot_delete"]);
+  assert.equal(box("101"), null, "adı tanınmayan"); for (const id of ["105", "106"]) assert.equal(box(id), null, "kurulumu bitmemiş"); assert.ok(box("102") && box("107"));
+  await press(h, "103", "snapshot"); assert.match(h.$("[data-pvesnap]").value, /^once-\d{8}-\d{4}$/);
+  for (const bad of ["", "a", "1a", "a b", "--start", "çay", "Current", "son"]) { set(h, "[data-pvesnap]", bad); await press(h, "103", "yes"); assert.ok(txt(h.$("[data-pvemsg]")), bad); assert.equal(tasks(h).length, 0, bad); }
+  set(h, "[data-pvesnap]", "yeni_1"); await press(h, "103", "yes"); assert.deepEqual(vars(h), [["guest", "vm 103 dosya"], ["snapshot", "yeni_1"]]); assert.deepEqual(tasks(h), [["web1", PKG, "snapshot", true]]); assert.equal(termOpen(h), false); assert.match(txt(card(h, "103")), /snapshot alınıyor…/); assert.deepEqual(ops("103", ""), []);
+  await exit(h, "snapshot"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["snapshot", null]]); assert.ok(box("103").open, "liste açık kalır"); await closeTerms(h);
+  await press(h, "103", "snapshot_delete"); assert.match(txt(card(h, "103")), /Snapshot silinsin mi\?\s*son/); await press(h, "103", "no"); assert.equal(tasks(h).length, 1);
+  await press(h, "103", "snapshot_delete"); await press(h, "103", "yes"); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_delete", true]); await exit(h, "snapshot_delete"); await closeTerms(h);
+  await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("silme: VM'in adı birebir yazılmadan başlamaz; sunucu adı terminalde sorulur", async () => {

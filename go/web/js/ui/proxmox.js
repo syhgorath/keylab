@@ -1,4 +1,4 @@
-/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, silme, "Yeni VM" penceresi
+/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, snapshot'lar, silme, "Yeni VM" penceresi
    (#vmmodal), kurulumu tamamlama ve kurulan VM'i sunucu listesine ekleme. Veri `proxmox` paketinin son okumasıdır; sekme açılınca sunucuya
    bağlanılmaz. Değerler sunucudan ve VM'lerin içinden gelir: hepsi kaçışlanır. Asıl denetim pakettedir. Yeni VM'in parolası yalnız terminalde
    sorulur, buraya hiç gelmez. Testler: go/webtest/proxmox.test.js */
@@ -6,10 +6,10 @@ import { $, $$, esc, json, ago, toast } from "../lib/util.js";
 import { appState } from "../state.js";
 import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 
-const PKG = "proxmox", READ = "status", POWER = "power", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete";
+const PKG = "proxmox", READ = "status", POWER = "power", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
 export const PVE_TAB = PKG;
-const SPEC = "proxmox_vm_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power";
-const USES = { [POWER]: [GUEST, OP], [CREATE]: [SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST] }; // eylem bitince silinen değişkenler
+const SPEC = "proxmox_vm_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SNAPVAR = "proxmox_snapshot";
+const USES = { [POWER]: [GUEST, OP], [CREATE]: [SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -42,6 +42,16 @@ const OPS = {
   stop: ["Zorla durdur", "durduruluyor…", "Zorla durdurulsun mu?", "Fişi çekmek gibidir: kaydedilmemiş veri kaybolabilir. Yalnız Kapat işe yaramazsa kullanın."],
 };
 
+// snapshot işi: [düğme, sürerken, soru, açıklama]
+const SNAPS = {
+  [SNAP]: ["Snapshot al", "snapshot alınıyor…", "Snapshot alınsın mı?", "Disklerin ve ayarların şu anki hâli saklanır; konuk kapanmaz, bellek kaydedilmez. Yedek değildir: aynı depoda durur."],
+  [BACK]: ["Geri dön", "geri dönülüyor…", "Bu snapshot'a dönülsün mü?", "Snapshot'tan sonra yapılan her değişiklik silinir; geri alınamaz. Çalışıyorsa durdurulur, dönüş bitince yeniden başlatılır. Terminalde Proxmox sunucusunun adı sorulur."],
+  [UNSNAP]: ["Snapshot'ı sil", "snapshot siliniyor…", "Snapshot silinsin mi?", "Şimdiki hâli değişmez; yalnız o ana bir daha dönülemez."],
+};
+const SNAPNAME = /^[A-Za-z][A-Za-z0-9_-]{1,39}$/, SNAPOWN = ["current", "pending", "vzdump"]; // Proxmox'un kendi adları
+const two = n => String(n).padStart(2, "0");
+const stamp = d => `once-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+
 // VM adı → KeyLab sunucu adı (küçük harfle başlar; tire yerine alt çizgi)
 export const serverName = vm => { const n = vm.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); return (/^[a-z]/.test(n) ? n : "vm_" + n).slice(0, 40); };
 const gb = mb => String(Math.round(mb / 102.4) / 10);
@@ -53,7 +63,8 @@ export function initProxmox(hooks) {
   const modal = $("#vmmodal"), body = $("#vm-body");
   let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
   let making = ""; // anahtarı üretilen VM'in adı
-  let ask = null; // karttaki soru: { id, op } (op: güç işlemi ya da "delete")
+  let ask = null; // karttaki soru: { id, op, snap } (op: güç işlemi, "delete" ya da snapshot işi; snap: snapshot'ın adı)
+  const unfolded = new Set(); // snapshot listesi açık kartlar: kart yeniden çizilince açık kalır
   let work = null; // süren eylem: { action, id, text } (id "" ise yeni VM)
 
   let cleaning = null;
@@ -66,6 +77,11 @@ export function initProxmox(hooks) {
 
   /* ---- kartlar ---- */
   function askHtml(g) {
+    if (SNAPS[ask.op]) {
+      const [label, , question, note] = SNAPS[ask.op];
+      return `<div class="vm-ask"><b>${question}</b>${ask.op === SNAP ? `<input type="text" data-pvesnap aria-label="Snapshot'ın adı" value="${esc(ask.snap)}" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false">` : `<code>${esc(ask.snap)}</code>`}
+        <div class="small muted">${note}</div><div class="app-btns"><button type="button" class="btn sm ${ask.op === SNAP ? "primary" : "dangerbtn"}" data-pve="yes">${label}</button>${btn("no", "Vazgeç")}</div></div>`;
+    }
     const del = ask.op === "delete", [label, , question, note] = del ? ["Sil", "", "Silinsin mi?", "Diskleri ve snapshot'ları da silinir; geri alınamaz. Onaylamak için VM'in adını yazın; terminalde ayrıca Proxmox sunucusunun adı sorulur."] : OPS[ask.op];
     return `<div class="vm-ask"><b>${question}</b><div class="small muted">${note}</div>${del && known(g) ? '<div class="small muted">KeyLab\'daki sunucu kaydı silinmez; onu ayrıca silin.</div>' : ""}
       ${del ? `<input type="text" data-pvename aria-label="VM'in adı" placeholder="${esc(g.name)}" autocomplete="off" autocapitalize="off" spellcheck="false">` : ""}
@@ -87,6 +103,14 @@ export function initProxmox(hooks) {
     return out.length ? `<div class="app-btns">${out.join("")}</div>` : "";
   }
 
+  // kurulumu bitmemiş VM'de snapshot alınmaz: paket de reddeder
+  function snapsHtml(g, can) {
+    const list = g.snapshots || [], take = can && g.target && (!g.mine || g.stage === "ready");
+    if (!list.length && !take) return "";
+    return `<details class="vm-snaps small"${unfolded.has(g.id) ? " open" : ""}><summary>Snapshot'lar <b>${list.length}</b></summary>${list.length ? `<ul>${list.map(s => `<li data-snap="${esc(s.name)}"><code>${esc(s.name)}</code> <span class="muted">${s.time ? esc(ago(new Date(s.time * 1000).toISOString())) : ""}</span>${s.ram ? ` ${badge("plain", "bellek dahil")}` : ""}${s.ready ? "" : ` ${badge("warn", "yarım kalmış")}`}
+      ${can && g.target ? `<span class="app-btns">${s.ready ? btn(BACK, SNAPS[BACK][0]) : ""}${btn(UNSNAP, "Sil")}</span>` : ""}</li>`).join("")}</ul>` : '<div class="muted">Snapshot yok.</div>'}${take ? btn(SNAP, SNAPS[SNAP][0]) : ""}</details>`;
+  }
+
   function cardHtml(g, can) {
     const on = work && work.id === g.id, state = on ? ["info", work.text] : g.stage === "installing" ? ["info", "kuruluyor"] : g.stage === "finish" ? ["warn", "tamamlanmayı bekliyor"] : g.running ? ["ok", "çalışıyor"] : ["plain", "kapalı"];
     const lostKey = g.stage === "ready" && g.ip && g.user && !known(g) && !data.keys.some(k => k.fp === g.key);
@@ -100,6 +124,7 @@ export function initProxmox(hooks) {
       ${g.checks.filter(c => c.result === "problem" && c.text).map(c => `<div class="small set-warn"><span>${CHECK[c.id]}:</span> <code>${esc(c.text)}</code></div>`).join("")}
       ${g.hostKey && !known(g) ? `<details class="small muted"><summary>Sunucu anahtarı</summary><span>İlk bağlantıda bununla karşılaştırın:</span> <code>${esc(g.hostKey)}</code></details>` : ""}
       ${lostKey ? warn("VM'e konan SSH anahtarı bu bilgisayarda bulunamadı. Sunucuyu \"Sunucu ekle\" sayfasından ekleyip anahtarını seçin.") : ""}
+      ${ask && ask.id === g.id && can ? "" : snapsHtml(g, can && !work)}
       ${on ? (g.running && g.kind === "vm" && work.action === FINISH ? `<div class="app-btns">${btn("console", "Konsol")}</div>` : "") : ask && ask.id === g.id && can ? askHtml(g) : buttonsHtml(g, can && !work)}</li>`;
   }
   const newCard = () => `<li class="vm-card" data-guest=""><div class="vm-name"><span class="tag">VM</span><b>${esc(work.name)}</b>${badge("info", work.text)}</div><div class="small muted">VM'in parolasını terminalde belirleyin; sonra VM açılır ve kurulum başlar.</div></li>`;
@@ -203,7 +228,7 @@ export function initProxmox(hooks) {
   }
   function render(el, server) {
     if (server === srv && data && box && el.contains(box)) return ask ? undefined : mount(); // sayfa yeniden çizilirken karttaki soru ve yazılan ad yerinde kalır
-    if (server !== srv) { form = null; data = null; making = ""; ask = null; work = null; shut(); }
+    if (server !== srv) { form = null; data = null; making = ""; ask = null; work = null; unfolded.clear(); shut(); }
     el.innerHTML = '<div id="srv-pve"></div>';
     box = $("#srv-pve", el); srv = server;
     return mount();
@@ -230,6 +255,13 @@ export function initProxmox(hooks) {
   }
   const IN_APP = { approved: true, quiet: true }; // soru kartta soruldu; sudo parolası kasadaysa terminal açılmaz
   const power = (g, op) => start(POWER, [[GUEST, g.target], [OP, op]], { id: g.id, text: OPS[op][1] }, IN_APP);
+
+  function snapshot(g) {
+    const { op, snap } = ask, bad = op !== SNAP ? "" : !SNAPNAME.test(snap) || SNAPOWN.includes(snap.toLowerCase()) ? "Snapshot adı harfle başlamalı; 2-40 karakter, yalnız harf, rakam, - ve _ kullanılabilir."
+      : (g.snapshots || []).some(s => s.name === snap) ? "Bu adda bir snapshot zaten var." : "";
+    note(bad);
+    if (!bad) start(op, [[GUEST, g.target], [SNAPVAR, snap]], { id: g.id, text: SNAPS[op][1] }, op === BACK ? undefined : IN_APP); // geri dönüşte sunucu adı terminalde sorulur
+  }
 
   const keyOf = vm => data.keys.find(k => k.path.endsWith("/id_ed25519_vm_" + vm));
   // önce anahtar üretilir (passphrase'i terminalde sorulur); görev başarıyla bitince kurulum kendiliğinden sürer
@@ -315,7 +347,9 @@ export function initProxmox(hooks) {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen() && !$("#termmodal").classList.contains("open")) shut(); });
 
   document.addEventListener("input", e => {
-    if (!box || !ask || !box.contains(e.target) || !e.target.matches("[data-pvename]")) return;
+    if (!box || !ask || !box.contains(e.target)) return;
+    if (e.target.matches("[data-pvesnap]")) ask.snap = e.target.value.trim();
+    if (!e.target.matches("[data-pvename]")) return;
     $('[data-pve="yes"]', e.target.closest("li")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
   });
   document.addEventListener("click", e => {
@@ -331,10 +365,15 @@ export function initProxmox(hooks) {
     if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
     if (act === "start") return void power(g, act);
     if (act === "no") { ask = null; return paint(); }
+    if (SNAPS[act]) { unfolded.add(g.id); ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
     if (act !== "yes") { ask = { id: g.id, op: act }; paint(); $(`[data-guest="${g.id}"] ${act === "delete" ? "[data-pvename]" : '[data-pve="no"]'}`, box).focus(); return; }
     if (ask.op === "delete") return void start(DELETE, [[GUEST, g.target]], { id: g.id, text: "siliniyor…" });
+    if (SNAPS[ask.op]) return snapshot(g);
     power(g, ask.op);
   });
+  document.addEventListener("toggle", e => { // toggle yukarı çıkmaz: yakalama aşamasında dinlenir
+    if (box && box.contains(e.target) && e.target.matches(".vm-snaps")) unfolded[e.target.open ? "add" : "delete"](e.target.closest("[data-guest]").dataset.guest);
+  }, true);
   window.addEventListener("keylab:taskexit", e => {
     const d = e.detail || {};
     if (!d.pkg && d.action === KEYTASK && d.server === srv) return void keyDone(d.code);
