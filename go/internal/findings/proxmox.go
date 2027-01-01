@@ -14,6 +14,7 @@ const (
 	ProxmoxFile   = "proxmox.json"
 	proxmoxSchema = 1
 	maxGuests     = 500
+	maxBackups    = 1000
 	maxPVEOpts    = 200 // depo, ISO, köprü, konuk başına snapshot
 )
 
@@ -24,6 +25,7 @@ var (
 	pveIDRe     = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
 	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
 	pveSnapRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
+	pveBackupRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
@@ -49,6 +51,17 @@ type PVESnapshot struct {
 	Ready bool   `json:"ready"` // yarım kalmamış
 }
 
+// PVEBackup: bir yedek; Vol geri yükleme ve silme eylemlerinin hedefidir.
+type PVEBackup struct {
+	Vol       string `json:"vol"`
+	Kind      string `json:"kind"`  // vm | ct
+	Guest     string `json:"guest"` // alındığı konuğun numarası
+	Time      int64  `json:"time"`  // Unix sn
+	Size      int64  `json:"size"`  // MB
+	Note      string `json:"note"`
+	Protected bool   `json:"protected"`
+}
+
 // Guest: bir VM ya da container. Target boş değilse güç, tamamlama, snapshot ve silme eylemlerinin hedefidir ("vm 105 web1").
 type Guest struct {
 	Kind       string        `json:"kind"` // vm | ct
@@ -72,17 +85,20 @@ type Guest struct {
 }
 
 type Proxmox struct {
-	Read    int64      `json:"read"`
-	Cut     bool       `json:"cut"`
-	KVM     bool       `json:"kvm"`
-	Cluster bool       `json:"cluster"`
-	Cores   int64      `json:"cores"`
-	Memory  int64      `json:"memory"` // GB
-	Next    string     `json:"next"`   // boş ilk konuk numarası
-	Stores  []PVEStore `json:"stores"`
-	ISOs    []string   `json:"isos"`
-	Bridges []string   `json:"bridges"`
-	Guests  []Guest    `json:"guests"`
+	Read         int64       `json:"read"`
+	Cut          bool        `json:"cut"`
+	KVM          bool        `json:"kvm"`
+	Cluster      bool        `json:"cluster"`
+	Cores        int64       `json:"cores"`
+	Memory       int64       `json:"memory"` // GB
+	Next         string      `json:"next"`   // boş ilk konuk numarası
+	Stores       []PVEStore  `json:"stores"`
+	CTStores     []PVEStore  `json:"ctStores"`
+	BackupStores []PVEStore  `json:"backupStores"`
+	Backups      []PVEBackup `json:"backups"`
+	ISOs         []string    `json:"isos"`
+	Bridges      []string    `json:"bridges"`
+	Guests       []Guest     `json:"guests"`
 }
 
 // LoadProxmox: <state>/<pkg>/<server> altındaki en yeni okuma. Dosya yoksa (nil, nil).
@@ -111,9 +127,15 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 	if !pveIDRe.MatchString(p.Next) {
 		p.Next = ""
 	}
-	p.Stores = keep(p.Stores, maxPVEOpts, func(s *PVEStore) bool {
-		s.Free, s.Total = max(0, s.Free), max(0, s.Total)
-		return pveStoreRe.MatchString(s.Name)
+	for _, l := range []*[]PVEStore{&p.Stores, &p.CTStores, &p.BackupStores} {
+		*l = keep(*l, maxPVEOpts, func(s *PVEStore) bool {
+			s.Free, s.Total = max(0, s.Free), max(0, s.Total)
+			return pveStoreRe.MatchString(s.Name)
+		})
+	}
+	p.Backups = keep(p.Backups, maxBackups, func(b *PVEBackup) bool {
+		b.Time, b.Size, b.Note = max(0, b.Time), max(0, b.Size), clip(b.Note, 100)
+		return pveBackupRe.MatchString(b.Vol) && oneOf(b.Kind, "vm ct") && pveIDRe.MatchString(b.Guest)
 	})
 	p.ISOs = keep(p.ISOs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
 	p.Bridges = keep(p.Bridges, maxPVEOpts, func(s *string) bool { return pveBridgeRe.MatchString(*s) })
