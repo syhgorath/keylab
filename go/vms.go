@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"keylab/internal/findings"
+	"keylab/internal/platform"
 	"keylab/internal/servers"
 )
 
@@ -77,6 +78,36 @@ func (a *App) vmsHandler(w http.ResponseWriter, r *http.Request) {
 		out["vms"] = l
 	}
 	writeJSON(w, out)
+}
+
+// VM adı (paketteki kuralla aynı); anahtar dosyasının adına girer.
+var reVMName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
+
+// openVMKey: kurulacak VM için yeni ed25519 (görev terminalinde; passphrase'i ssh-keygen sorar). Dosya Proxmox sunucusunun klasöründe
+// id_ed25519_vm_<ad> olarak durur ve VM listeye eklenince onun klasörüne kopyalanır. Var olan dosyanın üzerine yazılmaz.
+func (a *App) openVMKey(server, vm string, rows, cols uint16) (*TermSession, int, error) {
+	if !platform.DefaultPTY().TerminalSupported() {
+		return nil, http.StatusNotImplemented, errors.New("Windows'ta gömülü terminal henüz yok (WSL 2 kullanabilirsiniz)")
+	}
+	if !reVMName.MatchString(vm) {
+		return nil, http.StatusBadRequest, errors.New("geçersiz VM adı")
+	}
+	s, ok := a.findServerQuiet(server)
+	if !ok || !s.Valid {
+		return nil, http.StatusNotFound, errors.New("sunucu yok ya da yapılandırması geçersiz")
+	}
+	dir, file := filepath.Join(a.serversDir, s.Name), "id_ed25519_vm_"+vm
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, http.StatusInternalServerError, errors.New("sunucu klasörü okunamadı")
+	}
+	for _, e := range ents {
+		if e.Name() == file || e.Name() == file+".pub" {
+			return nil, http.StatusConflict, errors.New("bu VM adı için anahtar zaten var (üzerine yazılmaz); listeden seçin ya da başka ad verin")
+		}
+	}
+	return a.startTask(s.Name, "", "vm_key", vm+" · yeni SSH anahtarı", "server:vm_key", "ssh-keygen",
+		[]string{"-t", "ed25519", "-a", "100", "-C", vm, "-f", dir + string(os.PathSeparator) + file}, a.engineRoot(), rows, cols)
 }
 
 // createServerWithKey: createServer + var olan anahtar. Başka bir sunucunun klasöründeki anahtar yeni sunucunun klasörüne kopyalanır: o sunucu

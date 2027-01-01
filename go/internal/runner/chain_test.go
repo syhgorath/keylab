@@ -189,7 +189,7 @@ func TestChainRunsAllStepsWithOnePassword(t *testing.T) {
 			t.Errorf("%s adımına parola: %q (beklenen %q)", n, passwords[i], want)
 		}
 	}
-	if n := strings.Count(r.out, "Sunucudaki sudo parolası"); n != 1 {
+	if n := strings.Count(r.out, "kullanıcısının sudo parolası (bu koşuda"); n != 1 {
 		t.Errorf("parola %d kez soruldu", n)
 	}
 	if !reflect.DeepEqual(r.recorded, names) {

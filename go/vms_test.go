@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"keylab/internal/servers"
 )
@@ -111,5 +112,47 @@ func TestCreateServerWithKey(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(filepath.Dir(a.serversDir), "disari")); !os.IsNotExist(err) {
 		t.Errorf("klasör dışına yazıldı: %v", err)
+	}
+}
+
+func TestOpenVMKey(t *testing.T) {
+	a, dir, _ := keyApp(t)
+	for _, c := range []struct {
+		server, vm string
+		code       int
+	}{{"kvm", "", 400}, {"kvm", "../x", 400}, {"kvm", "-f", 400}, {"kvm", "a/b", 400}, {"kvm", "Web", 400}, {"kvm", "a\nb", 400}, {"yok_boyle", "web2", 404}} {
+		if _, code, err := a.openVMKey(c.server, c.vm, 24, 80); err == nil || code != c.code {
+			t.Errorf("%q %q: %d %v", c.server, c.vm, code, err)
+		}
+	}
+	ts, code, err := a.openVMKey("kvm", "web-2", 24, 80)
+	if err != nil {
+		t.Fatal(code, err)
+	}
+	endTask(t, ts)
+	for _, prompt := range []string{"Enter passphrase", "Enter same passphrase"} {
+		waitOut(t, ts, prompt)
+		if ok, err := ts.write([]byte("\n")); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	waitDone(t, ts, 15*time.Second)
+	p := filepath.Join(dir, "id_ed25519_vm_web-2")
+	st, err := os.Stat(p)
+	if ts.exit != 0 || ts.Action != "vm_key" || err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("üretilmedi: %d %v %s", ts.exit, err, taskOutput(ts))
+	}
+	// üretilen anahtar formda seçilebilir; ikinci istek üzerine yazmaz
+	s, _ := a.findServerQuiet("kvm")
+	ks := a.vmKeys(s)
+	if len(ks) == 0 || !strings.HasSuffix(ks[len(ks)-1].Path, "/id_ed25519_vm_web-2") || strings.Contains(ks[len(ks)-1].Public, "web-2") {
+		t.Errorf("listede yok: %+v", ks)
+	}
+	before, _ := os.ReadFile(p)
+	if _, code, err := a.openVMKey("kvm", "web-2", 24, 80); err == nil || code != 409 {
+		t.Errorf("üzerine yazma: %d %v", code, err)
+	}
+	if after, _ := os.ReadFile(p); string(after) != string(before) {
+		t.Error("anahtar değişti")
 	}
 }

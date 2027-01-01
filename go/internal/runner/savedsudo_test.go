@@ -42,13 +42,13 @@ func TestSavedSudoIsTriedOnceThenAsked(t *testing.T) {
 		"kabul":       {iyi, "", "", iyi, "şifreli kasadan alındı", false},
 		"red":         {kotu, "elle\n", "", "elle", "kabul edilmedi", true},
 		"bağlantısız": {iyi, "elle\n", "255", "elle", "denenemedi", true},
-		"kasada yok":  {"", "elle\n", "", "elle", "Sunucudaki sudo parolası", true},
+		"kasada yok":  {"", "elle\n", "", "elle", "sudo parolası (bu koşuda", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ec, out, log := savedSudoCtx(t, c.typed, iyi, c.rc)
 			ec.savedSudo = c.saved
 			pw, err := ec.becomePassword()
-			if err != nil || pw != c.want || !strings.Contains(out.String(), c.says) || strings.Contains(out.String(), "Sunucudaki sudo parolası") != c.asked {
+			if err != nil || pw != c.want || !strings.Contains(out.String(), c.says) || strings.Contains(out.String(), "sudo parolası (bu koşuda") != c.asked {
 				t.Fatalf("%q %v\n%s", pw, err, out)
 			}
 			if ec.savedSudo != "" {
@@ -75,7 +75,7 @@ func TestSavedSudoChain(t *testing.T) {
 	t.Cleanup(func() { savedSudoForTest = "" })
 	r := runTestChain(t, "apply", "", "")
 	names, passwords := r.ran()
-	if r.rc != 0 || len(names) != 5 || passwords[0] != pw || passwords[1] != pw || strings.Contains(r.out, "Sunucudaki sudo parolası") || strings.Contains(r.out, pw) {
+	if r.rc != 0 || len(names) != 5 || passwords[0] != pw || passwords[1] != pw || strings.Contains(r.out, "sudo parolası (bu koşuda") || strings.Contains(r.out, pw) {
 		t.Fatalf("rc=%d %v %v\n%s", r.rc, names, passwords, r.out)
 	}
 }
@@ -157,7 +157,7 @@ func TestCopySecretUsesSavedSudo(t *testing.T) {
 	t.Cleanup(func() { savedSudoForTest = "" })
 	r := runSecret(t, "db", "", "deger\n", "0", 20*time.Millisecond, nil)
 	got, _ := os.ReadFile(r.log + ".pw")
-	if r.rc != 0 || string(got) != pw || strings.Contains(r.out, pw) || strings.Contains(r.out, "Sunucudaki sudo parolası") {
+	if r.rc != 0 || string(got) != pw || strings.Contains(r.out, pw) || strings.Contains(r.out, "sudo parolası (bu koşuda") {
 		t.Fatalf("rc=%d %q\n%s", r.rc, got, r.out)
 	}
 }

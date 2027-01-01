@@ -402,7 +402,7 @@ func (ec *ExecCtx) becomePassword() (string, error) {
 		return "", errors.New("Parola istemi açılamadı: terminalde yazılanlar gizlenemiyor.")
 	}
 	defer restore()
-	ec.say("🔑 Sunucudaki sudo parolası (bu koşuda bir kez sorulur, yazarken görünmez; parola istemiyorsa yalnız Enter): ")
+	ec.say("🔑 %s sudo parolası (bu koşuda bir kez sorulur, yazarken görünmez; parola istemiyorsa yalnız Enter): ", ec.sudoOwner())
 	type line struct {
 		s   string
 		err error

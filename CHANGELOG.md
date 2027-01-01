@@ -5,7 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/) esas alınmıştır.
 ## [Unreleased]
 
 ### Eklendi
-- **Proxmox'ta yeni sanal makine:** Proxmox sunucusunun sayfasında **Sanal makineler** sekmesi. Form işlemci, bellek, disk, depo ve ağı sorar; Docker ya da normal sunucu için bölüm boyutlarını önerir, değiştirebilirsiniz. **Kur** deyince Ubuntu Server VM'i açılır ve kurulum otomatik ilerler: Proxmox konsolunda bir kez `yes` yazarsınız. **Kurulumu tamamla** VM'i açar, bölümleri ve SSH ayarını denetler, kurulum ISO'larını çıkarır; **KeyLab'a ekle** onu sunucu listesine alır. Parola yalnız terminalde sorulur, SSH'a yalnız anahtarla girilir. Var olan VM'lere dokunulmaz, VM silinmez. Yeni VM açılamıyorsa düğme soluk kalır ve engellerin hepsi (KVM, bellek, disk, ISO…) altında yazar. linux-hardening'in yeni sürümü gerekir. Gerçek Proxmox'ta yalnız okuma denendi, VM kurulumu henüz denenmedi.
+- **Proxmox'ta yeni sanal makine:** Proxmox sunucusunun sayfasında **Sanal makineler** sekmesi. Form işlemci, bellek, disk, depo ve ağı sorar; Docker ya da normal sunucu için bölüm boyutlarını önerir, değiştirebilirsiniz. **Kur** deyince Ubuntu Server VM'i açılır ve kurulum otomatik ilerler: Proxmox konsolunda bir kez `yes` yazarsınız. **Kurulumu tamamla** VM'i açar, bölümleri ve SSH ayarını denetler, kurulum ISO'larını çıkarır; **KeyLab'a ekle** onu sunucu listesine alır. Parola yalnız terminalde sorulur, SSH'a yalnız anahtarla girilir; var olan bir anahtarı seçebilir ya da formda o VM için yeni anahtar üretebilirsiniz. Var olan VM'lere dokunulmaz, VM silinmez. Yeni VM açılamıyorsa düğme soluk kalır ve engellerin hepsi (KVM, bellek, disk, ISO…) altında yazar. linux-hardening'in yeni sürümü gerekir. Gerçek bir Proxmox VE 9.3 sunucusunda Ubuntu Server 26.04 kurularak denendi.
+
+### Değişti
+- **Sudo parolası istenirken kimin parolası olduğu yazıyor:** terminalde `BECOME password:` satırının üstünde sunucunun ve kullanıcının adı görünür; parola reddedilince de aynı bilgi yazılır.
 
 ### Düzeltildi
 - **İndirilen dosyalar artık gerçekten iniyor:** envanter yedeği, karşılaştırma (CSV, JSON) ve rapor (Markdown, JSON) KeyLab'ın kendi penceresinde hiçbir yere kaydedilmiyor, yine de "dışa aktarıldı" yazıyordu. Dosya artık İndirilenler klasörüne yazılır ve adı ekranda görünür; aynı adda dosya varsa üstüne yazılmaz, sonuna numara eklenir. Yazılamazsa nedeni söylenir.

@@ -13,7 +13,7 @@
 | Önizleme | `... run linux-hardening preview <sunucu>` | Hayır (`--check`); ufw ve servis durumunu göstermez |
 | Uygulama | `... run linux-hardening apply <sunucu>` | **Evet** (SSH, ufw, paketler...); önce taze bir `preview` ve sunucu adını yazma onayı gerekir |
 
-- `BECOME password:` sunucudaki **sudo parolasıdır**; sudo parola istemiyorsa (NOPASSWD) Enter'a basın.
+- `BECOME password:` bağlanılan sunucudaki kullanıcının **sudo parolasıdır** (hangi sunucu ve kullanıcı olduğu üstündeki satırda yazar); sudo parola istemiyorsa (NOPASSWD) Enter'a basın.
 - `preview` kaydı **30 dakika** geçerlidir; `apply` aynı sunucu ve sürüm için yalnızca bu süre içinde açılır.
 - USB dışından denerken: `SSHPOCKET_SERVERS_DIR=/Volumes/<usb>/servers ./sshpocket components run ...`.
 

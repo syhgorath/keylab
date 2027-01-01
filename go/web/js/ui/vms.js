@@ -8,6 +8,7 @@ import { appState } from "../state.js";
 export const VMS_TAB = "vm";
 const PKG = "linux-hardening", READ = "vm_status", CREATE = "vm_create", FINISH = "vm_finish";
 const SPEC = "hardening_vm_spec", KEY = "hardening_vm_key", ID = "hardening_vm_id";
+const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const MIN_MEMORY = 2, MIN_DISK = 60; // GB; paketteki denetimle aynı
 const FIXED = 3; // EFI 1 GB + /boot 2 GB
@@ -35,9 +36,9 @@ const RESULT = { tamam: ["ok", "✔"], sorun: ["warn", "⚠"], okunamadi: ["plai
 // VM adı → KeyLab sunucu adı (küçük harfle başlar; tire yerine alt çizgi)
 export const serverName = vm => { const n = vm.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); return (/^[a-z]/.test(n) ? n : "vm_" + n).slice(0, 40); };
 
-// hooks: { openAction(sunucu, paket, eylem), openServer(ad), load() }  →  { render(kutu, sunucu) }
+// hooks: { openAction(sunucu, paket, eylem), openTask(sunucu, görev, ipucu, ek), openServer(ad), load() }  →  { render(kutu, sunucu) }
 export function initVms(hooks) {
-  let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
+  let box = null, srv = "", data = null, form = null, busy = false, turn = 0, making = ""; // making: anahtarı üretilen VM'in adı
 
   const known = v => (appState.home.servers || []).find(s => v.ip && s.host === v.ip);
   const badge = (cls, text) => `<span class="badge ${cls}">${text}</span>`;
@@ -71,7 +72,7 @@ export function initVms(hooks) {
       ${field("Depo", `<select data-vmf="store">${w.stores.map(s => opt(s.name, `${s.name} · ${s.free} GB`, s.name === form.store)).join("")}</select>`)}
       ${field("Ağ", `<select data-vmf="bridge">${w.bridges.map(b => opt(b, b, b === form.bridge)).join("")}</select>`)}
       ${field("Ubuntu ISO'su", `<select data-vmf="iso">${w.isos.map(i => opt(i, i, i === form.iso)).join("")}</select>`, "fw-wide")}
-      ${field("SSH anahtarı (VM'e yalnız bununla girilir)", `<select data-vmf="key">${data.keys.map(k => opt(k.fp, `${k.path} · ${k.type}`, k.fp === form.key)).join("")}</select>`, "fw-wide")}
+      ${field("SSH anahtarı (VM'e yalnız bununla girilir)", `<select data-vmf="key">${data.keys.map(k => opt(k.fp, `${k.path} · ${k.type}`, k.fp === form.key)).join("")}${opt(NEWKEY, "Bu VM için yeni anahtar üret", form.key === NEWKEY)}</select>`, "fw-wide")}
       <div class="fw-wide vm-parts"><div class="set-fhead"><b>Bölümler (GB)</b><span class="grow"></span><button type="button" class="linkbtn" data-vmreset>Önerilene dön</button></div>
         <div class="fw-form">${PARTS.map(([k, path, min]) => `<label><span class="small muted"><code>${path}</code></span><input type="number" data-vmp="${k}" value="${esc(form.parts[k])}" min="${min}" step="1" inputmode="numeric"></label>`).join("")}</div>
         <div class="small muted"><code>/boot/efi</code> 1 · <code>/boot</code> 2 · <span>boş kalan:</span> <b data-vmfree></b></div></div>
@@ -90,7 +91,6 @@ export function initVms(hooks) {
       !w.isos.length && "Ubuntu Server ISO'su yok. Proxmox ekranında local > ISO Images > Download from URL ile Ubuntu live-server amd64 ISO'sunu ekleyin, sonra \"Sunucudan oku\" deyin.",
       !w.bridges.length && "Ağ köprüsü yok.",
       !w.next && "Boş VM numarası okunamadı.",
-      !data.keys.length && "Bu bilgisayarda .pub dosyası da olan bir SSH anahtarı yok. Hardening > Ayarlar > SSH girişi penceresinden yeni bir anahtar üretin.",
     ].filter(Boolean);
   }
 
@@ -148,7 +148,7 @@ export function initVms(hooks) {
 
   function render(el, server) {
     if (server === srv && data && box && el.contains(box)) return form ? undefined : mount(); // sayfa yeniden çizilirken yazılan form ve imleç yerinde kalır
-    if (server !== srv) { form = null; data = null; }
+    if (server !== srv) { form = null; data = null; making = ""; }
     el.innerHTML = '<div id="srv-vms"></div>';
     box = $("#srv-vms", el); srv = server; busy = false;
     return mount();
@@ -168,10 +168,35 @@ export function initVms(hooks) {
     finally { busy = false; }
   }
 
+  const keyOf = vm => data.keys.find(k => k.path.endsWith("/id_ed25519_vm_" + vm));
+  // önce anahtar üretilir (passphrase'i terminalde sorulur); görev başarıyla bitince kurulum kendiliğinden sürer
+  async function makeKey(vm) {
+    if (keyOf(vm)) return say("Bu VM adı için anahtar zaten var: listeden onu seçin ya da başka ad verin.");
+    if (busy) return;
+    busy = true;
+    const mine = srv;
+    try { if (await hooks.openTask(mine, KEYTASK, "yeni VM'in SSH anahtarı üretiliyor; passphrase'ini terminalde belirleyin", { key: vm }) && mine === srv) making = vm; }
+    finally { busy = false; }
+  }
+  async function keyDone(code) {
+    const vm = making;
+    making = "";
+    if (!vm || !form) return;
+    if (code !== 0) return say("Anahtar üretilmedi, VM açılmadı.");
+    await mount();
+    const key = form && data.vms && keyOf(vm);
+    if (!key) return say("Üretilen anahtar okunamadı, VM açılmadı.");
+    form.key = key.fp;
+    paint();
+    if (form.name.trim() === vm) save();
+  }
+
   function save() {
     const w = data.vms, bad = problem(w), key = data.keys.find(k => k.fp === form.key);
     say(bad);
-    if (bad || !key) return undefined;
+    if (bad) return undefined;
+    if (form.key === NEWKEY) return makeKey(form.name.trim());
+    if (!key) return undefined;
     const spec = { no: w.next, ad: form.name.trim(), kullanici: form.user.trim(), tur: form.type, cekirdek: form.cores, bellek: form.memory, disk: form.disk, depo: form.store, iso: form.iso, ag: form.bridge, ...Object.fromEntries(PARTS.map(([k]) => [k, form.parts[k]])) };
     return start(CREATE, [[SPEC, ""], [KEY, key.public], [SPEC, Object.entries(spec).map(([k, v]) => `${k}=${String(v).trim()}`).join(" ")]]);
   }
@@ -222,11 +247,12 @@ export function initVms(hooks) {
     if (hit("vmcancel")) { form = null; return paint(); }
     if (!hit("vmnew") || hit("vmnew").disabled) return;
     const w = data.vms, big = [...w.stores].sort((a, b) => b.free - a.free)[0], disk = Math.min(80, big.free - 1);
-    form = { type: "docker", name: "", user: "yonetici", cores: Math.min(2, w.cores || 2), memory: Math.max(2, Math.min(4, w.memory || 4)), disk, store: big.name, bridge: w.bridges.includes("vmbr0") ? "vmbr0" : w.bridges[0], iso: w.isos[0], key: data.keys[0].fp, parts: propose("docker", disk) };
+    form = { type: "docker", name: "", user: "yonetici", cores: Math.min(2, w.cores || 2), memory: Math.max(2, Math.min(4, w.memory || 4)), disk, store: big.name, bridge: w.bridges.includes("vmbr0") ? "vmbr0" : w.bridges[0], iso: w.isos[0], key: data.keys.length ? data.keys[0].fp : NEWKEY, parts: propose("docker", disk) };
     paint(); $('[data-vmf="name"]', box).focus();
   });
   window.addEventListener("keylab:taskexit", e => {
     const d = e.detail || {};
+    if (!d.pkg && d.action === KEYTASK && d.server === srv && box && box.isConnected) return void keyDone(d.code);
     if (d.pkg !== PKG || ![READ, CREATE, FINISH].includes(d.action)) return;
     if (d.action !== READ) (d.action === CREATE ? [SPEC, KEY] : [ID]).forEach(n => setVar(d.server, n, "").catch(() => { /* yalnız bu eylem okur; sonraki istek yeniden yazar */ }));
     if (d.server !== srv) return;

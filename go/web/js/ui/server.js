@@ -22,7 +22,7 @@ export function initServer(hooks) {
   const { openRun, openWrite, openTerm, openChain, openCheck, openSecret, openVars, varCur, openDlg, closeDlg, openTask, openCtx, showView, load, renderSrvTree, setHash, stateText, logs, lynis, srvlogs } = hooks;
 
   const files = initFiles();
-  const vms = initVms({ openAction: (s, p, a) => openCheck(s, p, a), openServer: n => openServer(n), load: () => load() });
+  const vms = initVms({ openAction: (s, p, a) => openCheck(s, p, a), openTask: (...x) => openTask(...x), openServer: n => openServer(n), load: () => load() });
 
   const TAB_ORDER = ["linux-hardening", "utility", "kurulum"];
 
