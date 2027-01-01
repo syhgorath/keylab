@@ -216,6 +216,8 @@ window.KeyLabPhrasesEN = {
     "Servisler:": "Services:", "SSH yalnız anahtarla:": "SSH by key only:",
     "Sunucu anahtarı (ilk bağlantıda bununla karşılaştırın):": "Host key (compare with this on the first connection):", "VM'e konan SSH anahtarı bu bilgisayarda bulunamadı. Sunucuyu \"Sunucu ekle\" sayfasından ekleyip anahtarını seçin.": "The SSH key placed in the VM was not found on this computer. Add the server on the \"Add server\" page and choose its key.",
     "Diğer VM'ler": "Other VMs", "Bunları KeyLab açmadı; yalnız gösterilir.": "KeyLab did not create these; they are only shown.",
+    "Yeni VM şu an açılamaz:": "A new VM cannot be created right now:", "Bu sunucuda olan:": "This server has:",
+    "Bellek yetmiyor: yeni VM'e en az 2 GB gerekir.": "Not enough memory: a new VM needs at least 2 GB.", "Depoda yer yetmiyor: en küçük VM için 61 GB boş yer gerekir.": "Not enough storage: the smallest VM needs 61 GB of free space.",
     "Yeni VM": "New VM", "+ Yeni VM": "+ New VM",
     "Kullanım": "Use", "Normal sunucu": "Regular server",
     "VM adı": "VM name", "Kullanıcı adı": "User name",

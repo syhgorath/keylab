@@ -9,6 +9,7 @@ export const VMS_TAB = "vm";
 const PKG = "linux-hardening", READ = "vm_status", CREATE = "vm_create", FINISH = "vm_finish";
 const SPEC = "hardening_vm_spec", KEY = "hardening_vm_key", ID = "hardening_vm_id";
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
+const MIN_MEMORY = 2, MIN_DISK = 60; // GB; paketteki denetimle aynı
 const FIXED = 3; // EFI 1 GB + /boot 2 GB
 export const PARTS = [["root", "/", 10], ["var", "/var", 8], ["log", "/var/log", 1], ["audit", "/var/log/audit", 1], ["vartmp", "/var/tmp", 1], ["home", "/home", 1], ["swap", "swap", 1]];
 
@@ -65,8 +66,8 @@ export function initVms(hooks) {
       ${field("VM adı", `<input type="text" data-vmf="name" value="${esc(form.name)}" maxlength="40" placeholder="web1" autocapitalize="off" spellcheck="false">`)}
       ${field("Kullanıcı adı", `<input type="text" data-vmf="user" value="${esc(form.user)}" maxlength="32" autocapitalize="off" spellcheck="false">`)}
       ${field("İşlemci çekirdeği", num("cores", 1, w.cores || 512))}
-      ${field("Bellek (GB)", num("memory", 2, w.memory || 4096))}
-      ${field("Disk (GB)", num("disk", 60, 2000))}
+      ${field("Bellek (GB)", num("memory", MIN_MEMORY, w.memory || 4096))}
+      ${field("Disk (GB)", num("disk", MIN_DISK, 2000))}
       ${field("Depo", `<select data-vmf="store">${w.stores.map(s => opt(s.name, `${s.name} · ${s.free} GB`, s.name === form.store)).join("")}</select>`)}
       ${field("Ağ", `<select data-vmf="bridge">${w.bridges.map(b => opt(b, b, b === form.bridge)).join("")}</select>`)}
       ${field("Ubuntu ISO'su", `<select data-vmf="iso">${w.isos.map(i => opt(i, i, i === form.iso)).join("")}</select>`, "fw-wide")}
@@ -78,23 +79,31 @@ export function initVms(hooks) {
       <div class="app-btns fw-wide"><button type="submit" class="btn sm primary" data-vmsave>Kur</button><button type="button" class="btn sm" data-vmcancel>Vazgeç</button></div></form>`;
   }
 
-  // Yeni VM neden açılamaz (ilk engel); boşsa açılabilir
-  const blocker = w => (!w.kvm ? "Bu Proxmox'ta donanım sanallaştırması (KVM) kapalı. Proxmox'un kendisi bir VM ise dış tarafta iç içe sanallaştırmayı açın."
-    : w.cluster ? "Bu Proxmox bir kümenin parçası; yeni VM yalnız tek sunuculu Proxmox'ta açılır."
-      : !w.isos.length ? "Ubuntu Server ISO'su yok. Proxmox ekranında local > ISO Images > Download from URL ile Ubuntu live-server amd64 ISO'sunu ekleyin, sonra \"Sunucudan oku\" deyin."
-        : !w.stores.length ? "VM diski tutabilen etkin depo yok." : !w.bridges.length ? "Ağ köprüsü yok." : !w.next ? "Boş VM numarası okunamadı."
-          : !data.keys.length ? "Bu bilgisayarda .pub dosyası da olan bir SSH anahtarı yok. Hardening > Ayarlar > SSH girişi penceresinden yeni bir anahtar üretin." : "");
+  // Yeni VM'i engelleyen her şey; boşsa açılabilir
+  function blockers(w) {
+    const big = w.stores.reduce((a, b) => (a && a.free >= b.free ? a : b), null), have = t => ` <span>Bu sunucuda olan:</span> <b>${t}</b>`;
+    return [
+      !w.kvm && "Bu Proxmox'ta donanım sanallaştırması (KVM) kapalı. Proxmox'un kendisi bir VM ise dış tarafta iç içe sanallaştırmayı açın.",
+      w.cluster && "Bu Proxmox bir kümenin parçası; yeni VM yalnız tek sunuculu Proxmox'ta açılır.",
+      w.memory > 0 && w.memory < MIN_MEMORY && `<span>Bellek yetmiyor: yeni VM'e en az 2 GB gerekir.</span>${have(`${esc(w.memory)} GB`)}`,
+      !big ? "VM diski tutabilen etkin depo yok." : big.free < MIN_DISK + 1 && `<span>Depoda yer yetmiyor: en küçük VM için 61 GB boş yer gerekir.</span>${have(`${esc(big.name)} · ${esc(big.free)} GB`)}`,
+      !w.isos.length && "Ubuntu Server ISO'su yok. Proxmox ekranında local > ISO Images > Download from URL ile Ubuntu live-server amd64 ISO'sunu ekleyin, sonra \"Sunucudan oku\" deyin.",
+      !w.bridges.length && "Ağ köprüsü yok.",
+      !w.next && "Boş VM numarası okunamadı.",
+      !data.keys.length && "Bu bilgisayarda .pub dosyası da olan bir SSH anahtarı yok. Hardening > Ayarlar > SSH girişi penceresinden yeni bir anahtar üretin.",
+    ].filter(Boolean);
+  }
 
   function paint() {
     const w = data.vms, ready = data.action === "ready", can = ready && !!w, warn = t => `<div class="small set-warn">${t}</div>`;
     const why = data.action === "missing" ? "Kurulu linux-hardening sürümü sanal makineleri tanımıyor; Paketler sayfasından yeni sürüme geçin."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: yapılandırma geçersiz ya da Hardening ayarlarında platform Proxmox değil." : "";
-    const stop = can ? blocker(w) : "";
-    if (!can || stop) form = null;
+    const stop = can ? blockers(w) : [];
+    if (!can || stop.length) form = null;
     const mine = w ? w.vms.filter(v => v.stage !== "yabanci") : [], other = w ? w.vms.filter(v => v.stage === "yabanci") : [];
     box.innerHTML = `<section class="card"><div class="card-head"><h2>Sanal makineler</h2><div class="spacer"></div>${w ? `<span class="small muted"><span>okundu:</span> ${esc(ago(new Date(w.read * 1000).toISOString()))}</span>` : badge("plain", "okunmadı")}
-        ${ready ? `<button type="button" class="btn sm" data-vmread>Sunucudan oku</button>` : ""}${can && !form && !stop ? '<button type="button" class="btn sm primary" data-vmnew>+ Yeni VM</button>' : ""}</div>
-      <div class="card-body">${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stop ? warn(stop) : ""}
+        ${ready ? `<button type="button" class="btn sm" data-vmread>Sunucudan oku</button>` : ""}${can && !form ? `<button type="button" class="btn sm primary" data-vmnew${stop.length ? ' disabled aria-describedby="vm-stop"' : ""}>+ Yeni VM</button>` : ""}</div>
+      <div class="card-body">${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stop.length ? `<div class="small set-warn" id="vm-stop"><b>Yeni VM şu an açılamaz:</b><ul class="vm-stop">${stop.map(t => `<li>${t}</li>`).join("")}</ul></div>` : ""}
         ${ready && !w ? '<div class="small muted">Yeni VM açmak için önce "Sunucudan oku" deyin: depolar, ağ ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}
         ${form ? formHtml(w) : ""}<div class="small set-warn" data-vmmsg role="status"></div>
         ${mine.length ? `<ul class="ban-list">${mine.map(v => rowHtml(v, can)).join("")}</ul>` : ""}
@@ -211,8 +220,8 @@ export function initVms(hooks) {
     if (hit("vmopen")) return void hooks.openServer(hit("vmopen").dataset.vmopen);
     if (hit("vmreset")) { suggest(); return paintFree(); }
     if (hit("vmcancel")) { form = null; return paint(); }
-    if (!hit("vmnew")) return;
-    const w = data.vms, big = [...w.stores].sort((a, b) => b.free - a.free)[0], disk = 80;
+    if (!hit("vmnew") || hit("vmnew").disabled) return;
+    const w = data.vms, big = [...w.stores].sort((a, b) => b.free - a.free)[0], disk = Math.min(80, big.free - 1);
     form = { type: "docker", name: "", user: "yonetici", cores: Math.min(2, w.cores || 2), memory: Math.max(2, Math.min(4, w.memory || 4)), disk, store: big.name, bridge: w.bridges.includes("vmbr0") ? "vmbr0" : w.bridges[0], iso: w.isos[0], key: data.keys[0].fp, parts: propose("docker", disk) };
     paint(); $('[data-vmf="name"]', box).focus();
   });

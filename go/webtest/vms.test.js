@@ -88,12 +88,20 @@ test("tamamlama yalnız numarayı yazar; KeyLab'a ekleme doğru anahtarla ve bo�
 });
 
 test("engeller: eski paket, okunmadı, bozuk dosya, KVM, küme, ISO, anahtar", async () => {
-  const at = async (d, re) => { const h = await open(d); assert.match(txt(h.$("#srv-vms")), re); const r = [!!h.$("[data-vmread]"), !!h.$("[data-vmnew]")]; h.close(); return r; };
+  const at = async (d, re) => { const h = await open(d); assert.match(txt(h.$("#srv-vms")), re); const r = [!!h.$("[data-vmread]"), !!h.$("[data-vmnew]:not(:disabled)")]; if (h.$("#vm-stop")) assert.ok(h.$("[data-vmnew]:disabled"), "düğme görünür ama soluk"); h.close(); return r; };
   assert.deepEqual(await at({ action: "missing" }, /yeni sürüme geçin/), [false, false]); assert.deepEqual(await at({ action: "blocked" }, /okunamaz/), [false, false]); assert.deepEqual(await at({ vms: null }, /önce "Sunucudan oku"/), [true, false]);
   await at({ vms: null, error: "<i>x" }, /Son okuma açılamadı: <i>x/); assert.deepEqual(await at({}, /Sanal makineler/), [true, true]);
-  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Download from URL/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ vms: W(x) }, re), [true, false]);
+  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Download from URL/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/], [{ memory: 1 }, /en az 2 GB.*1 GB/], [{ stores: [{ name: "a", free: 9, total: 9 }, { name: "b", free: 60, total: 99 }] }, /61 GB.*b · 60 GB/]]) assert.deepEqual(await at({ vms: W(x) }, re), [true, false]);
   assert.deepEqual(await at({ keys: [] }, /\.pub dosyası/), [true, false]);
   let n = 0; const h = await open(() => { n++; return {}; }); await h.click("[data-vmread]"); await h.settle(); assert.deepEqual(tasks(h), [["web1", PKG, "vm_status"]]); const was = n; await exit(h, "vm_status"); assert.ok(n > was); h.close();
+});
+
+test("engellerin hepsi birlikte yazılır; eşikte düğme açılır ve önerilen disk depoya sığar", async () => {
+  const st = free => [{ name: "local-lvm", free, total: 99 }];
+  const h = await open({ vms: W({ kvm: false, memory: 1, stores: st(12), isos: [] }) }); assert.deepEqual(h.$$("#vm-stop li").map(l => txt(l).split(/[ :]/)[0]), ["Bu", "Bellek", "Depoda", "Ubuntu"]);
+  h.$("[data-vmnew]").dispatchEvent(new h.win.MouseEvent("click", { bubbles: true })); await h.settle(); assert.deepEqual([h.$("[data-vmform]"), h.errors], [null, []]); h.close();
+  const g = await open({ vms: W({ memory: 2, stores: st(61) }) }); assert.equal(g.$("#vm-stop"), null); await g.click("[data-vmnew]"); assert.equal(g.$('[data-vmf="disk"]').value, "60"); fill(g, { name: "web2" }); await save(g); assert.equal(tasks(g).length, 1); g.close();
+  const k = await open({ vms: W({ memory: 0 }) }); assert.equal(k.$("#vm-stop"), null, "okunamayan bellek engel sayılmaz"); k.close();
 });
 
 test("İngilizce: sekmede Türkçe metin kalmaz", async () => {
@@ -101,6 +109,6 @@ test("İngilizce: sekmede Türkçe metin kalmaz", async () => {
   const h = await open({}, { lang: "en" }); scan(h); await h.click("[data-vmnew]"); scan(h);
   for (const v of [{ name: "" }, { name: "kur1" }, { name: "web2", user: "root" }, { user: "ali", cores: 0 }, { cores: 9 }, { cores: 2, memory: 1 }, { memory: 99 }, { memory: 4, disk: 10 }, { disk: 80, store: "kucuk" }]) { fill(h, v); h.$("[data-vmform]").dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); scan(h); }
   fill(h, { store: "local-lvm" }); set(h, '[data-vmp="var"]', "40"); h.$("[data-vmform]").dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); scan(h); h.close();
-  for (const d of [{ action: "missing" }, { action: "blocked" }, { vms: null, error: "x" }, { keys: [] }, { keys: [KEYS[1]] }, ...[{ kvm: false }, { cluster: true }, { isos: [] }, { stores: [] }, { bridges: [] }, { next: "" }, { vms: [], cut: true }].map(x => ({ vms: W(x) }))]) { const g = await open(d, { lang: "en" }); scan(g); g.close(); }
+  for (const d of [{ action: "missing" }, { action: "blocked" }, { vms: null, error: "x" }, { keys: [] }, { keys: [KEYS[1]] }, ...[{ kvm: false }, { cluster: true }, { isos: [] }, { stores: [] }, { bridges: [] }, { next: "" }, { memory: 1 }, { stores: [{ name: "a", free: 9, total: 9 }] }, { vms: [], cut: true }].map(x => ({ vms: W(x) }))]) { const g = await open(d, { lang: "en" }); scan(g); g.close(); }
   assert.deepEqual([...left], []);
 });
