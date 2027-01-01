@@ -30,7 +30,7 @@ func TestLoadProxmox(t *testing.T) {
 	 "stores":[{"name":"local-lvm","free":200,"total":300},{"name":"a b","free":1},{"name":"x,y"},{"name":"eksi","free":-5,"total":9}],
 	 "isos":["` + iso + `","local:iso/../x.iso","local:iso/a b.iso"],"bridges":["vmbr0","--x"],"ctStores":[{"name":"zfs","free":-1}],"backupStores":[{"name":"nas","free":5,"total":9},{"name":"--all"}],
 	 "backups":[{"vol":"` + vol + `","kind":"vm","guest":"101","time":7,"size":2048,"note":"<b>","protected":true},{"vol":"` + pbs + `","kind":"ct","guest":"102","size":-1},{"vol":"nas:backup/../x.vma","kind":"vm","guest":"101"},{"vol":"--all","kind":"vm","guest":"101"},{"vol":"` + vol + `","kind":"x","guest":"101"},{"vol":"` + vol + `","kind":"vm","guest":"1;x"}],"guests":[
-	 {"kind":"vm","id":"101","name":"<b>eski</b>","running":true,"cores":2,"memory":4096,"memoryUsed":1024,"disk":80,"uptime":90,"target":"vm 1 x","user":"ayse","ip":"192.0.2.9","stage":"ready","checks":[{"id":"services","result":"ok"}]},
+	 {"kind":"vm","id":"101","name":"<b>eski</b>","running":true,"cores":2,"memory":4096,"memoryUsed":1024,"disk":80,"uptime":90,"pending":true,"target":"vm 1 x","user":"ayse","ip":"192.0.2.9","stage":"ready","checks":[{"id":"services","result":"ok"}]},
 	 {"kind":"ct","id":"102","name":"dns.ev","uptime":-3,"snapshots":[{"name":"son","time":200,"ram":true,"ready":true},{"name":"--start"},{"name":"a b"},{"name":"<b>"},{"name":"yarim","time":-1}]},
 	 {"kind":"vm","id":"105","name":"web1","running":true,"mine":true,"stage":"ready","user":"ayse","ip":"192.0.2.7","key":"` + fp + `","hostKey":"` + fp + `","checks":[{"id":"partitions","result":"problem","text":"/var"},{"id":"baska","result":"ok"},{"id":"services","result":"<b>"}]},
 	 {"kind":"vm","id":"105","name":"ikinci"},{"kind":"vm","id":"1; id","name":"x"},{"kind":"kvm","id":"107","name":"x"},{"kind":"vm","id":"108","name":"x","mine":true,"stage":"baska"},
@@ -42,7 +42,7 @@ func TestLoadProxmox(t *testing.T) {
 	w.Read = 0
 	want := &Proxmox{KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, CTStores: []PVEStore{{"zfs", 0, 0}}, BackupStores: []PVEStore{{"nas", 5, 9}},
 		Backups: []PVEBackup{{vol, "vm", "101", 7, 2048, "<b>", true}, {pbs, "ct", "102", 0, 0, "", false}}, ISOs: []string{iso}, Bridges: []string{"vmbr0"}, Guests: []Guest{
-			{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
+			{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Pending: true, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
 			{Kind: "ct", ID: "102", Name: "dns.ev", Target: "ct 102 dns.ev", Checks: []PVECheck{}, Snapshots: []PVESnapshot{{"son", 200, true, true}, {"yarim", 0, false, false}}},
 			{Kind: "vm", ID: "105", Name: "web1", Target: "vm 105 web1", Running: true, Mine: true, Stage: "ready", User: "ayse", IP: "192.0.2.7", Key: fp, HostKey: fp, Checks: []PVECheck{{"partitions", "problem", "/var"}}, Snapshots: []PVESnapshot{}},
 			{Kind: "vm", ID: "109", Name: "-x", Mine: true, Stage: "finish", Checks: []PVECheck{}, Snapshots: []PVESnapshot{}}}}

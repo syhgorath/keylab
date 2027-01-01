@@ -74,8 +74,9 @@ type Guest struct {
 	Cores      int64         `json:"cores"`
 	Memory     int64         `json:"memory"` // MB
 	MemoryUsed int64         `json:"memoryUsed"`
-	Disk       int64         `json:"disk"`   // GB
-	Uptime     int64         `json:"uptime"` // sn
+	Disk       int64         `json:"disk"`    // GB
+	Uptime     int64         `json:"uptime"`  // sn
+	Pending    bool          `json:"pending"` // yeniden başlatınca geçerli olacak ayar var
 	User       string        `json:"user"`
 	IP         string        `json:"ip"`
 	Key        string        `json:"key"`     // VM'e konan SSH anahtarının parmak izi
