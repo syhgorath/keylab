@@ -120,3 +120,15 @@ test("oturum: girişten sonra yine 428 gelirse döngüye girmez", async () => {
   assert.equal(posts(h, "/api/term/task").length, 3); assert.equal(h.$$("#term-tabs .term-chip").length, 0);
   assert.deepEqual(h.errors, []); h.close();
 });
+
+test("görev: dört sekme doluyken en eski başarılı iş kapanıp yer açar; hatalı, çalışan ve elle açılan kalır", async () => {
+  let n = 0; const h = await boot({ hash: "", overrides: api({ "/api/term/task": () => ({ id: "k" + (++n), kind: "task", title: "x" }) }) }), T = h.win.KeyLabTerminal;
+  const run = async action => { const r = await T.openTask({ ...SPEC, action }); await h.settle(); return r; }, exit = async (i, code) => { h.win.__esObj[i].emit("exit", code); await h.settle(); };
+  const dock = () => h.$$("#term-dock .term-chip .mono").map(c => c.textContent.split("· ").at(-1)), add = () => h.$("#term-tabs .term-chip-add");
+  T.open("web1"); await h.settle(); await run("hatali"); await exit(1, "2"); await run("calisan"); await run("eski");
+  assert.equal(add().disabled, true); assert.equal((await run("olmaz")).ok, false, "biten başarılı iş yok"); assert.match(h.$("#term-note").textContent, /En fazla 4/); assert.equal(posts(h, "/api/term/task").length, 3);
+  await exit(3, "0"); assert.equal(add().disabled, false); assert.equal((await run("yeni")).ok, true);
+  assert.deepEqual(dock().slice(1), ["hatali", "calisan", "yeni"]); assert.equal(h.$("#term-title").textContent, "⚙ linux-hardening · yeni"); assert.ok(isOpen(h));
+  await exit(4, "0"); T.open("web1"); await h.settle(); assert.equal(posts(h, "/api/term/open").length, 2, "elle açılan terminal de yer bulur"); assert.equal(dock().length, 4); assert.ok(!dock().includes("yeni"));
+  assert.deepEqual(posts(h, "/api/term/close"), [], "çalışan hiçbir şey kapatılmaz"); assert.deepEqual(h.errors, []); h.close();
+});
