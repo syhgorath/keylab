@@ -97,6 +97,26 @@ test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", a
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("yedek: alma, ayrı geri yükleme, üstüne yazma, silme; silinmiş konuğun yedeği ayrı listede", async () => {
+  const V = (kind, id) => `nas:backup/vzdump-${kind}-${id}-2026_12_31-01_02_03.${kind === "lxc" ? "tar" : "vma"}.zst`, B = (kind, guest, x) => ({ vol: V(kind, guest), kind: kind === "lxc" ? "ct" : "vm", guest, time: T - 3600, size: 3072, note: "", protected: false, ...x });
+  const pve = W({ ctStores: [{ name: "zfs", free: 9, total: 10 }], backupStores: [{ name: "local", free: 5, total: 9 }, { name: "nas", free: 50, total: 90 }], backups: [B("qemu", "103", { note: "dosya" }), B("lxc", "102", { note: "<b>", protected: true }), B("lxc", "777", { note: "eskict", size: 12 }), B("lxc", "103")] });
+  const h = await open({ pve }, { vault: true }), box = id => card(h, id).querySelector(".vm-backs"), names = el => [...el.querySelectorAll("[data-pve]")].map(b => b.dataset.pve);
+  assert.match(txt(box("103")), /^Yedekler 1.*1 sa 3 GB · nas.*önce kapatın/); assert.doesNotMatch(txt(box("103")), /dosya/); assert.deepEqual(names(box("103")), ["backup_restore", "backup_delete", "backup"], "açıkken üstüne yazılmaz");
+  assert.match(txt(box("102")), /<b>.*korumalı/); assert.deepEqual(names(box("102")), ["backup_restore", "backup_overwrite", "backup"], "korumalı silinmez"); for (const id of ["101", "105", "106"]) assert.equal(box(id), null);
+  const old = () => h.$(".vm-orphans"); assert.match(txt(old()), /yedekleri 2.*CT 777 1 sa 12 MB · nas eskict.*CT 103/, "aynı numaralı VM'in yedeği sayılmaz");
+  const go = async (root, act, want, task, shown2) => { const v = vars(h).length, t = tasks(h).length; await h.click(root().querySelector(`[data-pve="${act}"]`)); await h.settle(); if (shown2) shown2(); assert.equal(tasks(h).length, t); await h.click('.vm-ask [data-pve="yes"]'); await h.settle();
+    assert.deepEqual(vars(h).slice(v), want); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, act, task]]); assert.equal(termOpen(h), !task); assert.deepEqual(h.$$(".vm-snaps [data-pve]").length, 0, "iş sürerken düğme yok"); };
+  const done = async act => { await exit(h, act); await closeTerms(h); };
+  await go(() => box("103"), "backup", [["guest", "vm 103 dosya"], ["store", "local"]], true, () => { assert.equal(h.$("[data-pvestore]").value, "nas", "boş yeri çok olan önce"); const el = h.$("[data-pvestore]"); el.value = "local"; el.dispatchEvent(new h.win.Event("input", { bubbles: true })); }); assert.match(txt(card(h, "103")), /yedek alınıyor…/);
+  await done("backup"); assert.deepEqual(vars(h).slice(-2), [["guest", null], ["store", null]]); assert.ok(box("103").open);
+  await go(() => box("103"), "backup_restore", [["backup", V("qemu", "103")], ["store", "local-lvm"]], true); await done("backup_restore");
+  await go(() => box("102"), "backup_overwrite", [["guest", "ct 102 dns"], ["backup", V("lxc", "102")]], false); await done("backup_overwrite");
+  await go(() => box("103"), "backup_delete", [["backup", V("qemu", "103")]], false); await done("backup_delete");
+  await h.click(old().querySelector('[data-pve="backup_delete"]')); await h.settle(); await h.click('.vm-orphans [data-pve="no"]'); await h.settle(); assert.equal(h.$(".vm-ask"), null);
+  await go(old, "backup_restore", [["backup", V("lxc", "777")], ["store", "zfs"]], true); assert.match(txt(old()), /geri yükleniyor…/); await done("backup_restore"); assert.ok(old().open); assert.deepEqual(h.errors, []); h.close();
+  const g = await open({ pve: W({ backups: [B("lxc", "777")] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
+});
+
 test("silme: VM'in adı birebir yazılmadan başlamaz; sunucu adı terminalde sorulur", async () => {
   const h = await open({}, { vault: true }); await press(h, "109", "delete");
   const yes = () => card(h, "109").querySelector('[data-pve="yes"]'); assert.ok(yes().disabled);
