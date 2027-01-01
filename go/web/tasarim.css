@@ -1810,6 +1810,13 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .vm-ask select{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md,10px);padding:6px 10px;max-width:100%}
 .vm-snaps>.btn{margin-top:8px}
 .vm-ask{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.pve-chart svg{display:block;width:100%;height:44px;background:var(--surface-2);border-radius:6px}
+.pve-chart polyline{fill:none;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke:var(--accent)}
+.pve-chart polyline.mem{stroke:var(--warn)}
+.pve-chart span.cpu{color:var(--accent)}
+.pve-chart span.mem{color:var(--warn)}
+.pve-log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;margin:6px 0}
+.vm-size select{min-width:0;width:100%}
 .vm-modal{max-width:640px;display:flex;flex-direction:column;max-height:calc(100vh - 2 * var(--sp-4))}
 .vm-modal .modal-body{overflow:auto;min-height:0}
 .vm-modal .fw-form{padding:0;border:0;grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}

@@ -115,6 +115,52 @@ test("genel bakış: kullanım, depolar ve görevler; eksik okumada VM'ler yine 
   const g = await open({ pve: W({ node: null, storages: null, tasks: null }) }); assert.match(txt(g.$(".pve-over")), /Genel durum okunmamış.*ISO tutabilen etkin depo yok/); assert.equal(g.$$(".vm-grid .vm-card").length, LIST.length); assert.deepEqual(g.errors, []); g.close();
 });
 
+const setf = (h, v) => Object.entries(v).forEach(([k, x]) => { const e = h.$(`[data-pvef="${k}"]`); if (typeof x === "boolean") e.checked = x; else e.value = x; e.dispatchEvent(new h.win.Event("input", { bubbles: true })); });
+const CTN = G("110", "ag", { kind: "ct", running: false, net: "192.0.2.60/24", gateway: "192.0.2.1", bridge: "vmbr0", onboot: true, disks: [{ name: "mp0", size: 20, path: "/mnt/a<b>" }] }), VMI = G("111", "isolu", { cd: ISO, series: { cpu: [10, -1, 50, 60], memory: [20, 20, 20, 20] } });
+
+test("ayarlar: yalnız değişen yazılır; adres ve ISO", async () => {
+  const h = await open({ pve: W({ guests: [CTN, VMI, MINE("105", "kur1", "installing")], cds: [ISO, "nas:iso/win.iso"] }) }), m = id => h.$(`[data-fold="more:${id}"]`);
+  assert.match(txt(m("110")), /başlar: Evet.*192\.0\.2\.60\/24.*mp0 20 GB \/mnt\/a<b>/); assert.match(txt(m("111")), /başlar: Hayır.*Takılı ISO: local:iso.*önce kapatın/); assert.equal(m("105"), null, "kurulumu sürene dokunulmaz");
+  await press(h, "110", "settings"); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /Değişen bir şey yok/); setf(h, { ip: "192.0.2.300" }); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /gibi yazılmalı/); assert.equal(tasks(h).length, 0);
+  setf(h, { ip: "192.0.2.61", onboot: "0" }); await press(h, "110", "yes"); assert.deepEqual(vars(h), [["guest", "ct 110 ag"], ["setting", "acilis=0 ip=192.0.2.61/24 gw=192.0.2.1"]]); assert.deepEqual(tasks(h), [["web1", PKG, "settings", true]]); assert.match(txt(card(h, "110")), /ayar değişiyor…/);
+  await exit(h, "settings"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["setting", null]]); let v = vars(h).length;
+  await press(h, "110", "settings"); setf(h, { addr: "dhcp" }); assert.equal(h.$('[data-pvef="ip"]'), null); await press(h, "110", "yes"); assert.deepEqual(vars(h)[v + 1], ["setting", "ip=dhcp"]); await exit(h, "settings"); v = vars(h).length;
+  await press(h, "111", "settings"); setf(h, { cd: "" }); await press(h, "111", "yes"); assert.deepEqual(vars(h)[v + 1], ["setting", "iso=yok"]); await exit(h, "settings"); v = vars(h).length;
+  await press(h, "111", "settings"); setf(h, { cd: "nas:iso/win.iso" }); await press(h, "111", "yes"); assert.deepEqual(vars(h)[v + 1], ["setting", "iso=nas:iso/win.iso"]); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("ek disk ve kopya: istek, denetim; açık konuk kopyalanmaz", async () => {
+  const h = await open({ pve: W({ guests: [CTN, VMI] }) }); assert.equal(card(h, "111").querySelector('[data-pve="clone"]'), null);
+  await press(h, "110", "disk_add"); for (const [x, why] of [[{ size: "0" }, /pozitif/], [{ size: "5", path: "/etc" }, /\/mnt\/veri/], [{ path: "/mnt/../x" }, /\/mnt\/veri/]]) { setf(h, x); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), why); } assert.equal(tasks(h).length, 0);
+  setf(h, { path: "/srv/b" }); await press(h, "110", "yes"); assert.deepEqual(vars(h), [["guest", "ct 110 ag"], ["size", "disk=5"], ["store", "local-lvm"], ["setting", "yol=/srv/b"]]); await exit(h, "disk_add"); let v = vars(h).length;
+  await press(h, "111", "disk_add"); assert.equal(h.$('[data-pvef="path"]'), null); await press(h, "111", "yes"); assert.deepEqual(vars(h).slice(v), [["guest", "vm 111 isolu"], ["size", "disk=20"], ["store", "local-lvm"]]); await exit(h, "disk_add"); v = vars(h).length;
+  await press(h, "110", "clone"); assert.equal(h.$('[data-pvef="name"]').value, "ag-2"); for (const [n, why] of [["isolu", /zaten kullanılıyor/], ["A b", /küçük harf/]]) { setf(h, { name: n }); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), why); }
+  setf(h, { name: "ag-3" }); await press(h, "110", "yes"); assert.deepEqual(vars(h).slice(v), [["guest", "ct 110 ag"], ["setting", "ad=ag-3"], ["store", "local-lvm"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "clone", true]); assert.deepEqual(h.errors, []); h.close();
+});
+
+const PLANS = [{ id: "keylab-1", on: true, when: "mon,wed 03:00", store: "nas", guests: ["101"], all: false, keep: 7, next: T + 60 }, { id: "backup-9", on: false, when: "*-*-1 <b>", store: "nas", guests: [], all: true, keep: 0, next: 0 }], BST = [{ name: "nas", free: 50, total: 90 }];
+test("zamanlanmış yedek: liste, ekleme, silme; Proxmox'ta açılana dokunulmaz", async () => {
+  const h = await open({ pve: W({ schedules: PLANS, backupStores: BST }) }), rows = h.$$("[data-plan]").map(txt); assert.match(rows[0], /^Pzt Çar 03:00 nas 101 saklanan: 7 sıradaki: .* Sil$/); assert.match(rows[1], /^\*-\*-1 <b> nas Hepsi kapalı Proxmox'ta açılmış/);
+  const yes = async () => { await h.click('[data-fold="plans"] [data-pve="yes"]'); await h.settle(); }; await h.click('[data-pve="backup_schedule"]');
+  setf(h, { days: "sec" }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), /bir gün/); setf(h, { tue: true, sun: true, who: "sec" }); assert.ok(h.$('[data-pvef="tue"]').checked); await yes(); assert.match(txt(h.$("[data-pvemsg]")), /bir VM/);
+  setf(h, { g103: true, g107: true, keep: "0" }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), /1-999/); setf(h, { keep: "3", time: "23:30" }); await yes();
+  assert.deepEqual(vars(h), [["schedule", "gun=tue,sun saat=23:30 sakla=3 konuk=103,107"], ["store", "nas"]]); assert.deepEqual(tasks(h), [["web1", PKG, "backup_schedule", true]]); await exit(h, "backup_schedule"); const v = vars(h).length;
+  await h.click('[data-pve="backup_schedule"]'); await yes(); assert.deepEqual(vars(h).slice(v, v + 1), [["schedule", "gun=her saat=03:00 sakla=7 konuk=hepsi"]]); await exit(h, "backup_schedule"); const n = vars(h).length;
+  await h.click('[data-pve="backup_schedule_delete"]'); assert.match(txt(h.$('[data-plan="keylab-1"]')), /Alınmış yedekler durur/); await yes(); assert.deepEqual(vars(h).slice(n), [["schedule", "keylab-1"]]); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("grafik ve görev günlüğü: boşlukta çizgi kesilir, metin kaçışlanır, İngilizcede Türkçe kalmaz", async () => {
+  const x = { guests: [CTN, VMI], series: { cpu: [-1, -1], memory: [-1, 5] }, schedules: PLANS, backupStores: BST, tasks: [{ type: "vzdump", id: "1", user: "x", start: T, end: T, status: "hata", log: ["bir <i>", "iki"] }] };
+  const h = await open({ pve: W(x) }), c = card(h, "111"); assert.equal(c.querySelectorAll("polyline.cpu").length, 2); assert.equal(c.querySelectorAll("polyline.mem").length, 1); assert.equal(card(h, "110").querySelector(".pve-chart"), null);
+  assert.equal(h.$$(".pve-over .pve-chart polyline").length, 1); assert.equal(h.$(".pve-log").textContent, "bir <i>\niki"); assert.doesNotMatch(h.$(".pve-chart svg").innerHTML, /NaN|undefined/); assert.deepEqual(h.errors, []); h.close();
+  const e = await open({ pve: W(x) }, { lang: "en" }), left = new Set();
+  const look = () => { e.win.KeyLabI18n.translateTree(); const w = e.win.document.createTreeWalker(e.$("#srv-pve"), 4); while (w.nextNode()) { const t = w.currentNode.data.trim(); if (/[çğıöşüÇĞİÖŞÜ]|\b(yok|depo|kapal|sunucu|saat|bellek|silinsin|hepsi|adres|disk ekle|gibi)\b/i.test(t) && !w.currentNode.parentElement.closest("code, pre")) left.add(t); } };
+  look(); for (const [id, a] of [["110", "settings"], ["110", "disk_add"], ["110", "clone"], ["111", "settings"], ["111", "disk_add"]]) { await press(e, id, a); look(); await press(e, id, "yes"); look(); if (tasks(e).length) break; await press(e, id, "no"); }
+  const f = await open({ pve: W({ ...x, guests: [MINE("112", "m", "ready", { running: false })] }) }, { lang: "en" }); await press(f, "112", "clone"); f.win.KeyLabI18n.translateTree(); assert.match(txt(f.$(".vm-ask")), /new machine ID/); f.close();
+  const g = await open({ pve: W(x) }, { lang: "en" }); await g.click('[data-pve="backup_schedule"]'); setf(g, { days: "sec", who: "sec" }); g.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(g.$(".vm-ask")), /[çğışÇĞİŞ]/); assert.match(txt(g.$(".vm-ask")), /Mon.*Sun.*Proxmox server's time/); g.close();
+  assert.deepEqual([...left], []); e.close();
+});
+
 test("ISO silme: önce sorulur, yalnız seçilen ISO gider, iş sürerken düğme yok", async () => {
   const two = ISO.replace("26.04", "24.04.4"), h = await open({ pve: W({ isos: [ISO, two] }) }), del = i => h.click(`[data-iso="${i}"] [data-pve="iso_delete"]`); assert.equal(h.$$('[data-pve="iso_delete"]').length, 2);
   await del(two); assert.match(txt(h.$(`[data-iso="${two}"]`)), /ISO silinsin mi\?.*Bir VM kullanıyorsa silinmez/); assert.equal(h.$$(".vm-ask").length, 1); assert.equal(tasks(h).length, 0);
