@@ -51,6 +51,7 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/bans", a.guard(a.bansHandler))
 	mux.HandleFunc("/api/firewall", a.guard(a.firewallHandler))
 	mux.HandleFunc("/api/accounts", a.guard(a.accountsHandler))
+	mux.HandleFunc("/api/vms", a.guard(a.vmsHandler))
 	mux.HandleFunc("/api/lynis", a.guard(a.lynisHandler))
 	mux.HandleFunc("/api/packages", a.guard(a.packagesHandler))
 	mux.HandleFunc("/api/run", a.guard(a.runHandler))
@@ -246,12 +247,12 @@ func (a *App) serverCreateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST", http.StatusMethodNotAllowed)
 		return
 	}
-	var req struct{ Name, Host, User, Port, OS string }
+	var req struct{ Name, Host, User, Port, OS, Key string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
 		http.Error(w, "geçersiz istek", http.StatusBadRequest)
 		return
 	}
-	if code, err := a.createServer(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS)); err != nil {
+	if code, err := a.createServerWithKey(strings.TrimSpace(req.Name), strings.TrimSpace(req.Host), strings.TrimSpace(req.User), strings.TrimSpace(req.Port), strings.TrimSpace(req.OS), strings.TrimSpace(req.Key)); err != nil {
 		http.Error(w, err.Error(), code)
 		return
 	}

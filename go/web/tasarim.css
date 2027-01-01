@@ -1774,4 +1774,6 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 @media (max-width:900px){.fx-cols{grid-template-columns:minmax(0,1fr)}.fx-mid{flex-direction:row}.fx-list{height:260px}}
 
 /* Taslak v2'den: sekme sayaçları, Lynis ölçüm kutuları, "Öne çıkan öneriler" */
+.vm-parts{display:flex;flex-direction:column;gap:8px}
+.vm-parts .fw-form{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));padding:10px}
 [hidden]{display:none !important} /* sj-sonu: !important yardımcı sınıfların display bildirimi hidden özniteliğini ezmesin; DOSYANIN SONUNDA kalmalı */
