@@ -287,6 +287,8 @@ window.KeyLabPhrasesEN = {
     "Başlatma": "Start", "Zorla durdurma": "Force stop", "Kapatma": "Shut down", "Yeniden başlatma": "Restart",
     "Silme": "Delete", "Snapshot alma": "Take snapshot", "Snapshot'a dönme": "Roll back to snapshot", "Snapshot silme": "Delete snapshot",
     "Geri yükleme": "Restore", "Ayar değişikliği": "Settings change", "Taşıma": "Migration",
+    "Diskte kullanılmayan alan:": "Unused disk space:", "Bölümü büyüt": "Grow partition", "bölüm büyüyor…": "growing partition…",
+    "Çalışan VM'de işlemci ve bellek yeniden başlatınca geçerli olur. Disk yalnız büyür, geri küçültülemez. VM açıksa içindeki bölüm de büyür.": "On a running VM, CPU and memory take effect after a restart. Disks can only grow, never shrink. If the VM is running, the partition inside it grows too.",
     "+ Yeni container": "+ New container", "Yeni container": "New container", "Container adı": "Container name", "Container'ın adı": "Container's name", "Şablon": "Template", "yarım kaldı": "incomplete",
     "SSH anahtarı (container'a yalnız bununla girilir)": "SSH key (the only way into the container)", "Bu container için yeni anahtar üret": "Create a new key for this container",
     "Yeni container şu an açılamaz:": "A new container cannot be created right now:", "Container diski tutabilen etkin depo yok.": "No active storage can hold container disks.", "Boş container numarası okunamadı.": "Could not read a free container number.",

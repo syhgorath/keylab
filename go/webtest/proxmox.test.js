@@ -100,6 +100,13 @@ test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", a
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("bölüm büyütme: yalnız açık ve kullanılmayan alanı olan KeyLab VM'inde, tek tıkla", async () => {
+  const more = LIST.map(g => (["107", "109", "105"].includes(g.id) ? { ...g, unused: 20 } : g)), h = await open({ pve: W({ guests: more }) }, { vault: true });
+  assert.match(txt(card(h, "107")), /Diskte kullanılmayan alan: 20 GB/); assert.ok(acts(h, "107").includes("grow")); for (const id of ["103", "105", "109"]) assert.ok(!acts(h, id).includes("grow"), id);
+  await press(h, "107", "resize"); assert.match(txt(h.$(".vm-ask")), /içindeki bölüm de büyür/); await press(h, "107", "no"); await press(h, "103", "resize"); assert.match(txt(h.$(".vm-ask")), /kendiliğinden büyümez/); await press(h, "103", "no");
+  await press(h, "107", "grow"); assert.deepEqual(vars(h), [["guest", "vm 107 web-1"], ["size", "bolum"]]); assert.deepEqual(tasks(h), [["web1", PKG, "resize", true]]); assert.match(txt(card(h, "107")), /bölüm büyüyor…/); assert.deepEqual(h.errors, []); h.close();
+});
+
 test("genel bakış: kullanım, depolar ve görevler; eksik okumada VM'ler yine görünür", async () => {
   const h = await open(), o = h.$(".pve-over"); assert.match(txt(o), /Proxmox VE 9\.1\.1.*açılış:/); assert.deepEqual(h.$$(".pve-meter > div").map(txt), ["İşlemci %13", "Bellek 8 / 32 GB", "Kök disk 85 / 90 GB", "local dir · 11 / 20 GB", "nas nfs · 87 / 90 GB"]); assert.match(txt(o), /eski<b> deposu etkin değil\./);
   assert.deepEqual(h.$$(".pve-meter progress").map(p => p.className), ["", "", "full", "", "full"]);

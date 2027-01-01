@@ -114,6 +114,7 @@ type Guest struct {
 	Disk       int64         `json:"disk"`    // GB
 	Uptime     int64         `json:"uptime"`  // sn
 	Pending    bool          `json:"pending"` // yeniden başlatınca geçerli olacak ayar var
+	Unused     int64         `json:"unused"`  // açık KeyLab VM'inde bölüme katılmamış disk alanı, GB
 	User       string        `json:"user"`
 	IP         string        `json:"ip"`
 	Key        string        `json:"key"`     // VM'e konan SSH anahtarının parmak izi
@@ -226,10 +227,11 @@ func (g *Guest) clean() bool {
 		g.Target = g.Kind + " " + g.ID + " " + g.Name
 	}
 	g.Name = clip(g.Name, 100)
-	for _, n := range []*int64{&g.Cores, &g.Memory, &g.MemoryUsed, &g.Disk, &g.Uptime} {
+	for _, n := range []*int64{&g.Cores, &g.Memory, &g.MemoryUsed, &g.Disk, &g.Uptime, &g.Unused} {
 		*n = max(0, *n)
 	}
 	if !g.Mine {
+		g.Unused = 0
 		g.Stage, g.User, g.IP, g.Key, g.HostKey, g.Checks = "", "", "", "", "", nil
 	}
 	if !pveUserRe.MatchString(g.User) {
