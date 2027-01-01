@@ -10,7 +10,9 @@ const G = (id, name, x) => ({ kind: "vm", id, name, target: `${(x && x.kind) || 
 const MINE = (id, name, stage, x) => G(id, name, { mine: true, stage, user: "ayse", key: FP("a"), ...x });
 const LIST = [G("101", "<b>eski</b>", { target: "" }), G("102", "dns", { kind: "ct", running: false }), G("103", "dosya"), MINE("105", "kur1", "installing"), MINE("106", "tam1", "finish", { running: false }),
   MINE("107", "web-1", "ready", { ip: "192.0.2.7", hostKey: FP("h"), checks: [{ id: "partitions", result: "problem", text: "/var <i>" }, { id: "ssh_password", result: "ok", text: "" }, { id: "services", result: "unreadable", text: "" }] }), MINE("109", "eskiweb", "ready", { running: false })];
-const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], ctStores: [{ name: "local-lvm", free: 500, total: 600 }], templates: [{ name: DEB, ready: false }, { name: UBU, ready: true }], guests: LIST, ...x });
+const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], ctStores: [{ name: "local-lvm", free: 500, total: 600 }], templates: [{ name: DEB, ready: false }, { name: UBU, ready: true }], node: { cpu: 13, memory: 32768, memoryUsed: 8192, disk: 90, diskUsed: 85, uptime: 7200, version: "9.1.1" },
+  storages: [{ name: "local", type: "dir", active: true, iso: true, free: 9, total: 20 }, { name: "nas", type: "nfs", active: true, iso: true, free: 3, total: 90 }, { name: "eski<b>", type: "cifs", active: false, iso: false, free: 0, total: 0 }],
+  tasks: [{ type: "vzdump", id: "101", user: "root@pam", start: T - 60, end: 0, status: "" }, { type: "qmstart", id: "103", user: "root@pam", start: T - 600, end: T - 590, status: "OK" }, { type: "imgcopy", id: "", user: "root@pam", start: T - 700, end: T - 690, status: "bozuk <i>" }, { type: "vzdump", id: "102", user: "x", start: T - 800, end: T - 700, status: "WARNINGS: 1" }], guests: LIST, ...x });
 const KEYS = [{ path: "~/.ssh/pve", type: "ED25519", fp: FP("a"), public: PUB }, { path: "~/.ssh/iki", type: "ED25519", fp: FP("b"), public: PUB + "B" }];
 
 async function open(d = {}, { platform = "proxmox-host", failVar = "", lang, home, noTask, vault } = {}) {
@@ -96,6 +98,24 @@ test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", a
   await press(h, "103", "snapshot_delete"); assert.match(txt(card(h, "103")), /Snapshot silinsin mi\?\s*son/); await press(h, "103", "no"); assert.equal(tasks(h).length, 1);
   await press(h, "103", "snapshot_delete"); await press(h, "103", "yes"); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_delete", true]); await exit(h, "snapshot_delete"); await closeTerms(h);
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("genel bakış: kullanım, depolar ve görevler; eksik okumada VM'ler yine görünür", async () => {
+  const h = await open(), o = h.$(".pve-over"); assert.match(txt(o), /Proxmox VE 9\.1\.1.*açılış:/); assert.deepEqual(h.$$(".pve-meter > div").map(txt), ["İşlemci %13", "Bellek 8 / 32 GB", "Kök disk 85 / 90 GB", "local dir · 11 / 20 GB", "nas nfs · 87 / 90 GB"]); assert.match(txt(o), /eski<b> deposu etkin değil\./);
+  assert.deepEqual(h.$$(".pve-meter progress").map(p => p.className), ["", "", "full", "", "full"]);
+  const t = h.$('[data-fold="tasks"]'); assert.match(txt(t.querySelector("summary")), /^Son görevler 4 hatalı: 1$/);
+  assert.deepEqual([...t.querySelectorAll("li")].map(l => txt(l).split(" ").slice(0, 3).join(" ")), ["sürüyor Yedek alma", "✔ Başlatma 103", "hata imgcopy 12", "uyarı Yedek alma"]); assert.match(txt(t), /bozuk <i>/); assert.deepEqual(h.errors, []); h.close();
+  const g = await open({ pve: W({ node: null, storages: null, tasks: null }) }); assert.match(txt(g.$(".pve-over")), /Genel durum okunmamış.*ISO tutabilen etkin depo yok/); assert.equal(g.$$(".vm-grid .vm-card").length, LIST.length); assert.deepEqual(g.errors, []); g.close();
+});
+
+test("ISO indirme: sürüm ve depo yazılır, yer yetmezse başlamaz, bitince değişkenler silinir", async () => {
+  const h = await open({ pve: W({ isos: [] }) }); assert.ok(h.$('[data-fold="isos"]').open, "ISO yoksa bölüm açık gelir"); assert.match(txt(h.$("#vm-stop")), /ISO indir/);
+  const ask = () => h.click('[data-pve="iso_download"]'), pick = (k, v) => { const e = h.$(`[data-pve${k}]`); e.value = v; e.dispatchEvent(new h.win.Event("input", { bubbles: true })); };
+  await ask(); await h.click('.pve-over [data-pve="no"]'); assert.equal(h.$(".vm-ask"), null); assert.equal(tasks(h).length, 0);
+  await ask(); assert.equal(h.$("[data-pvestore]").value, "local"); pick("store", "nas"); await h.click('.pve-over [data-pve="yes"]'); assert.match(txt(h.$("[data-pvemsg]")), /en az 4 GB/); assert.equal(tasks(h).length, 0);
+  pick("store", "local"); pick("ver", "24.04"); await h.click('.pve-over [data-pve="yes"]'); await h.settle();
+  assert.deepEqual(vars(h), [["iso", "24.04"], ["store", "local"]]); assert.deepEqual(tasks(h), [["web1", PKG, "iso_download", true]]); assert.match(txt(h.$('[data-fold="isos"] summary')), /indiriliyor…/); assert.equal(h.$('[data-pve="iso_download"]'), null);
+  await exit(h, "iso_download"); assert.deepEqual(vars(h).slice(2), [["iso", null], ["store", null]]); assert.ok(h.$('[data-pve="iso_download"]')); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("yeni container: sade pencere, istek ve anahtar yazılır, VM penceresiyle karışmaz", async () => {
@@ -208,7 +228,7 @@ test("engeller: paket yok, okunmadı, bozuk dosya, KVM, küme, ISO; kapasite eng
   const at = async (d, re) => { const h = await open(d); assert.match(txt(h.$("#srv-pve")), re); const r = [!!h.$('[data-pve="read"]'), !!h.$('[data-pve="new"]:not(:disabled)')]; if (h.$("#vm-stop")) assert.ok(h.$('[data-pve="new"]:disabled'), "düğme görünür ama soluk"); h.close(); return r; };
   assert.deepEqual(await at({ action: "missing", pve: null }, /Paketler sayfasından kurun/), [false, false]); assert.deepEqual(await at({ action: "blocked" }, /okunamaz/), [false, false]); assert.deepEqual(await at({ pve: null }, /Önce "Sunucudan oku"/), [true, false]);
   await at({ pve: null, error: "<i>x" }, /Son okuma açılamadı: <i>x/); assert.deepEqual(await at({}, /Sanal makineler/), [true, true]);
-  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Download from URL/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ pve: W(x) }, re), [true, false]);
+  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Genel bakış bölümünde "ISO indir"/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ pve: W(x) }, re), [true, false]);
   assert.deepEqual(await at({ keys: [] }, /Sanal makineler/), [true, true], "anahtar yoksa formda üretilir");
   const all = await open({ pve: W({ kvm: false, cluster: true, isos: [] }) }); assert.equal(all.$$("#vm-stop li").length, 3); all.close();
   let n = 0; const h = await open(() => { n++; return {}; }); await h.click('[data-pve="read"]'); await h.settle(); assert.deepEqual(tasks(h), [["web1", PKG, "status", false]]); const was = n; await exit(h, "status"); assert.ok(n > was); h.close();

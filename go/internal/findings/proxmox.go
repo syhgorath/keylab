@@ -7,7 +7,7 @@ import (
 	"regexp"
 )
 
-// Proxmox'un son okuması: VM'ler, container'lar ve yeni VM için gerekenler (proxmox paketinin bütün eylemleri yazar; şema: o paketin docs/sema.md).
+// Proxmox'un son okuması: sunucunun genel durumu, VM'ler, container'lar ve yeni VM için gerekenler (proxmox paketinin bütün eylemleri yazar; şema: o paketin docs/sema.md).
 // Dosya sunucudan gelir ve GÜVENİLMEZ: desene uymayan depo, ISO, köprü ve konuk atlanır; eyleme yalnız bunlar geri gönderilir.
 
 const (
@@ -27,6 +27,7 @@ var (
 	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
 	pveSnapRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
 	pveBackupRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
+	pveTaskRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
@@ -43,6 +44,35 @@ type PVEStore struct {
 type PVETemplate struct {
 	Name  string `json:"name"`
 	Ready bool   `json:"ready"`
+}
+
+// PVENode: sunucunun son ölçümü.
+type PVENode struct {
+	CPU        int64  `json:"cpu"`    // %
+	Memory     int64  `json:"memory"` // MB
+	MemoryUsed int64  `json:"memoryUsed"`
+	Disk       int64  `json:"disk"` // kök disk, GB
+	DiskUsed   int64  `json:"diskUsed"`
+	Uptime     int64  `json:"uptime"` // sn
+	Version    string `json:"version"`
+}
+
+// PVEStorage: genel bakıştaki depo; etkin olmayanlar da listelenir.
+type PVEStorage struct {
+	PVEStore
+	Type   string `json:"type"`
+	Active bool   `json:"active"`
+	ISO    bool   `json:"iso"` // ISO tutabilir
+}
+
+// PVETask: Proxmox'un görev kaydı; Status boşsa sürüyor.
+type PVETask struct {
+	Type   string `json:"type"`
+	ID     string `json:"id"`
+	User   string `json:"user"`
+	Start  int64  `json:"start"` // Unix sn
+	End    int64  `json:"end"`
+	Status string `json:"status"`
 }
 
 type PVECheck struct {
@@ -107,6 +137,9 @@ type Proxmox struct {
 	ISOs         []string      `json:"isos"`
 	Bridges      []string      `json:"bridges"`
 	Templates    []PVETemplate `json:"templates"`
+	Node         *PVENode      `json:"node"` // okunamadıysa nil
+	Storages     []PVEStorage  `json:"storages"`
+	Tasks        []PVETask     `json:"tasks"`
 	Guests       []Guest       `json:"guests"`
 }
 
@@ -149,6 +182,21 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 	p.ISOs = keep(p.ISOs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
 	p.Templates = keep(p.Templates, maxPVEOpts, func(t *PVETemplate) bool { return pveTplRe.MatchString(t.Name) })
 	p.Bridges = keep(p.Bridges, maxPVEOpts, func(s *string) bool { return pveBridgeRe.MatchString(*s) })
+	if n := p.Node; n != nil {
+		for _, v := range []*int64{&n.CPU, &n.Memory, &n.MemoryUsed, &n.Disk, &n.DiskUsed, &n.Uptime} {
+			*v = max(0, *v)
+		}
+		n.CPU, n.Version = min(100, n.CPU), clip(n.Version, 40)
+	}
+	p.Storages = keep(p.Storages, maxPVEOpts, func(s *PVEStorage) bool {
+		s.Free, s.Total, s.Type = max(0, s.Free), max(0, s.Total), clip(s.Type, 30)
+		return pveStoreRe.MatchString(s.Name)
+	})
+	p.Tasks = keep(p.Tasks, 50, func(t *PVETask) bool {
+		t.Start, t.End = max(0, t.Start), max(0, t.End)
+		t.ID, t.User, t.Status = clip(t.ID, 60), clip(t.User, 60), clip(t.Status, 200)
+		return pveTaskRe.MatchString(t.Type)
+	})
 	seen := map[string]bool{}
 	p.Guests = keep(p.Guests, maxGuests, func(g *Guest) bool {
 		ok := !seen[g.ID] && g.clean()

@@ -1788,10 +1788,17 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .con-modal .app-btns{margin-left:auto}
 .con-screen{height:min(78vh,800px);min-height:260px;background:#000;overflow:hidden}
 .con-modal.maximized .con-screen{height:auto;flex:1 1 auto;min-height:0}
-.vm-card progress{display:block;width:100%;height:5px;margin-top:6px;border:0;border-radius:3px;overflow:hidden;appearance:none;background:var(--border)}
-.vm-card progress::-webkit-progress-bar{background:var(--border)}
-.vm-card progress::-webkit-progress-value{background:var(--accent)}
-.vm-card progress::-moz-progress-bar{background:var(--accent)}
+:is(.vm-card,.pve-meter) progress{display:block;width:100%;height:5px;margin-top:6px;border:0;border-radius:3px;overflow:hidden;appearance:none;background:var(--border)}
+:is(.vm-card,.pve-meter) progress::-webkit-progress-bar{background:var(--border)}
+:is(.vm-card,.pve-meter) progress::-webkit-progress-value{background:var(--accent)}
+:is(.vm-card,.pve-meter) progress::-moz-progress-bar{background:var(--accent)}
+.pve-meter progress.full::-webkit-progress-value{background:var(--warn)}
+.pve-meter progress.full::-moz-progress-bar{background:var(--warn)}
+.pve-over{margin-bottom:14px}
+.pve-over .card-body{display:flex;flex-direction:column;gap:12px}
+.pve-over h3{margin:4px 0 0;font-weight:600}
+.pve-meters{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.pve-meter{min-width:0;overflow-wrap:anywhere}
 .vm-snaps summary{cursor:pointer}
 .vm-snaps ul{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
 .vm-snaps li{border-top:1px solid var(--border);padding-top:8px}
