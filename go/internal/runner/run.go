@@ -457,7 +457,7 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 	}
 	for _, w := range argv {
 		if w == "--ask-become-pass" || w == "-K" {
-			ec.say("🔑 Sudo parolası istenecek: aşağıdaki 'BECOME password:' sunucudaki sudo parolasıdır.\n")
+			ec.say("🔑 Sudo parolası istenecek: 'BECOME password:' satırına %s sudo parolasını yazın.\n", ec.sudoOwner())
 			ec.say("   Sudo parola istemiyorsa (NOPASSWD) yalnızca Enter'a basın.\n")
 			ec.say("   Parola yalnızca Ansible'ın kendi istemine girilir; KeyLab'e, günlüğe ya da komut satırına yazılmaz.\n")
 			break
@@ -504,12 +504,17 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 	}
 	if rc != 0 && (strings.Contains(string(logText), "Incorrect sudo password") || strings.Contains(string(logText), "Missing sudo password")) {
 		if ec.chain {
-			ec.say("  ↳ Sudo parolası reddedildi. Düğmeye yeniden basıp doğru parolayı yazın.\n")
+			ec.say("  ↳ Sudo parolası reddedildi. Düğmeye yeniden basıp %s sudo parolasını yazın.\n", ec.sudoOwner())
 		} else {
-			ec.say("  ↳ Sudo parolası reddedildi. Aynı komutu yeniden çalıştırıp 'BECOME password:' istemine doğru parolayı yazın.\n")
+			ec.say("  ↳ Sudo parolası reddedildi. Aynı işlemi yeniden başlatıp 'BECOME password:' satırına %s sudo parolasını yazın.\n", ec.sudoOwner())
 		}
 	}
 	return rc, sdir
+}
+
+// sudoOwner: istenen parolanın sahibi. Parola başka bir sunucununkiyle (ör. yeni kurulan VM'inkiyle) karışmasın diye istemlerde yazılır.
+func (ec *ExecCtx) sudoOwner() string {
+	return ec.Server + " sunucusundaki " + ec.User + " kullanıcısının"
 }
 
 func sshBase(ec *ExecCtx) []string {
@@ -675,7 +680,7 @@ func (ec *ExecCtx) execScript(info []string, action, vf, work, sdir string) int 
 		if herr != nil || !reHex64.MatchString(hash) {
 			return ec.refuse("Betiğin özeti hesaplanamadı (sha256sum/shasum yok).")
 		}
-		ec.say("🔑 Sudo parolası istenecek: aşağıdaki istem sunucudaki sudo parolasıdır (sudo parola istemiyorsa yalnızca Enter).\n")
+		ec.say("🔑 Sudo parolası istenecek: aşağıdaki isteme %s sudo parolasını yazın (sudo parola istemiyorsa yalnızca Enter).\n", ec.sudoOwner())
 		ec.say("   Parola yalnızca sunucunun sudo isteminde girilir; KeyLab'e, günlüğe ya da komut satırına yazılmaz.\n")
 		rcmd := fmt.Sprintf("%s bash -c '%s' bash %s %s%s", sudoProg, remoteScript, rpath, hash, rargs)
 		args := append(sshBase(ec), "-t", ec.User+"@"+ec.Host, rcmd)

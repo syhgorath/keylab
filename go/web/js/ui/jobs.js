@@ -265,8 +265,9 @@ export function initJobs(hooks) {
   // Sunucu hazırlık görevi (anahtar üret/gönder, ajana ekle, Keychain, knock): motorun soruları terminalde yanıtlanır
   async function openServerTask(server, task, hint, extra) {
     const started = await openTaskFirst({ server, task, ...extra });
-    if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return; }
+    if (!started.ok) { toast("Eylem başlatılamadı: " + started.error); return false; }
     toast(hint ? `${server}: ${hint}` : `${server}: ${task} terminalde çalışıyor — parola ve onayları orada yazın`);
+    return true;
   }
   // Sunucu silme: onay penceresinden sonra motor terminalde koşar; hata (ör. çalışan eylem) onay penceresinde gösterilsin diye sonuç döner
   const openRemoval = (name, confirm, ack) => openTaskFirst({ server: name, task: "remove", confirm, ack });
