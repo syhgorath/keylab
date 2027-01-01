@@ -35,6 +35,7 @@ const chainPkg = `{
   "hepsi":{"cmd":"ansible-playbook playbooks/hepsi.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","ask_after_preview":true,"warnings":["w"]},
   "baska":{"cmd":"ansible-playbook playbooks/baska.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
   "onizlemesiz":{"cmd":"ansible-playbook playbooks/o.yml","effects":["changes-config"],"confirm":"yes-no","warnings":["w"]},
+  "arayuzde":{"cmd":"ansible-playbook playbooks/arayuzde.yml","effects":["changes-config"],"confirm":"yes-no","confirm_in_app":true,"warnings":["w"]},
   "adli":{"cmd":"ansible-playbook playbooks/a.yml","effects":["changes-config"],"requires":["preview"],"confirm":"type-server-name","warnings":["w"]},
   "saat_kaldir":{"cmd":"ansible-playbook playbooks/sk.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]},
   "yok_kaldir":{"cmd":"ansible-playbook playbooks/yk.yml","effects":["changes-config"],"requires":["preview"],"confirm":"yes-no","warnings":["w"]}
@@ -292,5 +293,29 @@ func TestChainDestructiveStillAsksServerName(t *testing.T) {
 	r = runTestChain(t, "sil", "x\nsrv\n", "")
 	if names, _ := r.ran(); r.rc != 0 || len(names) != 4 || names[1] != "sil" || strings.Contains(r.out, "düğmesiyle") {
 		t.Fatalf("rc=%d %v\n%s", r.rc, names, r.out)
+	}
+}
+
+// approved (`keylab run -approved`): e/h sorusu yalnız confirm_in_app bildiren eylemde atlanır; ötekiler ve sunucu adı onayı yine sorulur.
+func TestApprovedInApp(t *testing.T) {
+	pkg, info := chainInfo(t)
+	for _, c := range []struct {
+		action   string
+		approved bool
+		ran      bool
+	}{{"arayuzde", true, true}, {"arayuzde", false, false}, {"onizlemesiz", true, false}, {"adli", true, false}} {
+		w := newWorld(t)
+		os.WriteFile(filepath.Join(w.bin, "ansible-playbook"), []byte(chainAnsible), 0o755)
+		log := filepath.Join(t.TempDir(), "chain.log")
+		t.Setenv("CHAIN_LOG", log)
+		t.Setenv("CHAIN_FAIL", "")
+		var out bytes.Buffer
+		ec := &ExecCtx{PkgDir: pkg, BinDir: w.bin, Server: "srv", Host: "10.0.0.5", User: "deploy", Port: "22", Key: w.key, Prefix: "SRV", Profile: "ubuntu-26.04",
+			Gates: &Gates{StateDir: t.TempDir()}, KnownHosts: w.known, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out, Ctx: context.Background(), approved: c.approved}
+		res := ExecAction(ec, info, "demo", "0.1.0", c.action)
+		_, err := os.Stat(log)
+		if ran := err == nil; ran != c.ran || ran != (res.RC == 0) || ran != strings.Contains(out.String(), "(KeyLab'da onaylandı)") {
+			t.Errorf("%s approved=%v: koştu=%v rc=%d\n%s", c.action, c.approved, ran, res.RC, out.String())
+		}
 	}
 }

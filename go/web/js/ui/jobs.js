@@ -108,7 +108,7 @@ export function initJobs(hooks) {
   let runMode = "exec", runUpgTo = ""; // runUpgTo: yükseltme modunda hedef sürüm (setUpgradeTo ile verilir)
   // Dışarıya açılan giriş: paket eylemleri (sunucu + paket verilmiş, "upgrade" hariç) önce Python denetiminden geçer; eski eşzamanlı davranış Python gerekmeyen/denetlenemeyen durumda aynen sürer.
   const needsPy = (server, pkg, action) => !!(server && pkg && action !== "upgrade");
-  function gated(inner) { return (server, pkg, action, item) => { if (!needsPy(server, pkg, action)) return inner(server, pkg, action, item); if (jobBusy(server)) return; return pyGate(pkg, () => inner(server, pkg, action, item)).then(ok => ok && inner(server, pkg, action, item)); }; }
+  function gated(inner) { return (server, pkg, action, item, opts) => { const go = () => inner(server, pkg, action, item, opts); if (!needsPy(server, pkg, action)) return go(); if (jobBusy(server)) return; return pyGate(pkg, go).then(ok => ok && go()); }; }
   function openRunBase(server, pkg, action, item) {
     if (jobBusy(server)) return;
     runMode = "exec"; $("#run-log").hidden = false; $("#run-cancel").hidden = false;
@@ -237,11 +237,11 @@ export function initJobs(hooks) {
     } finally { if (!dropped()) sessionDue.delete(server); }
   }
   // kullanıcının görevi: süren okuma biter, kalanlar görevden sonraya kalır
-  async function openTaskFirst(spec) {
+  async function openTaskFirst(spec, quiet) {
     const server = spec.server, later = sessionDue.has(server);
     if (later) sessionRead(server);
     if (readingNow.has(server)) { toast(`${server}: süren durum okuması bitince başlayacak…`); while (readingNow.has(server)) await readingNow.get(server); }
-    return window.KeyLabTerminal.openTask(spec);
+    return window.KeyLabTerminal.openTask(spec, quiet);
   }
 
   /* Paket eylemleri ayrı onay penceresi olmadan doğrudan gömülü terminalde açılır: sudo parolası ve motorun onayları (değiştiren eylemde
@@ -249,17 +249,19 @@ export function initJobs(hooks) {
      önizleme → eylem → kontrol adımlarını tek koşuda yürütür. */
   const chained = new Set(); // "sunucu|paket|eylem": biten görev zincirse kontrolü zaten koşmuştur
   const starting = new Set(); // açılmakta olan görevler: çift tıklama ikinci istek göndermez
-  async function startDirect(server, pkg, action, chain, item, setting) {
+  // opts: { approved: e/h onayı düğmeyle verildi (eylem izin veriyorsa), quiet: sudo parolası kasadaysa terminal penceresi açılmaz } → başladı mı
+  async function startDirect(server, pkg, action, chain, item, setting, opts = {}) {
     const key = `${server}|${pkg}|${action}`;
-    if (starting.has(key)) return;
+    if (starting.has(key)) return false;
     starting.add(key);
     if (chain) chained.add(key); else chained.delete(key);
     let started;
-    try { started = await openTaskFirst({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}), ...(setting ? { setting } : {}) }); }
+    try { started = await openTaskFirst({ server, package: pkg, action, ...(item ? { item } : {}), ...(chain ? { chain: true } : {}), ...(setting ? { setting } : {}), ...(opts.approved ? { approved: true } : {}) }, opts.quiet); }
     finally { starting.delete(key); }
-    if (!started.ok) { chained.delete(key); toast("Eylem başlatılamadı: " + started.error); return; }
+    if (!started.ok) { chained.delete(key); toast("Eylem başlatılamadı: " + started.error); return false; }
     autoReading.delete(`${server}|${pkg}`); // bekleyen arka plan okuması yeni eylemle çakışmasın; bitince yeniden kurulur
-    toast(`${server}: ${action} terminalde çalışıyor — parola ve onayları orada yazın`);
+    if (!started.quiet) toast(`${server}: ${action} terminalde çalışıyor — parola ve onayları orada yazın`);
+    return true;
   }
 
   // Sunucu hazırlık görevi (anahtar üret/gönder, ajana ekle, Keychain, knock): motorun soruları terminalde yanıtlanır
@@ -448,7 +450,7 @@ export function initJobs(hooks) {
   $("#run-close").addEventListener("click", closeRun);
   $("#run-cancel").addEventListener("click", async () => { $("#run-cancel").disabled = true; try { await json("/api/run/cancel", { id: runJob }); } catch (e) { toast("İptal edilemedi: " + e.message); } });
 
-  const openAction = gated((server, pkg, action, item) => startDirect(server, pkg, action, false, item));
+  const openAction = gated((server, pkg, action, item, opts) => startDirect(server, pkg, action, false, item, "", opts));
   // openRun: paket eylemi terminalde; paket eylemi olmayan tek kullanım paket yükseltmedir (çalıştırma penceresi)
   const openRun = (server, pkg, action, item) => (needsPy(server, pkg, action) ? openAction(server, pkg, action, item) : openRunBase(server, pkg, action, item));
   const openWrite = openAction, openTerm = openAction, openCheck = openAction;

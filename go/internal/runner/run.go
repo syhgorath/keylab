@@ -53,6 +53,7 @@ type ExecCtx struct {
 	// tek tık zinciri (bkz. chain.go)
 	chain       bool
 	autoYes     bool   // bu adımın e/h onayı düğmeyle verildi
+	approved    bool   // e/h onayı arayüzde verildi; yalnız `confirm_in_app` bildiren eylemde geçer
 	secret      string // sudo parolası: yalnız bellekte
 	secretAsked bool
 	savedSudo   string   // kasadaki parola, henüz denenmedi (bkz. becomePassword)
@@ -391,9 +392,13 @@ func (ec *ExecCtx) execBody(info []string, id, ver, action string) (rc int, sdir
 	// ---- onay ----
 	ApplyVarsNotice(info, ec.values(), applied, ec.Stderr)
 	confirmAsk := ec.ask
-	if ec.autoYes {
+	if inApp := ec.approved && manifest.ActionGet(info, action, "confirm_in_app") == "yes"; ec.autoYes || inApp {
+		how := "Kur düğmesiyle onaylandı"
+		if inApp {
+			how = "KeyLab'da onaylandı"
+		}
 		confirmAsk = func(prompt string) (string, bool) {
-			fmt.Fprintln(ec.Stderr, prompt+"e   (Kur düğmesiyle onaylandı)")
+			fmt.Fprintln(ec.Stderr, prompt+"e   ("+how+")")
 			return "e", true
 		}
 	}

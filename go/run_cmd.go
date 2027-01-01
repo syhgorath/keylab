@@ -44,6 +44,7 @@ func runCommand(args []string) int {
 	})
 	chain := fs.Bool("chain", false, "tek tık zinciri: önizleme → eylem → kontrol; sudo parolası bir kez sorulur")
 	setting := fs.String("setting", "", "zincir: yalnız bu ayarın akışı (kendi akışı yoksa kartınki)")
+	approved := fs.Bool("approved", false, "e/h onayı arayüzde verildi (yalnız confirm_in_app bildiren eylem)")
 	knockFD := fs.Uint("knock-fd", 0, "iç kullanım: knock dizisinin okunacağı devralınmış boru")
 	sudoFD := sudoFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -84,6 +85,7 @@ func runCommand(args []string) int {
 		RunSet:        strings.Join(sets, "\n"),
 		Chain:         *chain,
 		Setting:       *setting,
+		Approved:      *approved,
 		Secrets:       secrets,
 		Sudo:          sudo,
 	}

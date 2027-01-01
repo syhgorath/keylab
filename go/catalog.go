@@ -38,6 +38,7 @@ type ActionInfo struct {
 	Reason       string            `json:"reason,omitempty"`   // çalıştırılamıyorsa nedeni
 	Review       bool              `json:"review,omitempty"`   // "Önizle ve uygula": önizleme → terminalde e/h → eylem tek koşuda
 	AskAfter     bool              `json:"askAfter,omitempty"` // manifest `ask_after_preview`: karttan koşulsa da önizlemeden sonra sorulur
+	InApp        bool              `json:"inApp,omitempty"`    // manifest `confirm_in_app`: e/h onayı arayüzdeki düğmeyle verilebilir
 	OutKeys      []string          `json:"outKeys,omitempty"`  // bildirilen sonuç anahtarları (outputs.keys)
 	Live         bool              `json:"live,omitempty"`     // manifest `terminal: true`: yalnız görev terminalinde; çıktısı kaydedilmez
 	WhenVar      string            `json:"whenVar,omitempty"`  // manifest `when_var`: akışta yalnız bu değişken true iken koşar
@@ -206,6 +207,9 @@ func (a *App) packageInfosFor(s Server, item string) []PackageInfo {
 	pkgs, _ := a.packages()
 	out := []PackageInfo{}
 	for _, p := range pkgs {
+		if p.ID == proxmoxPkg && !s.isProxmox() {
+			continue
+		}
 		if info, ok := a.buildPackageInfo(s, p, item); ok {
 			out = append(out, info)
 		}
@@ -246,6 +250,7 @@ type actionDecl struct {
 	SecretInput  string   `json:"secret_input"`
 	WhenVar      string   `json:"when_var"`
 	AskAfter     bool     `json:"ask_after_preview"`
+	InApp        bool     `json:"confirm_in_app"`
 	RequiresSudo bool     `json:"requires_sudo"`
 	Confirm      string   `json:"confirm"`
 	Requires     []string `json:"requires"`
@@ -456,7 +461,7 @@ func (c *packageDecl) actionInfo(id string, x actionDecl, s Server, sdir string,
 		}
 	}
 	ai.Runnable, ai.Terminal, ai.Write, ai.Reason = classify(ai)
-	ai.Live, ai.Fresh, ai.SecretInput, ai.WhenVar, ai.AskAfter = x.Terminal, x.FreshLogin, x.SecretInput, x.WhenVar, x.AskAfter
+	ai.Live, ai.Fresh, ai.SecretInput, ai.WhenVar, ai.AskAfter, ai.InApp = x.Terminal, x.FreshLogin, x.SecretInput, x.WhenVar, x.AskAfter, x.InApp
 	if (ai.Live || ai.Fresh) && ai.Runnable { // arka plan işi çıktıyı saklar ve giriş sorularını yanıtlayamaz: yalnız terminalde
 		ai.Runnable, ai.Terminal = false, true
 	}

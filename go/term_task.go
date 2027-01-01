@@ -63,10 +63,25 @@ func (a *App) openTask(server, pkg, action, item string, rows, cols uint16) (*Te
 	return a.openTaskX(false, server, pkg, action, item, "", rows, cols)
 }
 
+// openApproved: e/h onayı arayüzde verilmiş eylem. Yalnız bildirimi buna izin veren (confirm_in_app) eylem için açılır; yürütücü de aynısını denetler.
+func (a *App) openApproved(server, pkg, action string, rows, cols uint16) (*TermSession, int, error) {
+	if ai, _, err := a.findActionItem(server, pkg, action, ""); err != nil {
+		return nil, http.StatusConflict, err
+	} else if !ai.InApp {
+		return nil, http.StatusConflict, errors.New("bu eylemin onayı terminalde verilir")
+	}
+	return a.openTaskWith([]string{"-approved"}, false, server, pkg, action, "", "", rows, cols)
+}
+
 // openTaskX: chain=true tek tık zinciridir (önizleme → eylem → kontrol, `keylab run -chain`); kapıları authorizeChain denetler, onayları
 // (yıkıcı eylemde sunucu adı) ve sudo parolasını yürütücü terminalde sorar.
 // setting: zincirde düğmesine basılan ayar (kendi akışı olabilir; boş: kartın akışı).
 func (a *App) openTaskX(chain bool, server, pkg, action, item, setting string, rows, cols uint16) (*TermSession, int, error) {
+	return a.openTaskWith(nil, chain, server, pkg, action, item, setting, rows, cols)
+}
+
+// flags: `keylab run` seçenekleri (istekten gelmez).
+func (a *App) openTaskWith(flags []string, chain bool, server, pkg, action, item, setting string, rows, cols uint16) (*TermSession, int, error) {
 	if !platform.DefaultPTY().TerminalSupported() {
 		return nil, http.StatusNotImplemented, fmt.Errorf("Windows'ta gömülü terminal henüz yok (WSL 2 kullanabilirsiniz)")
 	}
@@ -100,6 +115,7 @@ func (a *App) openTaskX(chain bool, server, pkg, action, item, setting string, r
 		}
 		argv = append(opts, argv[2:]...)
 	}
+	argv = slices.Insert(argv, 2, flags...)
 	root := filepath.Dir(filepath.Clean(a.compDir))
 	var extra []*os.File
 	// diziyi yazan adım ile (knock açıksa) yeni giriş açan adım diziyi ister; koşulu kapalı akış adımı istemez
@@ -294,7 +310,7 @@ func answerWhenAsked(ts *TermSession, prompt, answer string, limit time.Duration
 	}
 }
 
-// POST /api/term/task {server, package, action, item?, chain?, rows?, cols?} (paket eylemi)
+// POST /api/term/task {server, package, action, item?, chain?, approved?, rows?, cols?} (paket eylemi)
 // ya da {server, task, confirm?, ack?, rows?, cols?} (sunucu görevi; task="remove": sunucu silme) → {id, server, kind, title, pkg, action}
 func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -302,25 +318,26 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Server  string `json:"server"`
-		Package string `json:"package"`
-		Action  string `json:"action"`
-		Item    string `json:"item"`
-		Chain   bool   `json:"chain"`
-		Setting string `json:"setting"` // yalnız zincir: düğmesine basılan ayar
-		Task    string `json:"task"`
-		Card    string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
-		Key     string `json:"key"`     // "key_use": geçilecek anahtarın yolu; "vm_key": yeni VM'in adı
-		Confirm string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
-		Ack     bool   `json:"ack"`     // yalnız silme: özel anahtarın silineceği onayı
-		Rows    uint16 `json:"rows"`
-		Cols    uint16 `json:"cols"`
+		Server   string `json:"server"`
+		Package  string `json:"package"`
+		Action   string `json:"action"`
+		Item     string `json:"item"`
+		Chain    bool   `json:"chain"`
+		Setting  string `json:"setting"`  // yalnız zincir: düğmesine basılan ayar
+		Approved bool   `json:"approved"` // e/h onayı arayüzde verildi (yalnız confirm_in_app bildiren eylem)
+		Task     string `json:"task"`
+		Card     string `json:"card"`    // yalnız "secret": parolası kopyalanacak ayar kartı
+		Key      string `json:"key"`     // "key_use": geçilecek anahtarın yolu; "vm_key": yeni VM'in adı
+		Confirm  string `json:"confirm"` // yalnız silme: birebir yazılan sunucu adı
+		Ack      bool   `json:"ack"`     // yalnız silme: özel anahtarın silineceği onayı
+		Rows     uint16 `json:"rows"`
+		Cols     uint16 `json:"cols"`
 	}
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
 	packaged := reName.MatchString(req.Package) && reAction.MatchString(req.Action)
 	server := reAction.MatchString(req.Task) && req.Package == "" && req.Action == "" && !req.Chain
 	secret := req.Task == "secret" && reName.MatchString(req.Package) && reName.MatchString(req.Card) && req.Action == "" && !req.Chain
-	if err != nil || (req.Setting != "" && (!req.Chain || !reName.MatchString(req.Setting))) || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server && !secret) {
+	if err != nil || (req.Approved && (!packaged || req.Chain || req.Item != "" || req.Task != "")) || (req.Setting != "" && (!req.Chain || !reName.MatchString(req.Setting))) || !reName.MatchString(req.Server) || (req.Task == "" && !packaged) || (req.Task != "" && !server && !secret) {
 		http.Error(w, "geçersiz istek", http.StatusBadRequest)
 		return
 	}
@@ -334,6 +351,10 @@ func (a *App) termTaskHandler(w http.ResponseWriter, r *http.Request) {
 	var code int
 	switch req.Task {
 	case "":
+		if req.Approved {
+			ts, code, err = a.openApproved(req.Server, req.Package, req.Action, req.Rows, req.Cols)
+			break
+		}
 		ts, code, err = a.openTaskX(req.Chain, req.Server, req.Package, req.Action, req.Item, req.Setting, req.Rows, req.Cols)
 	case "secret":
 		ts, code, err = a.openSecret(req.Server, req.Package, req.Card, req.Rows, req.Cols)

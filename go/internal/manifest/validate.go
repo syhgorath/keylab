@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -770,6 +771,7 @@ func (c *vctx) checkPlatformSelection() {
 	c.checkWhenVars()
 	c.checkRiskVars()
 	c.checkAskAfterPreview()
+	c.checkConfirmInApp()
 	c.checkOnboardingVars()
 	c.checkPlatformChoices()
 }
@@ -894,6 +896,33 @@ func (c *vctx) checkAskAfterPreview() {
 			c.actLines = append(c.actLines, "action."+name+".ask_after_preview=yes")
 		}
 	}
+}
+
+// checkConfirmInApp: confirm_in_app, e/h onayı KeyLab arayüzündeki düğmeyle verilebilen eylemdir (`keylab run -approved`). Yıkıcı eylemin onayı
+// type-server-name olduğundan burada reddedilir.
+func (c *vctx) checkConfirmInApp() {
+	for _, name := range c.actions.keys {
+		ao, ok := asObj(c.actions.get(name))
+		if !ok || !ao.has("confirm_in_app") {
+			continue
+		}
+		on, ok := ao.get("confirm_in_app").(bool)
+		switch {
+		case !ok:
+			c.v.err("%s: confirm_in_app true ya da false olmalı", name)
+		case on && destructive(ao):
+			c.v.err("%s: confirm_in_app yıkıcı eylemde kullanılamaz", name)
+		case on && ao.get("confirm") != "yes-no":
+			c.v.err("%s: confirm_in_app için confirm: yes-no gerekir", name)
+		case on:
+			c.actLines = append(c.actLines, "action."+name+".confirm_in_app=yes")
+		}
+	}
+}
+
+func destructive(action *obj) bool {
+	effects, _ := action.get("effects").([]any)
+	return slices.Contains(effects, any("destructive"))
 }
 
 func (c *vctx) checkOnboardingVars() {

@@ -17,7 +17,7 @@ export function initPackages(hooks) {
     const cmp = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; } return 0; };
     d.packages = d.packages || []; d.servers = d.servers || [];
     if (!d.packages.length) { $("#pkg-page").innerHTML = '<div class="card"><div class="card-body"><div class="empty-state"><h3>Paket bulunamadı</h3><p>Henüz kurulu paket yok. Paketler imzalı indeksten kurulur: indirilen her paketin imzası ve özeti doğrulanır.</p><button class="btn primary" id="pkg-empty-disc" type="button">Paketleri göster ve kur</button></div></div></div>'; $("#pkg-empty-disc").addEventListener("click", openStore); return; }
-    const order = ["linux-hardening", "utility", "kurulum"];
+    const order = ["linux-hardening", "proxmox", "utility", "kurulum"];
     d.packages.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
     $("#pkg-page").innerHTML = `<div id="upd-card"></div><div class="notice sj-87c136"><span class="ico" aria-hidden="true">ℹ</span><div>Bir pakete tıklayın: sürümler, kilit tabanı ve sunuculardaki son kullanım açılır. "Kullanıldı", paketin o sunucuda en son çalıştırıldığı anlamına gelir; paketler sunucuya kurulmaz, kontrolcüden çalıştırılır.</div></div>` +
       `<div class="card pk-list">` + (d.packages.filter(p => !appState.query || `${p.id} ${p.name} ${p.repo || ""}`.toLowerCase().includes(appState.query)).map(p => {

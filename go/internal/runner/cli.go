@@ -36,6 +36,7 @@ type CLI struct {
 	LogKeep       int
 	RunSet        string           // katalog seçimi (koşuya özel): satır satır "ad=değer"; değer dosyasına YAZILMAZ (bkz. RunSets)
 	Chain         bool             // tek tık zinciri: önizleme → eylem → kontrol (bkz. chain.go)
+	Approved      bool             // e/h onayı arayüzde verildi (bkz. ExecCtx.approved)
 	Setting       string           // zincir: düğmesine basılan ayar (kendi akışı varsa o koşar; boş: kartın akışı)
 	Sudo          string           // kasadaki sudo parolası (uygulama boruyla verir: bkz. SudoFromPipe); boşsa terminalde sorulur
 	Secrets       platform.Secrets // knock dizisinin okunduğu depo; boşsa Keychain (uygulama, diziyi boruyla verir: bkz. KnockFromPipe)
@@ -300,7 +301,7 @@ func (c *CLI) Run(id, action, server string) int {
 	}
 	ec := &ExecCtx{PkgDir: pkg, BinDir: binDir, Server: server, Host: ip, User: user, Port: port, Key: key, Prefix: prefix, Profile: profile,
 		ValuesFile: values, BecomeExe: become, RunSet: c.RunSet, Gates: &Gates{StateDir: c.StateDir}, AddRetry: addRetry, KnownHosts: c.KnownHosts,
-		Ctx: c.Ctx, Stdin: c.Stdin, Stdout: c.Stdout, Stderr: errw, LogKeep: c.LogKeep, rd: rd, savedSudo: c.Sudo}
+		Ctx: c.Ctx, Stdin: c.Stdin, Stdout: c.Stdout, Stderr: errw, LogKeep: c.LogKeep, rd: rd, savedSudo: c.Sudo, approved: c.Approved}
 	if c.Now != nil {
 		ec.Now = func() int64 { return c.Now().Unix() }
 	}
