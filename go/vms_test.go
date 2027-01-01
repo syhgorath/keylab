@@ -103,4 +103,13 @@ func TestCreateServerWithKey(t *testing.T) {
 	if code, err := a.createServerWithKey("web3", "192.0.2.9", "ayse", "22", "", "/etc/hosts"); err == nil || code != 400 || !a.serverGone("web3") {
 		t.Errorf("geçersiz anahtar: %d %v", code, err)
 	}
+	// sunucular klasörünün dışına çıkan ad: reddedilir, hiçbir yere anahtar yazılmaz
+	for _, bad := range []string{"../disari", "a/b", "..", "/tmp/x"} {
+		if code, err := a.createServerWithKey(bad, "192.0.2.9", "ayse", "22", "", ext); err == nil || code != 400 {
+			t.Errorf("%q: %d %v", bad, code, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(a.serversDir), "disari")); !os.IsNotExist(err) {
+		t.Errorf("klasör dışına yazıldı: %v", err)
+	}
 }

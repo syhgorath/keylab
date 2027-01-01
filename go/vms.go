@@ -92,9 +92,14 @@ func (a *App) createServerWithKey(name, host, user, port, osID, key string) (int
 	if code, err := a.createServer(name, host, user, port, osID); err != nil {
 		return code, err
 	}
-	dir := filepath.Join(a.serversDir, name)
+	// yol, istekteki addan değil sunucu listesinden (klasörün kendisinden) kurulur
+	s, ok := a.findServerQuiet(name)
+	if !ok {
+		return http.StatusInternalServerError, fmt.Errorf("sunucu eklendi ama listede bulunamadı; SSH girişi ayarından anahtarını seçin")
+	}
+	dir := filepath.Join(a.serversDir, s.Name)
 	if strings.HasPrefix(src, filepath.Clean(a.serversDir)+string(os.PathSeparator)) {
-		err = copyKey(src, filepath.Join(dir, "id_ed25519_"+name))
+		err = copyKey(src, filepath.Join(dir, "id_ed25519_"+s.Name))
 	} else {
 		err = servers.Set(dir, "KEY", tildePath(src))
 	}
