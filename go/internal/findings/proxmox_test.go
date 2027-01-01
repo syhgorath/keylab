@@ -40,16 +40,44 @@ func TestLoadProxmox(t *testing.T) {
 		t.Fatal(w, err)
 	}
 	w.Read = 0
-	want := &Proxmox{KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, CTStores: []PVEStore{{"zfs", 0, 0}}, BackupStores: []PVEStore{{"nas", 5, 9}},
+	want := &Proxmox{CDs: []string{}, Schedules: []PVESchedule{}, KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, CTStores: []PVEStore{{"zfs", 0, 0}}, BackupStores: []PVEStore{{"nas", 5, 9}},
 		Backups: []PVEBackup{{vol, "vm", "101", 7, 2048, "<b>", true}, {pbs, "ct", "102", 0, 0, "", false}}, ISOs: []string{iso}, Bridges: []string{"vmbr0"}, Networks: []PVENetwork{{"vmbr0", "192.0.2.5/24", "192.0.2.1"}, {"vmbr1", "", ""}}, Templates: []PVETemplate{{"debian-13-standard_13.1-2_amd64.tar.zst", true}}, Node: &PVENode{CPU: 100, Memory: 64000, Disk: 90, DiskUsed: 9, Uptime: 5, Version: "9.1"},
-		Storages: []PVEStorage{{PVEStore{"nfs", 0, 9}, "nfs", false, false}, {PVEStore{"local", 5, 9}, "dir", true, true}}, Tasks: []PVETask{{"vzdump", "101", "root@pam", 5, 9, "<b>"}, {"qmstart", "", "", 0, 0, ""}}, Guests: []Guest{
-			{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Pending: true, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
-			{Kind: "ct", ID: "102", Name: "dns.ev", Target: "ct 102 dns.ev", Checks: []PVECheck{}, Snapshots: []PVESnapshot{{"son", 200, true, true}, {"yarim", 0, false, false}}},
-			{Kind: "vm", ID: "105", Name: "web1", Target: "vm 105 web1", Unused: 20, Running: true, Mine: true, Stage: "ready", User: "ayse", IP: "192.0.2.7", Key: fp, HostKey: fp, Checks: []PVECheck{{"partitions", "problem", "/var"}}, Snapshots: []PVESnapshot{}},
-			{Kind: "vm", ID: "109", Name: "-x", Mine: true, Stage: "finish", Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
-			{Kind: "ct", ID: "110", Name: "yarim", Target: "ct 110 yarim", Mine: true, Stage: "broken", Checks: []PVECheck{}, Snapshots: []PVESnapshot{}}}}
+		Storages: []PVEStorage{{PVEStore{"nfs", 0, 9}, "nfs", false, false}, {PVEStore{"local", 5, 9}, "dir", true, true}}, Tasks: []PVETask{{"vzdump", "101", "root@pam", 5, 9, "<b>", []string{}}, {"qmstart", "", "", 0, 0, "", []string{}}}, Guests: []Guest{
+			{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Pending: true, Disks: []PVEDisk{}, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
+			{Kind: "ct", ID: "102", Name: "dns.ev", Target: "ct 102 dns.ev", Disks: []PVEDisk{}, Checks: []PVECheck{}, Snapshots: []PVESnapshot{{"son", 200, true, true}, {"yarim", 0, false, false}}},
+			{Kind: "vm", ID: "105", Name: "web1", Target: "vm 105 web1", Unused: 20, Running: true, Mine: true, Stage: "ready", User: "ayse", IP: "192.0.2.7", Key: fp, HostKey: fp, Disks: []PVEDisk{}, Checks: []PVECheck{{"partitions", "problem", "/var"}}, Snapshots: []PVESnapshot{}},
+			{Kind: "vm", ID: "109", Name: "-x", Mine: true, Stage: "finish", Disks: []PVEDisk{}, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
+			{Kind: "ct", ID: "110", Name: "yarim", Target: "ct 110 yarim", Mine: true, Stage: "broken", Disks: []PVEDisk{}, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}}}}
 	if !reflect.DeepEqual(w, want) {
 		t.Errorf("\ngelen    %+v\nbeklenen %+v", w, want)
+	}
+}
+
+func TestLoadProxmoxDaily(t *testing.T) {
+	iso := "local:iso/debian-13.iso"
+	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"cds":["`+iso+`","local:iso/../x.iso"],
+	 "schedules":[{"id":"keylab-1","on":true,"when":"03:00","store":"nas","guests":["101","1;x"],"keep":-1,"next":5},{"id":"--x"},{"id":"backup-1","store":"a b","all":true}],
+	 "tasks":[{"type":"vzdump","status":"x","log":["<b>"]}],"guests":[
+	 {"kind":"ct","id":"101","name":"a","onboot":true,"net":"192.0.2.5/24","gateway":"192.0.2.1","bridge":"vmbr0","disks":[{"name":"mp0","size":20,"path":"/mnt/veri"},{"name":"<b>"},{"name":"scsi1","size":-1}],"series":{"cpu":[3],"memory":null}},
+	 {"kind":"ct","id":"102","name":"b","net":"dhcp"},{"kind":"vm","id":"103","name":"c","net":"x,hwaddr=1","gateway":"::1","bridge":"--x","cd":"`+iso+`"},{"kind":"vm","id":"104","name":"d","cd":"<b>"}]}`), "proxmox", "pve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string][2]any{
+		"grafik":    {*w.Series, PVESeries{[]int64{-1, 50, 100}, []int64{1}}},
+		"iso":       {w.CDs, []string{iso}},
+		"zaman":     {w.Schedules, []PVESchedule{{"keylab-1", true, "03:00", "nas", []string{"101"}, false, 0, 5}, {"backup-1", false, "", "", []string{}, true, 0, 0}}},
+		"günlük":    {w.Tasks[0].Log, []string{"<b>"}},
+		"ağ":        {[]string{w.Guests[0].Net, w.Guests[0].Gateway, w.Guests[0].Bridge, w.Guests[1].Net, w.Guests[2].Net, w.Guests[2].Gateway, w.Guests[2].Bridge}, []string{"192.0.2.5/24", "192.0.2.1", "vmbr0", "dhcp", "", "", ""}},
+		"takılı":    {[]string{w.Guests[2].CD, w.Guests[3].CD}, []string{iso, ""}},
+		"diskler":   {w.Guests[0].Disks, []PVEDisk{{"mp0", 20, "/mnt/veri"}, {"scsi1", 0, ""}}},
+		"konuk":     {*w.Guests[0].Series, PVESeries{[]int64{3}, []int64{}}},
+		"açılış":    {[]bool{w.Guests[0].OnBoot, w.Guests[1].OnBoot}, []bool{true, false}},
+		"grafiksiz": {w.Guests[1].Series == nil, true},
+	} {
+		if !reflect.DeepEqual(c[0], c[1]) {
+			t.Errorf("%s: gelen %+v, beklenen %+v", name, c[0], c[1])
+		}
 	}
 }
 

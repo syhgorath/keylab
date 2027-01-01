@@ -27,6 +27,8 @@ var (
 	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
 	pveSnapRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
 	pveBackupRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
+	pveJobRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
+	pveDiskRe   = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
 	pveTaskRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
@@ -72,14 +74,40 @@ type PVEStorage struct {
 	ISO    bool   `json:"iso"` // ISO tutabilir
 }
 
+// PVESeries: son 24 saat, yarım saatlik yüzdeler; ölçüm yoksa -1.
+type PVESeries struct {
+	CPU    []int64 `json:"cpu"`
+	Memory []int64 `json:"memory"`
+}
+
+// PVESchedule: zamanlanmış yedek; yalnız "keylab-" ile başlayanlar KeyLab'dan silinir.
+type PVESchedule struct {
+	ID     string   `json:"id"`
+	On     bool     `json:"on"`
+	When   string   `json:"when"`
+	Store  string   `json:"store"`
+	Guests []string `json:"guests"`
+	All    bool     `json:"all"`
+	Keep   int64    `json:"keep"` // son kaç yedek; 0: belirtilmemiş
+	Next   int64    `json:"next"` // Unix sn
+}
+
+// PVEDisk: açılış diski dışındaki disk; Path yalnız container'da.
+type PVEDisk struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"` // GB
+	Path string `json:"path"`
+}
+
 // PVETask: Proxmox'un görev kaydı; Status boşsa sürüyor.
 type PVETask struct {
-	Type   string `json:"type"`
-	ID     string `json:"id"`
-	User   string `json:"user"`
-	Start  int64  `json:"start"` // Unix sn
-	End    int64  `json:"end"`
-	Status string `json:"status"`
+	Type   string   `json:"type"`
+	ID     string   `json:"id"`
+	User   string   `json:"user"`
+	Start  int64    `json:"start"` // Unix sn
+	End    int64    `json:"end"`
+	Status string   `json:"status"`
+	Log    []string `json:"log"` // yalnız sorunlu görevlerde, son satırlar
 }
 
 type PVECheck struct {
@@ -128,6 +156,13 @@ type Guest struct {
 	HostKey    string        `json:"hostKey"` // sunucu anahtarının parmak izi
 	Checks     []PVECheck    `json:"checks"`
 	Snapshots  []PVESnapshot `json:"snapshots"`
+	OnBoot     bool          `json:"onboot"` // sunucuyla birlikte başlar
+	Net        string        `json:"net"`    // container: dhcp ya da önekli adres
+	Gateway    string        `json:"gateway"`
+	Bridge     string        `json:"bridge"`
+	CD         string        `json:"cd"` // VM'e takılı ISO
+	Disks      []PVEDisk     `json:"disks"`
+	Series     *PVESeries    `json:"series"`
 }
 
 type Proxmox struct {
@@ -149,6 +184,9 @@ type Proxmox struct {
 	Node         *PVENode      `json:"node"` // okunamadıysa nil
 	Storages     []PVEStorage  `json:"storages"`
 	Tasks        []PVETask     `json:"tasks"`
+	Series       *PVESeries    `json:"series"`
+	CDs          []string      `json:"cds"` // VM'e takılabilen ISO'lar
+	Schedules    []PVESchedule `json:"schedules"`
 	Guests       []Guest       `json:"guests"`
 }
 
@@ -213,7 +251,18 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 	p.Tasks = keep(p.Tasks, 50, func(t *PVETask) bool {
 		t.Start, t.End = max(0, t.Start), max(0, t.End)
 		t.ID, t.User, t.Status = clip(t.ID, 60), clip(t.User, 60), clip(t.Status, 200)
+		t.Log = keep(t.Log, 20, func(l *string) bool { *l = clip(*l, 300); return true })
 		return pveTaskRe.MatchString(t.Type)
+	})
+	p.Series.clean()
+	p.CDs = keep(p.CDs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
+	p.Schedules = keep(p.Schedules, maxPVEOpts, func(j *PVESchedule) bool {
+		j.When, j.Keep, j.Next = clip(j.When, 100), max(0, j.Keep), max(0, j.Next)
+		j.Guests = keep(j.Guests, maxGuests, func(s *string) bool { return pveIDRe.MatchString(*s) })
+		if !pveStoreRe.MatchString(j.Store) {
+			j.Store = ""
+		}
+		return pveJobRe.MatchString(j.ID)
 	})
 	seen := map[string]bool{}
 	p.Guests = keep(p.Guests, maxGuests, func(g *Guest) bool {
@@ -233,6 +282,15 @@ func keep[T any](in []T, n int, ok func(*T) bool) []T {
 		}
 	}
 	return out
+}
+
+func (s *PVESeries) clean() {
+	if s == nil {
+		return
+	}
+	for _, l := range []*[]int64{&s.CPU, &s.Memory} {
+		*l = keep(*l, 100, func(v *int64) bool { *v = min(100, max(-1, *v)); return true })
+	}
 }
 
 func (g *Guest) clean() bool {
@@ -262,6 +320,23 @@ func (g *Guest) clean() bool {
 			*k = ""
 		}
 	}
+	if ip, _, err := net.ParseCIDR(g.Net); g.Net != "dhcp" && (err != nil || ip.To4() == nil) {
+		g.Net = ""
+	}
+	if ip := net.ParseIP(g.Gateway); ip == nil || ip.To4() == nil {
+		g.Gateway = ""
+	}
+	if !pveBridgeRe.MatchString(g.Bridge) {
+		g.Bridge = ""
+	}
+	if !pveISORe.MatchString(g.CD) {
+		g.CD = ""
+	}
+	g.Series.clean()
+	g.Disks = keep(g.Disks, 50, func(d *PVEDisk) bool {
+		d.Size, d.Path = max(0, d.Size), clip(d.Path, 200)
+		return pveDiskRe.MatchString(d.Name)
+	})
 	g.Snapshots = keep(g.Snapshots, maxPVEOpts, func(s *PVESnapshot) bool {
 		s.Time = max(0, s.Time)
 		return pveSnapRe.MatchString(s.Name)
