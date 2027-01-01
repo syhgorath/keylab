@@ -48,17 +48,17 @@ test("kartlar: VM ve CT, duruma göre düğmeler; adı tanınmayan konuğa dokun
   const h = await open();
   assert.equal(h.$$(".vm-grid .vm-card").length, LIST.length);
   assert.match(txt(card(h, "101")), /^VM<b>eski<\/b>çalışıyor/); assert.deepEqual(acts(h, "101"), ["console"], "adı tanınmasa da ekranı görülebilir");
-  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start"]); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop"]);
+  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start", "resize"]); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop", "resize"]);
   assert.match(txt(card(h, "103")), /2 çekirdek · disk 80 GB bellek 1 \/ 4 GB açılış:/);
   assert.match(txt(card(h, "105")), /kuruluyor.*Continue with autoinstall/); assert.deepEqual(acts(h, "105"), ["console", "stop"]);
   assert.match(txt(card(h, "106")), /tamamlanmayı bekliyor/); assert.deepEqual(acts(h, "106"), ["finish", "delete"]);
-  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["console", "reboot", "shutdown", "stop", "add"]);
-  assert.deepEqual(acts(h, "109"), ["start", "delete"]); h.close();
+  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["console", "reboot", "shutdown", "stop", "resize", "add"]);
+  assert.deepEqual(acts(h, "109"), ["start", "resize", "delete"]); h.close();
 });
 
 test("güç: soru kartta sorulur, hedef ve işlem yazılır, terminalde e/h istenmez; bitince değişkenler silinir", async () => {
   const h = await open();
-  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop"]);
+  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop", "resize"]);
   for (const [id, op, target, word] of [["103", "shutdown", "vm 103 dosya", "kapatılıyor…"], ["103", "reboot", "vm 103 dosya", "yeniden başlatılıyor…"], ["103", "stop", "vm 103 dosya", "durduruluyor…"], ["102", "start", "ct 102 dns", "başlatılıyor…"]]) {
     const v = vars(h).length, t = tasks(h).length;
     await press(h, id, op); if (op !== "start") await press(h, id, "yes");
@@ -95,6 +95,15 @@ test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", a
   await press(h, "103", "snapshot_delete"); assert.match(txt(card(h, "103")), /Snapshot silinsin mi\?\s*son/); await press(h, "103", "no"); assert.equal(tasks(h).length, 1);
   await press(h, "103", "snapshot_delete"); await press(h, "103", "yes"); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_delete", true]); await exit(h, "snapshot_delete"); await closeTerms(h);
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("boyut: yalnız değişen değer yazılır, disk küçülmez, bekleyen değişiklik görünür", async () => {
+  const h = await open({ pve: W({ guests: LIST.map(g => (g.id === "103" ? { ...g, pending: true } : g)) }) }, { vault: true }); assert.match(txt(card(h, "103")), /yeniden başlatınca geçerli olur/); assert.doesNotMatch(txt(card(h, "102")), /geçerli olur/);
+  await press(h, "103", "resize"); const size = v => Object.entries(v).forEach(([k, x]) => set(h, `[data-pvesize="${k}"]`, String(x)));
+  assert.deepEqual(h.$$("[data-pvesize]").map(i => i.value), ["2", "4096", "80"]); assert.match(txt(h.$(".vm-ask")), /bölüm kendiliğinden büyümez/);
+  for (const [v, why] of [[{}, /Değişen bir değer yok/], [{ disk: 79 }, /yalnız büyütülebilir/], [{ disk: 80, cekirdek: 9 }, /çekirdeği yok/], [{ cekirdek: 2, bellek: 32 }, /en az 64/], [{ bellek: "1.5" }, /tam sayı/], [{ bellek: "" }, /tam sayı/]]) { size(v); await press(h, "103", "yes"); assert.match(txt(h.$("[data-pvemsg]")), why); assert.equal(tasks(h).length, 0); }
+  size({ bellek: 8192, disk: 100 }); await press(h, "103", "yes"); assert.deepEqual(vars(h), [["guest", "vm 103 dosya"], ["size", "bellek=8192 disk=100"]]); assert.deepEqual(tasks(h), [["web1", PKG, "resize", true]]); assert.match(txt(card(h, "103")), /boyut değişiyor…/);
+  await exit(h, "resize"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["size", null]]); await closeTerms(h); await press(h, "102", "resize"); assert.match(txt(h.$(".vm-ask")), /hemen geçerli olur/); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("yedek: alma, ayrı geri yükleme, üstüne yazma, silme; silinmiş konuğun yedeği ayrı listede", async () => {

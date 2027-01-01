@@ -1797,6 +1797,9 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .vm-snaps li{border-top:1px solid var(--border);padding-top:8px}
 .vm-snaps .app-btns{margin-top:6px}
 .vm-orphans{margin-top:14px}
+.vm-size{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;align-items:end}
+.vm-size label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vm-size input{min-width:0;width:100%}
 .vm-ask select{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md,10px);padding:6px 10px;max-width:100%}
 .vm-snaps>.btn{margin-top:8px}
 .vm-ask{display:flex;flex-direction:column;gap:8px;margin-top:auto}

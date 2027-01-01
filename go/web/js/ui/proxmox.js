@@ -1,4 +1,4 @@
-/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, snapshot'lar, yedekler, silme, "Yeni VM" penceresi
+/* KeyLab — Proxmox sunucusunun "Proxmox" sekmesi: sanal makineler (VM) ve container'lar (CT) kart olarak, güç düğmeleri, boyut, snapshot'lar, yedekler, silme, "Yeni VM" penceresi
    (#vmmodal), kurulumu tamamlama ve kurulan VM'i sunucu listesine ekleme. Veri `proxmox` paketinin son okumasıdır; sekme açılınca sunucuya
    bağlanılmaz. Değerler sunucudan ve VM'lerin içinden gelir: hepsi kaçışlanır. Asıl denetim pakettedir. Yeni VM'in parolası yalnız terminalde
    sorulur, buraya hiç gelmez. Testler: go/webtest/proxmox.test.js */
@@ -6,11 +6,11 @@ import { $, $$, esc, json, ago, toast } from "../lib/util.js";
 import { appState } from "../state.js";
 import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 
-const PKG = "proxmox", READ = "status", POWER = "power", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
+const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
 const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete";
 export const PVE_TAB = PKG;
-const SPEC = "proxmox_vm_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store";
-const USES = { [POWER]: [GUEST, OP], [CREATE]: [SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL] }; // eylem bitince silinen değişkenler
+const SPEC = "proxmox_vm_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store";
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -43,6 +43,8 @@ const OPS = {
   stop: ["Zorla durdur", "durduruluyor…", "Zorla durdurulsun mu?", "Fişi çekmek gibidir: kaydedilmemiş veri kaybolabilir. Yalnız Kapat işe yaramazsa kullanın."],
 };
 
+// boyut alanları: [istekteki ad, konuktaki değer, etiket]
+const SIZES = [["cekirdek", "cores", "İşlemci çekirdeği"], ["bellek", "memory", "Bellek (MB)"], ["disk", "disk", "Disk (GB)"]];
 // snapshot işi: [düğme, sürerken, soru, açıklama]
 const SNAPS = {
   [SNAP]: ["Snapshot al", "snapshot alınıyor…", "Snapshot alınsın mı?", "Disklerin ve ayarların şu anki hâli saklanır; konuk kapanmaz, bellek kaydedilmez. Yedek değildir: aynı depoda durur."],
@@ -71,7 +73,7 @@ export function initProxmox(hooks) {
   const modal = $("#vmmodal"), body = $("#vm-body");
   let box = null, srv = "", data = null, form = null, busy = false, turn = 0;
   let making = ""; // anahtarı üretilen VM'in adı
-  let ask = null; // karttaki soru: { id, op, snap, vol, store } (op: güç işlemi, "delete", snapshot ya da yedek işi; id "": silinmiş konuğun yedeği)
+  let ask = null; // karttaki soru: { id, op, snap, vol, store, size } (op: güç işlemi, "resize", "delete", snapshot ya da yedek işi; size: yazılan boyutlar; id "": silinmiş konuğun yedeği)
   const unfolded = new Set(); // açık snapshot ve yedek listeleri: yeniden çizilince açık kalır
   let work = null; // süren eylem: { action, id, text } (id "" ise yeni VM)
 
@@ -99,6 +101,9 @@ export function initProxmox(hooks) {
 
   function askHtml(g) {
     if (BACKS[ask.op]) return backAskHtml();
+    if (ask.op === RESIZE) return `<div class="vm-ask"><b>Yeni boyut</b><div class="vm-size">${SIZES.map(([k, , label]) => `<label class="small"><span class="muted">${label}</span><input type="number" data-pvesize="${k}" value="${esc(ask.size[k])}" min="1" step="1" inputmode="numeric"></label>`).join("")}</div>
+      <div class="small muted">${g.kind === "ct" ? "Değişiklik hemen geçerli olur. Disk yalnız büyür, geri küçültülemez." : "Çalışan VM'de işlemci ve bellek yeniden başlatınca geçerli olur. Disk yalnız büyür, geri küçültülemez; VM'in içindeki bölüm kendiliğinden büyümez."}</div>
+      <div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Uygula</button>${btn("no", "Vazgeç")}</div></div>`;
     if (SNAPS[ask.op]) {
       const [label, , question, note] = SNAPS[ask.op];
       return `<div class="vm-ask"><b>${question}</b>${ask.op === SNAP ? `<input type="text" data-pvesnap aria-label="Snapshot'ın adı" value="${esc(ask.snap)}" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false">` : `<code>${esc(ask.snap)}</code>`}
@@ -118,6 +123,7 @@ export function initProxmox(hooks) {
       else if (g.stage === "finish" && !g.running) out.push(btn("finish", "Kurulumu tamamla", "primary"));
       else if (g.running) out.push(...["reboot", "shutdown", "stop"].map(op => btn(op, OPS[op][0])));
       else out.push(btn("start", OPS.start[0], "primary"));
+      if (!g.mine || g.stage === "ready") out.push(btn(RESIZE, "Boyut"));
       if (g.mine && !g.running) out.push(btn("delete", "Sil"));
     }
     if (have) out.push(btn("open", "Sunucuyu aç"));
@@ -159,6 +165,7 @@ export function initProxmox(hooks) {
       <div class="small muted"><span class="mono">${esc(g.id)}</span> · ${esc(g.cores)} <span>çekirdek</span> · <span>disk</span> ${esc(g.disk)} GB${g.ip ? ` · <code>${esc(g.ip)}</code>` : ""}</div>
       ${g.running && g.memory && g.stage !== "installing" ? `<div class="small muted"><span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress></div>` : `<div class="small muted"><span>bellek</span> ${gb(g.memory)} GB</div>`}
       ${g.running && g.uptime ? `<div class="small muted"><span>açılış:</span> ${esc(ago(new Date((data.pve.read - g.uptime) * 1000).toISOString()))}</div>` : ""}
+      ${g.pending ? warn("Yeni işlemci ya da bellek değeri bekliyor: yeniden başlatınca geçerli olur.") : ""}
       ${g.stage === "installing" ? "<ol class=\"small\"><li>Konsol'u açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa \"yes yaz\" düğmesine basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
       ${g.stage === "finish" ? '<div class="small muted">Kurulum bitti gibi görünüyor. "Kurulumu tamamla" VM\'i açar, kurulduğunu doğrular ve kurulum ISO\'larını çıkarır.</div>' : ""}
       ${g.checks.length ? `<div class="set-badges">${g.checks.map(c => `<span class="badge ${RESULT[c.result][0]}"${c.text ? ` title="${esc(c.text)}"` : ""}><span>${CHECK[c.id]}</span> <span>${RESULT[c.result][1]}</span></span>`).join("")}</div>` : ""}
@@ -304,6 +311,15 @@ export function initProxmox(hooks) {
     if (!bad) start(op, [[GUEST, g.target], [SNAPVAR, snap]], { id: g.id, text: SNAPS[op][1] }, op === BACK ? undefined : IN_APP); // geri dönüşte sunucu adı terminalde sorulur
   }
 
+  function resize(g) {
+    const w = data.pve, v = ask.size, changed = SIZES.filter(([k, from]) => v[k].trim() !== String(g[from]));
+    const bad = !changed.length ? "Değişen bir değer yok." : !SIZES.every(([k]) => /^[1-9][0-9]{0,7}$/.test(v[k].trim())) ? "Sayılar pozitif tam sayı olmalı."
+      : Number(v.disk) < g.disk ? "Disk yalnız büyütülebilir." : w.cores && changed.some(([k]) => k === "cekirdek") && Number(v.cekirdek) > w.cores ? "Bu sunucuda o kadar işlemci çekirdeği yok."
+      : changed.some(([k]) => k === "bellek") && Number(v.bellek) < 64 ? "Bellek en az 64 MB olmalı." : "";
+    note(bad);
+    if (!bad) start(RESIZE, [[GUEST, g.target], [SIZE, changed.map(([k]) => `${k}=${v[k].trim()}`).join(" ")]], { id: g.id, text: "boyut değişiyor…" }, IN_APP);
+  }
+
   function backup(g) {
     const { op, vol, store } = ask, vars = { [GUEST]: g && g.target, [VOL]: vol, [STORE]: store };
     start(op, USES[op].map(n => [n, vars[n]]), { id: g ? g.id : null, vol, text: BACKS[op][1] }, BACKS[op][4] ? undefined : IN_APP);
@@ -395,6 +411,7 @@ export function initProxmox(hooks) {
   document.addEventListener("input", e => {
     if (!box || !ask || !box.contains(e.target)) return;
     if (e.target.matches("[data-pvesnap]")) ask.snap = e.target.value.trim();
+    if (e.target.matches("[data-pvesize]")) ask.size[e.target.dataset.pvesize] = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
     if (!e.target.matches("[data-pvename]")) return;
     $('[data-pve="yes"]', e.target.closest("li")).disabled = e.target.value !== data.pve.guests.find(g => g.id === ask.id).name;
@@ -420,9 +437,11 @@ export function initProxmox(hooks) {
     if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
     if (act === "start") return void power(g, act);
     if (SNAPS[act]) { unfolded.add("snap:" + g.id); ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
+    if (act === RESIZE) { ask = { id: g.id, op: act, size: Object.fromEntries(SIZES.map(([k, from]) => [k, String(g[from])])) }; paint(); $(`[data-guest="${g.id}"] [data-pvesize]`, box).focus(); return; }
     if (act !== "yes") { ask = { id: g.id, op: act }; paint(); $(`[data-guest="${g.id}"] ${act === "delete" ? "[data-pvename]" : '[data-pve="no"]'}`, box).focus(); return; }
     if (ask.op === "delete") return void start(DELETE, [[GUEST, g.target]], { id: g.id, text: "siliniyor…" });
     if (SNAPS[ask.op]) return snapshot(g);
+    if (ask.op === RESIZE) return resize(g);
     power(g, ask.op);
   });
   document.addEventListener("toggle", e => { // toggle yukarı çıkmaz: yakalama aşamasında dinlenir
