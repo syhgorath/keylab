@@ -106,7 +106,7 @@ export function initProxmox(hooks) {
   function askHtml(g) {
     if (BACKS[ask.op]) return backAskHtml();
     if (ask.op === RESIZE) return `<div class="vm-ask"><b>Yeni boyut</b><div class="vm-size">${SIZES.map(([k, , label]) => `<label class="small"><span class="muted">${label}</span><input type="number" data-pvesize="${k}" value="${esc(ask.size[k])}" min="1" step="1" inputmode="numeric"></label>`).join("")}</div>
-      <div class="small muted">${g.kind === "ct" ? "Değişiklik hemen geçerli olur. Disk yalnız büyür, geri küçültülemez." : "Çalışan VM'de işlemci ve bellek yeniden başlatınca geçerli olur. Disk yalnız büyür, geri küçültülemez; VM'in içindeki bölüm kendiliğinden büyümez."}</div>
+      <div class="small muted">${g.kind === "ct" ? "Değişiklik hemen geçerli olur. Disk yalnız büyür, geri küçültülemez." : g.mine ? "Çalışan VM'de işlemci ve bellek yeniden başlatınca geçerli olur. Disk yalnız büyür, geri küçültülemez. VM açıksa içindeki bölüm de büyür." : "Çalışan VM'de işlemci ve bellek yeniden başlatınca geçerli olur. Disk yalnız büyür, geri küçültülemez; VM'in içindeki bölüm kendiliğinden büyümez."}</div>
       <div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Uygula</button>${btn("no", "Vazgeç")}</div></div>`;
     if (SNAPS[ask.op]) {
       const [label, , question, note] = SNAPS[ask.op];
@@ -127,6 +127,7 @@ export function initProxmox(hooks) {
       else if (g.stage === "finish" && !g.running) out.push(btn("finish", "Kurulumu tamamla", "primary"));
       else if (g.running) out.push(...["reboot", "shutdown", "stop"].map(op => btn(op, OPS[op][0])));
       else out.push(btn("start", OPS.start[0], "primary"));
+      if (g.unused && g.running && g.stage === "ready") out.push(btn("grow", "Bölümü büyüt", "primary"));
       if (!g.mine || g.stage === "ready") out.push(btn(RESIZE, "Boyut"));
       if (g.mine && !g.running) out.push(btn("delete", "Sil"));
     }
@@ -170,6 +171,7 @@ export function initProxmox(hooks) {
       ${g.running && g.memory && g.stage !== "installing" ? `<div class="small muted"><span>bellek</span> ${gb(g.memoryUsed)} / ${gb(g.memory)} GB<progress max="${esc(g.memory)}" value="${esc(Math.min(g.memory, g.memoryUsed))}"></progress></div>` : `<div class="small muted"><span>bellek</span> ${gb(g.memory)} GB</div>`}
       ${g.running && g.uptime ? `<div class="small muted"><span>açılış:</span> ${esc(ago(new Date((data.pve.read - g.uptime) * 1000).toISOString()))}</div>` : ""}
       ${g.pending ? warn("Yeni işlemci ya da bellek değeri bekliyor: yeniden başlatınca geçerli olur.") : ""}
+      ${g.unused ? `<div class="small set-warn"><span>Diskte kullanılmayan alan:</span> ${esc(g.unused)} GB</div>` : ""}
       ${g.stage === "installing" ? "<ol class=\"small\"><li>Konsol'u açın.</li><li>\"Continue with autoinstall?\" sorusu duruyorsa \"yes yaz\" düğmesine basın.</li><li>Kurulum bitince VM kendini kapatır; o zaman \"Sunucudan oku\" deyin.</li></ol>" : ""}
       ${g.stage === "broken" ? warn("Kurulumu yarım kaldı: kapatıp silin, sonra yeniden açın.") : ""}
       ${g.stage === "finish" ? '<div class="small muted">Kurulum bitti gibi görünüyor. "Kurulumu tamamla" VM\'i açar, kurulduğunu doğrular ve kurulum ISO\'larını çıkarır.</div>' : ""}
@@ -516,6 +518,7 @@ export function initProxmox(hooks) {
     if (act === "add") return void add(g);
     if (act === "finish") return void start(FINISH, [[GUEST, g.target]], { id: g.id, text: "tamamlanıyor…" }, IN_APP);
     if (act === "start") return void power(g, act);
+    if (act === "grow") return void start(RESIZE, [[GUEST, g.target], [SIZE, "bolum"]], { id: g.id, text: "bölüm büyüyor…" }, IN_APP);
     if (SNAPS[act]) { unfolded.add("snap:" + g.id); ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
     if (act === RESIZE) { ask = { id: g.id, op: act, size: Object.fromEntries(SIZES.map(([k, from]) => [k, String(g[from])])) }; paint(); $(`[data-guest="${g.id}"] [data-pvesize]`, box).focus(); return; }
     if (act !== "yes") { ask = { id: g.id, op: act }; paint(); $(`[data-guest="${g.id}"] ${act === "delete" ? "[data-pvename]" : '[data-pve="no"]'}`, box).focus(); return; }
