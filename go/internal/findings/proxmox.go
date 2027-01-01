@@ -21,6 +21,7 @@ const (
 var (
 	pveStoreRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}$`)
 	pveISORe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:iso/[A-Za-z0-9_.+-]{1,200}\.iso$`)
+	pveTplRe    = regexp.MustCompile(`^[a-z]+-[0-9.]+-standard_[A-Za-z0-9.+~-]{1,60}_amd64\.tar\.(zst|gz|xz)$`)
 	pveBridgeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,14}$`)
 	pveIDRe     = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
 	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
@@ -36,6 +37,12 @@ type PVEStore struct {
 	Name  string `json:"name"`
 	Free  int64  `json:"free"` // GB
 	Total int64  `json:"total"`
+}
+
+// PVETemplate: container şablonu; Ready değilse açılırken indirilir.
+type PVETemplate struct {
+	Name  string `json:"name"`
+	Ready bool   `json:"ready"`
 }
 
 type PVECheck struct {
@@ -70,7 +77,7 @@ type Guest struct {
 	Target     string        `json:"target"`
 	Running    bool          `json:"running"`
 	Mine       bool          `json:"mine"`  // KeyLab açtı
-	Stage      string        `json:"stage"` // yalnız Mine: installing | finish | ready
+	Stage      string        `json:"stage"` // yalnız Mine: installing | finish | ready | broken (yarım kalmış container)
 	Cores      int64         `json:"cores"`
 	Memory     int64         `json:"memory"` // MB
 	MemoryUsed int64         `json:"memoryUsed"`
@@ -86,20 +93,21 @@ type Guest struct {
 }
 
 type Proxmox struct {
-	Read         int64       `json:"read"`
-	Cut          bool        `json:"cut"`
-	KVM          bool        `json:"kvm"`
-	Cluster      bool        `json:"cluster"`
-	Cores        int64       `json:"cores"`
-	Memory       int64       `json:"memory"` // GB
-	Next         string      `json:"next"`   // boş ilk konuk numarası
-	Stores       []PVEStore  `json:"stores"`
-	CTStores     []PVEStore  `json:"ctStores"`
-	BackupStores []PVEStore  `json:"backupStores"`
-	Backups      []PVEBackup `json:"backups"`
-	ISOs         []string    `json:"isos"`
-	Bridges      []string    `json:"bridges"`
-	Guests       []Guest     `json:"guests"`
+	Read         int64         `json:"read"`
+	Cut          bool          `json:"cut"`
+	KVM          bool          `json:"kvm"`
+	Cluster      bool          `json:"cluster"`
+	Cores        int64         `json:"cores"`
+	Memory       int64         `json:"memory"` // GB
+	Next         string        `json:"next"`   // boş ilk konuk numarası
+	Stores       []PVEStore    `json:"stores"`
+	CTStores     []PVEStore    `json:"ctStores"`
+	BackupStores []PVEStore    `json:"backupStores"`
+	Backups      []PVEBackup   `json:"backups"`
+	ISOs         []string      `json:"isos"`
+	Bridges      []string      `json:"bridges"`
+	Templates    []PVETemplate `json:"templates"`
+	Guests       []Guest       `json:"guests"`
 }
 
 // LoadProxmox: <state>/<pkg>/<server> altındaki en yeni okuma. Dosya yoksa (nil, nil).
@@ -139,6 +147,7 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		return pveBackupRe.MatchString(b.Vol) && oneOf(b.Kind, "vm ct") && pveIDRe.MatchString(b.Guest)
 	})
 	p.ISOs = keep(p.ISOs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
+	p.Templates = keep(p.Templates, maxPVEOpts, func(t *PVETemplate) bool { return pveTplRe.MatchString(t.Name) })
 	p.Bridges = keep(p.Bridges, maxPVEOpts, func(s *string) bool { return pveBridgeRe.MatchString(*s) })
 	seen := map[string]bool{}
 	p.Guests = keep(p.Guests, maxGuests, func(g *Guest) bool {
@@ -161,7 +170,7 @@ func keep[T any](in []T, n int, ok func(*T) bool) []T {
 }
 
 func (g *Guest) clean() bool {
-	if !oneOf(g.Kind, "vm ct") || !pveIDRe.MatchString(g.ID) || g.Mine && !oneOf(g.Stage, "installing finish ready") {
+	if !oneOf(g.Kind, "vm ct") || !pveIDRe.MatchString(g.ID) || g.Mine && !oneOf(g.Stage, "installing finish ready broken") {
 		return false
 	}
 	g.Target = ""

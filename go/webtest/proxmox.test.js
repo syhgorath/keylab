@@ -5,11 +5,12 @@ import { boot, fixture, NOW } from "./harness.js";
 
 const txt = el => el.textContent.replace(/\s+/g, " ").trim();
 const T = Math.floor(NOW / 1000), PKG = "proxmox", FP = c => "SHA256:" + c.repeat(43), ISO = "local:iso/ubuntu-26.04-live-server-amd64.iso", PUB = "ssh-ed25519 " + "A".repeat(68);
+const UBU = "ubuntu-26.04-standard_26.04-1_amd64.tar.zst", DEB = "debian-13-standard_13.1-2_amd64.tar.zst";
 const G = (id, name, x) => ({ kind: "vm", id, name, target: `${(x && x.kind) || "vm"} ${id} ${name}`, running: true, mine: false, stage: "", cores: 2, memory: 4096, memoryUsed: 1024, disk: 80, uptime: 7200, user: "", ip: "", key: "", hostKey: "", checks: [], ...x });
 const MINE = (id, name, stage, x) => G(id, name, { mine: true, stage, user: "ayse", key: FP("a"), ...x });
 const LIST = [G("101", "<b>eski</b>", { target: "" }), G("102", "dns", { kind: "ct", running: false }), G("103", "dosya"), MINE("105", "kur1", "installing"), MINE("106", "tam1", "finish", { running: false }),
   MINE("107", "web-1", "ready", { ip: "192.0.2.7", hostKey: FP("h"), checks: [{ id: "partitions", result: "problem", text: "/var <i>" }, { id: "ssh_password", result: "ok", text: "" }, { id: "services", result: "unreadable", text: "" }] }), MINE("109", "eskiweb", "ready", { running: false })];
-const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], guests: LIST, ...x });
+const W = x => ({ read: T - 120, cut: false, kvm: true, cluster: false, cores: 8, memory: 31, next: "108", stores: [{ name: "kucuk", free: 7, total: 100 }, { name: "local-lvm", free: 500, total: 600 }], isos: [ISO], bridges: ["vmbr0", "vmbr1"], ctStores: [{ name: "local-lvm", free: 500, total: 600 }], templates: [{ name: DEB, ready: false }, { name: UBU, ready: true }], guests: LIST, ...x });
 const KEYS = [{ path: "~/.ssh/pve", type: "ED25519", fp: FP("a"), public: PUB }, { path: "~/.ssh/iki", type: "ED25519", fp: FP("b"), public: PUB + "B" }];
 
 async function open(d = {}, { platform = "proxmox-host", failVar = "", lang, home, noTask, vault } = {}) {
@@ -97,6 +98,26 @@ test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", a
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("yeni container: sade pencere, istek ve anahtar yazılır, VM penceresiyle karışmaz", async () => {
+  const h = await open(); await h.click('[data-pve="newct"]');
+  assert.equal(txt(h.$("#vm-title")), "Yeni container"); assert.equal(h.$('[data-vmf="iso"]'), null); assert.equal(h.$("[data-vmparts]"), null);
+  assert.deepEqual(h.$$('[data-vmf="template"] option').map(o => [txt(o), o.selected]), [["debian-13 · indirilecek", false], ["ubuntu-26.04", true]]);
+  for (const [v, why] of [[{ name: "Kötü" }, /Ad küçük harfle/], [{ name: "dns" }, /zaten var/], [{ name: "dns2", memory: 32 }, /en az 64/], [{ memory: 32768 }, /o kadar bellek yok/], [{ memory: 512, cores: 9 }, /çekirdeği yok/]]) { fill(h, v); await save(h); assert.match(msg(h), why); assert.equal(tasks(h).length, 0); }
+  fill(h, { cores: 1, template: DEB, disk: 900 }); assert.match(txt(h.$("[data-vmwarn]")), /^Disk, depodaki boş yerden büyük\. Açılabilir/); fill(h, { disk: 4 }); assert.equal(txt(h.$("[data-vmwarn]")), "", "VM'in 5 GB uyarısı container'da çıkmaz"); await save(h);
+  assert.deepEqual(vars(h), [["ct_spec", null], ["vm_key", PUB], ["ct_spec", `no=108 ad=dns2 kullanici=yonetici cekirdek=1 bellek=512 disk=4 depo=local-lvm sablon=${DEB} ag=vmbr0`]]);
+  assert.deepEqual(tasks(h), [["web1", PKG, "ct_create", true]]); assert.equal(shown(h), false); assert.match(txt(card(h, "")), /^CTdns2açılıyor….*parolasını terminalde/);
+  await exit(h, "ct_create", 1); assert.deepEqual(vars(h).slice(3), [["ct_spec", null], ["vm_key", null]]);
+  await h.click('[data-pve="newct"]'); assert.equal(h.$('[data-vmf="name"]').value, "dns2", "hata olunca yazılanlar kalır"); await h.click("#vm-x"); await closeTerms(h);
+  await openNew(h); assert.equal(txt(h.$("#vm-title")), "Yeni VM"); assert.equal(h.$('[data-vmf="name"]').value, ""); assert.ok(h.$('[data-vmf="iso"]')); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("yeni container: engeller yalnız onu kapatır; yarım kalan container silinip yeniden açılır", async () => {
+  const half = MINE("110", "yarim", "broken", { kind: "ct", running: false });
+  const h = await open({ pve: W({ kvm: false, guests: [...LIST, half, { ...half, id: "111", name: "yarim2", target: "ct 111 yarim2", running: true }] }) }); assert.ok(h.$('[data-pve="new"]').disabled); assert.equal(h.$('[data-pve="newct"]').disabled, false, "container KVM istemez"); assert.equal(h.$("#ct-stop"), null);
+  assert.match(txt(card(h, "110")), /yarım kaldı.*silin/); assert.deepEqual(acts(h, "110"), ["start", "delete"]); assert.deepEqual(acts(h, "111"), ["console", "reboot", "shutdown", "stop"]); h.close();
+  for (const [x, why] of [[{ templates: null }, /şablonu bulunamadı/], [{ ctStores: [] }, /etkin depo yok/], [{ cluster: true }, /kümenin parçası/]]) { const g = await open({ pve: W(x) }); assert.ok(g.$('[data-pve="newct"]').disabled); assert.match(txt(g.$("#ct-stop")), why); g.close(); }
+});
+
 test("boyut: yalnız değişen değer yazılır, disk küçülmez, bekleyen değişiklik görünür", async () => {
   const h = await open({ pve: W({ guests: LIST.map(g => (g.id === "103" ? { ...g, pending: true } : g)) }) }, { vault: true }); assert.match(txt(card(h, "103")), /yeniden başlatınca geçerli olur/); assert.doesNotMatch(txt(card(h, "102")), /geçerli olur/);
   await press(h, "103", "resize"); const size = v => Object.entries(v).forEach(([k, x]) => set(h, `[data-pvesize="${k}"]`, String(x)));
@@ -123,7 +144,7 @@ test("yedek: alma, ayrı geri yükleme, üstüne yazma, silme; silinmiş konuğu
   await go(() => box("103"), "backup_delete", [["backup", V("qemu", "103")]], false); await done("backup_delete");
   await h.click(old().querySelector('[data-pve="backup_delete"]')); await h.settle(); await h.click('.vm-orphans [data-pve="no"]'); await h.settle(); assert.equal(h.$(".vm-ask"), null);
   await go(old, "backup_restore", [["backup", V("lxc", "777")], ["store", "zfs"]], true); assert.match(txt(old()), /geri yükleniyor…/); await done("backup_restore"); assert.ok(old().open); assert.deepEqual(h.errors, []); h.close();
-  const g = await open({ pve: W({ backups: [B("lxc", "777")] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
+  const g = await open({ pve: W({ backups: [B("lxc", "777")], ctStores: [] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
 });
 
 test("silme: VM'in adı birebir yazılmadan başlamaz; sunucu adı terminalde sorulur", async () => {
@@ -166,7 +187,7 @@ test("kapasite sınırı yok: 4 GB disk ve dolu depo yalnız uyarır; tek bölü
 test("geçersiz form hiçbir yere yazılmaz", async () => {
   const h = await open(); await openNew(h);
   const ok = { name: "web2", user: "ali", cores: 2, memory: 4, disk: 80, store: "local-lvm" };
-  for (const [v, re] of [[{ name: "" }, /VM adı/], [{ name: "Web" }, /VM adı/], [{ name: "a b" }, /VM adı/], [{ name: "a-" }, /VM adı/], [{ name: "dns" }, /zaten var/], [{ user: "root" }, /Kullanıcı adı/], [{ user: "a;b" }, /Kullanıcı adı/], [{ cores: 9 }, /çekirdeği yok/], [{ cores: "1.5" }, /tam sayı/], [{ cores: "" }, /tam sayı/], [{ memory: 0 }, /tam sayı/], [{ disk: -4 }, /tam sayı/], [{ memory: 32 }, /bellek yok/]]) { fill(h, { ...ok, ...v }); await save(h); assert.match(msg(h), re, JSON.stringify(v)); }
+  for (const [v, re] of [[{ name: "" }, /^Ad küçük/], [{ name: "Web" }, /^Ad küçük/], [{ name: "a b" }, /^Ad küçük/], [{ name: "a-" }, /^Ad küçük/], [{ name: "dns" }, /zaten var/], [{ user: "root" }, /Kullanıcı adı/], [{ user: "a;b" }, /Kullanıcı adı/], [{ cores: 9 }, /çekirdeği yok/], [{ cores: "1.5" }, /tam sayı/], [{ cores: "" }, /tam sayı/], [{ memory: 0 }, /tam sayı/], [{ disk: -4 }, /tam sayı/], [{ memory: 32 }, /bellek yok/]]) { fill(h, { ...ok, ...v }); await save(h); assert.match(msg(h), re, JSON.stringify(v)); }
   fill(h, ok); set(h, '[data-vmp="var"]', "40"); await save(h); assert.match(msg(h), /sığmıyor/); set(h, '[data-vmp="var"]', "0"); await save(h); assert.match(msg(h), /tam sayı/);
   assert.deepEqual([vars(h).length, tasks(h).length], [0, 0]); fill(h, { layout: "tek" }); await save(h); assert.equal(tasks(h).length, 1, "tek bölümde gizli bölüm değerleri denetlenmez"); h.close();
   const f = await open({}, { failVar: "proxmox_vm_key" }); await openNew(f); fill(f, { name: "web2" }); await save(f); assert.equal(tasks(f).length, 0); assert.match(msg(f), /✖/); assert.ok(shown(f)); assert.equal(vars(f).some(v => v[0] === "vm_spec" && v[1]), false); f.close();
