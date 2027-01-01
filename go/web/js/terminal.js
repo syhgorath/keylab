@@ -12,6 +12,7 @@
   const b64ToBytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const tr = (k, d) => (window.KeyLabI18n ? window.KeyLabI18n.t(k, d) : d);
   const MAX = 4;
+  const SCREEN = "vm_console"; // VM ekranını taşıyan görev: sunucuda bir şey değiştirmez, kapatmak bir şeyi yarım bırakmaz (bkz. ui/console.js)
 
   // s: { id, server, term, fit, es, ro, host, closed, queue, sending, unread, built, note }
   let sessions = [], active = null, armed = null;
@@ -265,12 +266,12 @@
     if (kill && s.id) post("/api/term/close", { id: s.id }).catch(() => {});
     try { s.term && s.term.dispose(); } catch {}
     if (s.host) s.host.remove();
-    if (cut) window.dispatchEvent(new CustomEvent("keylab:taskclosed", { detail: { server: s.server, pkg: s.pkg, action: s.action } }));
+    if (cut) window.dispatchEvent(new CustomEvent("keylab:taskclosed", { detail: { id: s.id, server: s.server, pkg: s.pkg, action: s.action } }));
   }
 
   // çalışan eylemi kapatmak onu YARIDA keser (sunucu yarım kalabilir): ilk basış uyarır, 6 sn içindeki ikinci basış kapatır (confirm() gömülü pencerede çalışmaz)
   function armClose(items, key) {
-    const running = items.filter(x => x.kind === "task" && !x.closed);
+    const running = items.filter(x => x.kind === "task" && !x.closed && x.action !== SCREEN);
     if (!running.length) return true;
     if (armed && armed.key === key && Date.now() - armed.at < 6000) { armed = null; return true; }
     armed = { key, at: Date.now() };
@@ -303,7 +304,8 @@
     renderBars();
   }
 
-  async function open(server) {
+  // ct: Proxmox container numarası; kabuk yerine onun konsolu açılır
+  async function open(server, ct) {
     if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") { alert(tr("term_lib_missing", "xterm.js yüklenemedi.")); return; }
     if (sessions.length >= MAX) {
       const s0 = active || sessions[0]; show(s0); const m = tr("term_max", "En fazla 4 terminal oturumu açık olabilir; birini kapatın."); setNote(m); setTimeout(() => { if ($("#term-note").textContent === m) setNote(s0.note || ""); }, 4000); return;
@@ -313,7 +315,7 @@
     show(s);
     let res;
     try {
-      const r = await post("/api/term/open", { server, rows: s.term.rows, cols: s.term.cols });
+      const r = await post("/api/term/open", { server, ...(ct ? { ct } : {}), rows: s.term.rows, cols: s.term.cols });
       if (!r.ok) throw new Error((await r.text()).trim() || r.status);
       res = await r.json();
     } catch (e) {
@@ -321,7 +323,9 @@
       return;
     }
     if (!sessions.includes(s)) { post("/api/term/close", { id: res.id }).catch(() => {}); return; } // açılırken kapatıldı
-    s.id = res.id; connect(s); renderBars();
+    s.id = res.id;
+    if (ct) { s.title = String(res.title || ""); if (active === s) $("#term-title").textContent = ">_ " + label(s); toast(tr("term_ct_note", "Container konsolu: ekran boşsa Enter'a basın. Çıkmak için Ctrl+a, sonra q.")); }
+    connect(s); renderBars();
     if (active === s && modalOpen()) s.term.focus();
   }
 
@@ -388,8 +392,8 @@
       const r = await fetch("/api/term/list", { headers: { "X-Requested-With": "sshpocket" } });
       if (!r.ok) return;
       for (const t of (await r.json()) || []) {
-        if (t.done || sessions.length >= MAX || sessions.some(x => x.id === t.id)) continue;
-        sessions.push({ id: String(t.id), server: String(t.server), kind: t.kind === "task" ? "task" : "ssh", title: t.kind === "task" ? String(t.title || "") : "", pkg: String(t.pkg || ""), action: String(t.action || ""), term: null, fit: null, es: null, ro: null, host: null, closed: false, queue: "", sending: false, unread: false, built: false, opened: false, lazy: true, note: "" });
+        if (t.done || t.action === SCREEN || sessions.length >= MAX || sessions.some(x => x.id === t.id)) continue;
+        sessions.push({ id: String(t.id), server: String(t.server), kind: t.kind === "task" ? "task" : "ssh", title: String(t.title || ""), pkg: String(t.pkg || ""), action: String(t.action || ""), term: null, fit: null, es: null, ro: null, host: null, closed: false, queue: "", sending: false, unread: false, built: false, opened: false, lazy: true, note: "" });
       }
       renderBars();
     } catch { /* çubuk boş kalır */ }
@@ -407,6 +411,10 @@
   initQuick();
   adopt();
 
-  const taskRunning = server => sessions.some(s => s.kind === "task" && !s.closed && s.server === server);
-  window.KeyLabTerminal = { open, openTask, openShared, taskRunning, close: () => active && closeSession(active), minimize };
+  const taskRunning = server => sessions.some(s => s.kind === "task" && !s.closed && s.server === server && s.action !== SCREEN);
+  // bir görevin sekmesini sorusuz bitirir / penceresini küçültür (yalnız VM ekranı kullanır)
+  const byId = id => sessions.find(s => s.id === id);
+  function end(id) { const s = byId(id); if (!s) return; disposeSession(s, true); drop(s); }
+  function hide(id) { const s = byId(id); if (!s || s.quiet) return; s.quiet = true; if (active === s) { active = null; minimize(); } }
+  window.KeyLabTerminal = { open, openTask, end, hide, openShared, taskRunning, close: () => active && closeSession(active), minimize };
 })();

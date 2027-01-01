@@ -47,23 +47,23 @@ test("sekme yalnız Proxmox sunucusunda; açılınca sunucuya bağlanılmaz", as
 test("kartlar: VM ve CT, duruma göre düğmeler; adı tanınmayan konuğa dokunulmaz; metin kaçışlanır", async () => {
   const h = await open();
   assert.equal(h.$$(".vm-grid .vm-card").length, LIST.length);
-  assert.match(txt(card(h, "101")), /^VM<b>eski<\/b>çalışıyor/); assert.deepEqual(acts(h, "101"), []);
-  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start"]); assert.deepEqual(acts(h, "103"), ["reboot", "shutdown", "stop"]);
+  assert.match(txt(card(h, "101")), /^VM<b>eski<\/b>çalışıyor/); assert.deepEqual(acts(h, "101"), ["console"], "adı tanınmasa da ekranı görülebilir");
+  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start"]); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop"]);
   assert.match(txt(card(h, "103")), /2 çekirdek · disk 80 GB bellek 1 \/ 4 GB açılış:/);
-  assert.match(txt(card(h, "105")), /kuruluyor.*Continue with autoinstall/); assert.deepEqual(acts(h, "105"), ["stop"]);
+  assert.match(txt(card(h, "105")), /kuruluyor.*Continue with autoinstall/); assert.deepEqual(acts(h, "105"), ["console", "stop"]);
   assert.match(txt(card(h, "106")), /tamamlanmayı bekliyor/); assert.deepEqual(acts(h, "106"), ["finish", "delete"]);
-  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["reboot", "shutdown", "stop", "add"]);
+  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["console", "reboot", "shutdown", "stop", "add"]);
   assert.deepEqual(acts(h, "109"), ["start", "delete"]); h.close();
 });
 
 test("güç: soru kartta sorulur, hedef ve işlem yazılır, terminalde e/h istenmez; bitince değişkenler silinir", async () => {
   const h = await open();
-  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["reboot", "shutdown", "stop"]);
+  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop"]);
   for (const [id, op, target, word] of [["103", "shutdown", "vm 103 dosya", "kapatılıyor…"], ["103", "reboot", "vm 103 dosya", "yeniden başlatılıyor…"], ["103", "stop", "vm 103 dosya", "durduruluyor…"], ["102", "start", "ct 102 dns", "başlatılıyor…"]]) {
     const v = vars(h).length, t = tasks(h).length;
     await press(h, id, op); if (op !== "start") await press(h, id, "yes");
     assert.deepEqual(vars(h).slice(v), [["guest", target], ["power", op]]); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, "power", true]]);
-    assert.match(txt(card(h, id)), new RegExp(word)); assert.deepEqual(h.$$(".vm-card [data-pve]").map(b => b.dataset.pve).filter(a => !["add", "open"].includes(a)), [], "iş sürerken başka eylem başlatılamaz"); assert.ok(h.$('[data-pve="read"]').disabled);
+    assert.match(txt(card(h, id)), new RegExp(word)); assert.deepEqual(h.$$(".vm-card [data-pve]").map(b => b.dataset.pve).filter(a => !["add", "open", "console"].includes(a)), [], "iş sürerken başka eylem başlatılamaz"); assert.ok(h.$('[data-pve="read"]').disabled);
     await exit(h, "power"); assert.deepEqual(vars(h).slice(v + 2), [["guest", null], ["power", null]]); assert.ok(acts(h, id).length);
     await closeTerms(h);
   }

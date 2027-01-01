@@ -72,6 +72,8 @@ type TermSession struct {
 	// sudoUser: ssh oturumunun kullanıcısı (boş: istem izlenmez); sudoAsk: son satır sudo istemi ve henüz bir şey yazılmadı (bkz. term_sudo.go)
 	sudoUser string
 	sudoAsk  bool
+	// con: VM ekranının boruları (yalnız consoleTask; bkz. console.go)
+	con *vmConsole
 	// slave: ebeveyndeki slave ucu; süreç bitip çıktısı okunana dek AÇIK tutulur (macOS son kapanışta okunmamış çıktıyı atar)
 	slave *os.File
 }
@@ -147,7 +149,11 @@ func (s *TermSession) waitLoop(a *App) {
 	s.exit = exitCode
 	s.broadcast(termEvent{Kind: "exit", Data: fmt.Sprintf("%d", exitCode)})
 	s.forgetLocked()
+	con := s.con
 	s.mu.Unlock()
+	if con != nil {
+		_ = con.in.Close()
+	}
 	if a != nil {
 		a.auditTerm("exit", s.Server, s.ID)
 		if s.Action == "remove" && s.Pkg == "" && a.serverGone(s.Server) {
@@ -257,6 +263,11 @@ func (a *App) termSlotCheck() error {
 }
 
 func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, error) {
+	return a.openTermCmd(server, "", "", rows, cols)
+}
+
+// openTermCmd: remote boş değilse kabuk yerine o komut koşar. remote istekten gelmez: sabit metin ve doğrulanmış numaradır (bkz. openCT).
+func (a *App) openTermCmd(server, title, remote string, rows, cols uint16) (*TermSession, int, error) {
 	if !platform.DefaultPTY().TerminalSupported() {
 		return nil, http.StatusNotImplemented, fmt.Errorf("Windows'ta gömülü terminal henüz yok (WSL 2 kullanabilirsiniz)")
 	}
@@ -304,13 +315,16 @@ func (a *App) openTerm(server string, rows, cols uint16) (*TermSession, int, err
 		wrap = append(wrap, "-known", kh)
 	}
 	argv = append(argv, "-p", s.Port, s.User+"@"+s.Host) // user@host her zaman harfle başlar: seçenek sayılamaz
+	if remote != "" {
+		argv = append(argv, remote)
+	}
 
 	// ssh doğrudan değil, kendi ikilimizin term-ssh sarmalayıcısıyla çalışır: bağlantı kurulamazsa değişmiş sunucu anahtarı algılanır ve terminalde çözülür
 	ts, err := startTermProcess(selfExe(), append(append(wrap, "--"), argv...), a.serversDir, termEnv(), rows, cols)
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
-	ts.Server, ts.sudoUser = server, s.User
+	ts.Server, ts.Title, ts.sudoUser = server, title, s.User
 	a.tmu.Lock()
 	a.terms[ts.ID] = ts
 	a.tmu.Unlock()
@@ -453,6 +467,7 @@ func (a *App) termOpenHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Server string `json:"server"`
+		CT     string `json:"ct"` // Proxmox container numarası: kabuk yerine onun konsolu açılır
 		Rows   uint16 `json:"rows"`
 		Cols   uint16 `json:"cols"`
 	}
@@ -466,12 +481,19 @@ func (a *App) termOpenHandler(w http.ResponseWriter, r *http.Request) {
 	if req.Cols < 10 || req.Cols > 600 {
 		req.Cols = 80
 	}
-	ts, code, err := a.openTerm(req.Server, req.Rows, req.Cols)
+	var ts *TermSession
+	var code int
+	var err error
+	if req.CT != "" {
+		ts, code, err = a.openCT(req.Server, req.CT, req.Rows, req.Cols)
+	} else {
+		ts, code, err = a.openTerm(req.Server, req.Rows, req.Cols)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), code)
 		return
 	}
-	writeJSON(w, map[string]any{"id": ts.ID, "server": ts.Server, "started": ts.Started.Format(time.RFC3339)})
+	writeJSON(w, map[string]any{"id": ts.ID, "server": ts.Server, "title": ts.Title, "started": ts.Started.Format(time.RFC3339)})
 }
 
 func (a *App) termStreamHandler(w http.ResponseWriter, r *http.Request) {

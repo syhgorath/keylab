@@ -17,6 +17,9 @@ func setTermSysProcAttr(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 }
 
+// closeOnExec: devralınan dosya, bu sürecin başlattığı süreçlere geçmez.
+func closeOnExec(fd uintptr) { syscall.CloseOnExec(int(fd)) }
+
 // termSignalGroup: oturumun süreç grubuna sinyal gönderir (hard=false: SIGHUP, true: SIGKILL).
 func termSignalGroup(pid int, hard bool) {
 	sig := syscall.SIGHUP

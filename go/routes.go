@@ -52,6 +52,8 @@ func (a *App) routes() *http.ServeMux {
 	mux.HandleFunc("/api/firewall", a.guard(a.firewallHandler))
 	mux.HandleFunc("/api/accounts", a.guard(a.accountsHandler))
 	mux.HandleFunc("/api/proxmox", a.guard(a.proxmoxHandler))
+	mux.HandleFunc("/api/console/stream", a.guard(a.consoleStreamHandler))
+	mux.HandleFunc("/api/console/input", a.guard(a.consoleInputHandler))
 	mux.HandleFunc("/api/lynis", a.guard(a.lynisHandler))
 	mux.HandleFunc("/api/packages", a.guard(a.packagesHandler))
 	mux.HandleFunc("/api/run", a.guard(a.runHandler))
