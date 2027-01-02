@@ -365,7 +365,7 @@ export function initProxmox(hooks) {
     const row = g => { const st = stateOf(g); return `<li data-find="${esc(`${g.name} ${g.id} ${g.ip}`.toLowerCase())}"><button type="button" class="pve-row${g.running ? " on" : ""}" data-pick="${esc(g.id)}"${g.id === sel ? ' aria-current="true"' : ""}><span class="dot" aria-hidden="true"></span><span class="pve-rname">${esc(g.name)}<small>${st[1]}</small></span><span class="mono muted">${esc(g.id)}</span></button></li>`; };
     const group = (title, list) => (list.length ? `<h3 class="small muted">${title}</h3><ul>${list.map(row).join("")}</ul>` : "");
     return `<nav class="card pve-side" aria-label="Makineler">${w.guests.length >= MANY ? `<input type="search" data-pvefind value="${esc(find)}" placeholder="Makine ara…" aria-label="Makine ara…" autocomplete="off" spellcheck="false">` : ""}
-      <div class="pve-list"><ul><li><button type="button" class="pve-row host" data-pick=""${sel ? "" : ' aria-current="true"'}><span class="pve-rname">Sunucu<small>depolar, yedekler, görevler</small></span></button></li></ul>${group("VM", w.guests.filter(g => g.kind !== "ct"))}${group("Container", w.guests.filter(g => g.kind === "ct"))}<div class="small muted" data-pvenone hidden>Eşleşen makine yok.</div></div></nav>`;
+      <div class="pve-list"><ul><li><button type="button" class="pve-row host" data-pick=""${sel ? "" : ' aria-current="true"'}><span class="pve-rname">Sunucu<small>depolar, yedekler, görevler</small></span>${sickPools(w).length ? badge("warn", "ZFS uyarısı") : ""}</button></li></ul>${group("VM", w.guests.filter(g => g.kind !== "ct"))}${group("Container", w.guests.filter(g => g.kind === "ct"))}<div class="small muted" data-pvenone hidden>Eşleşen makine yok.</div></div></nav>`;
   }
   // arama satırları gizler, yeniden çizmez: yazarken odak yerinde kalır
   function filter() {
@@ -508,10 +508,23 @@ export function initProxmox(hooks) {
     return `<li>${badge(state[0], state[1])} <span>${esc(TASKS[t.type] || t.type)}</span>${t.id ? ` <span class="mono">${esc(t.id)}</span>` : ""} <span class="muted">${when(t.start)}</span> <span class="muted">${esc(t.user)}</span>${state[1] === "hata" ? `<div><code>${esc(t.status)}</code></div>` : ""}${t.log && t.log.length ? `<details><summary>Son satırlar</summary><pre class="pve-log">${esc(t.log.join("\n"))}</pre></details>` : ""}</li>`;
   }
 
+  // ZFS havuzu sorunları; Proxmox deposu "etkin" kaldığı için depo listesinden anlaşılmaz
+  const BADDISK = { FAULTED: "arızalı", DEGRADED: "çok hata veriyor", UNAVAIL: "bulunamıyor", REMOVED: "yerinden çıkmış", OFFLINE: "kapatılmış" };
+  const sickPools = w => (w.pools || []).filter(p => p.state !== "ONLINE" || p.bad.length || p.lost || p.resilver >= 0);
+  const poolText = p => (!["ONLINE", "DEGRADED"].includes(p.state) ? "ZFS havuzuna ulaşılamıyor."
+    : p.resilver >= 0 ? "ZFS havuzunun diskleri eşitleniyor. Bitene kadar disk çıkarmayın."
+    : p.state === "DEGRADED" ? "ZFS havuzunda disk sorunu var. Veri duruyor ama bir disk daha bozulursa kaybolabilir. Önce yedek alın, sonra sorunlu diski değiştirin."
+    : p.bad.length ? "ZFS havuzunun diski okuma ya da yazma hatası verdi. Yedek alın, kabloyu ve diski kontrol edin." : "");
+  function poolHtml(p) {
+    const disk = b => { const d = b.disk && hostDisk(b.disk); return `<li><code>${esc(b.path)}</code>${d ? ` ${esc(d.model)}${d.serial ? ` <span>seri no:</span> <code>${esc(d.serial)}</code>` : ""}` : ""}${b.state === "ONLINE" ? "" : ` <b>${esc(BADDISK[b.state] || b.state)}</b>`}${b.errors ? ` <span>hata sayısı:</span> ${esc(b.errors)}` : ""}</li>`; };
+    return `<div class="small set-warn" data-pool="${esc(p.name)}"><code>${esc(p.name)}</code> <span>${poolText(p)}</span>${p.resilver >= 0 ? ` <b>%${esc(p.resilver)}</b>` : ""}${p.lost ? " <span>Bazı veriler onarılamadı; sağlam bir yedekten geri yükleyin.</span>" : ""}${p.bad.length ? `<ul class="vm-stop">${p.bad.map(disk).join("")}</ul>` : ""}</div>`;
+  }
+  const poolsHtml = w => (!w.pools && (w.storages || []).some(s => s.type === "zfspool") ? warn("ZFS havuzlarının durumu okunamadı.") : sickPools(w).map(poolHtml).join(""));
+
   function overviewHtml(w, can) {
     const n = w.node, tasks = w.tasks || [], failed = tasks.filter(t => t.status && t.status !== "OK" && !t.status.startsWith("WARNINGS")).length;
     return `<section class="card pve-over"><div class="card-head"><h2>Genel bakış</h2><div class="spacer"></div>${n ? `<span class="small muted">Proxmox VE ${esc(n.version)}</span>${n.uptime ? ` <span class="small muted"><span>açılış:</span> ${when(w.read - n.uptime)}</span>` : ""}` : ""}</div>
-      <div class="card-body">${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
+      <div class="card-body">${poolsHtml(w)}${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
         ${storesHtml(w, can)}
         ${disksHtml(w, can)}
         ${chart(w.series)}

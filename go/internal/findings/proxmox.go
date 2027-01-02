@@ -132,6 +132,23 @@ type PVEDisk struct {
 	Path string `json:"path"`
 }
 
+// PVEPool: ZFS havuzunun sağlığı
+type PVEPool struct {
+	Name     string       `json:"name"`
+	State    string       `json:"state"`    // ONLINE | DEGRADED | FAULTED …
+	Resilver int64        `json:"resilver"` // eşitleme yüzdesi; sürmüyorsa -1
+	Lost     bool         `json:"lost"`     // kalıcı veri hatası
+	Bad      []PVEPoolBad `json:"bad"`
+}
+
+// PVEPoolBad: havuzun çalışmayan ya da hata veren diski
+type PVEPoolBad struct {
+	Path   string `json:"path"`
+	State  string `json:"state"`
+	Errors int64  `json:"errors"`
+	Disk   string `json:"disk"` // HostDisks'teki yolu; disk yerinde değilse boş
+}
+
 // PVEHostDisk: sunucunun fiziksel diski
 type PVEHostDisk struct {
 	Path   string   `json:"path"`
@@ -244,6 +261,7 @@ type Proxmox struct {
 	Node         *PVENode      `json:"node"` // okunamadıysa nil
 	Storages     []PVEStorage  `json:"storages"`
 	HostDisks    []PVEHostDisk `json:"hostDisks"` // okunamadıysa nil
+	Pools        []PVEPool     `json:"pools"`     // okunamadıysa nil
 	Tasks        []PVETask     `json:"tasks"`
 	Series       *PVESeries    `json:"series"`
 	CDs          []string      `json:"cds"` // VM'e takılabilen ISO'lar
@@ -324,6 +342,19 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 			d.Where = keep(d.Where, 20, func(s *string) bool { *s = clip(*s, 200); return *s != "" })
 			d.Guests = keep(d.Guests, maxGuests, func(s *string) bool { return pveIDRe.MatchString(*s) })
 			return pveHostDiskRe.MatchString(d.Path) && pveHostIDRe.MatchString(d.ID)
+		})
+	}
+	if p.Pools != nil {
+		p.Pools = keep(p.Pools, maxPVEOpts, func(h *PVEPool) bool {
+			h.Name, h.State, h.Resilver = clip(h.Name, 100), clip(h.State, 20), min(100, max(-1, h.Resilver))
+			h.Bad = keep(h.Bad, 100, func(b *PVEPoolBad) bool {
+				b.Path, b.State, b.Errors = clip(b.Path, 200), clip(b.State, 20), max(0, b.Errors)
+				if !pveHostDiskRe.MatchString(b.Disk) {
+					b.Disk = ""
+				}
+				return b.Path != ""
+			})
+			return h.Name != "" && h.State != ""
 		})
 	}
 	p.Tasks = keep(p.Tasks, 50, func(t *PVETask) bool {
