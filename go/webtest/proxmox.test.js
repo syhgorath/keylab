@@ -146,7 +146,7 @@ test("ek disk ve kopya: istek, denetim; açık konuk kopyalanmaz", async () => {
 
 test("ek disk silme: yalnız kapalıyken, sunucu adı terminalde sorulur", async () => {
   const d = { disks: [{ name: "scsi1", size: 500, path: "" }] }, h = await open({ pve: W({ guests: [CTN, G("112", "acik", d), G("113", "kapali", { ...d, running: false })] }) }), del = id => card(h, id).querySelector('[data-pve="disk_delete"]');
-  assert.equal(del("112"), null); await press(h, "113", "disk_delete"); assert.match(txt(card(h, "113")), /Bu disk silinsin mi\?scsi1 500 GB.*fstab.*geri alınamaz|scsi1 500 GB.*geri alınamaz.*fstab/); await press(h, "113", "no"); assert.equal(tasks(h).length, 0);
+  assert.ok(del("112").disabled, "açıkken silinemez ama düğme yerinde durur"); assert.match(txt(del("112").parentElement), /500 GB Sil\s*Önce kapatın$/); await h.click(del("112")); assert.equal(h.$(".vm-ask"), null); assert.equal(del("113").disabled, false); assert.doesNotMatch(txt(del("113").parentElement), /Önce kapatın/); await press(h, "113", "disk_delete"); assert.match(txt(card(h, "113")), /Bu disk silinsin mi\?scsi1 500 GB.*fstab.*geri alınamaz|scsi1 500 GB.*geri alınamaz.*fstab/); await press(h, "113", "no"); assert.equal(tasks(h).length, 0);
   await press(h, "110", "disk_delete"); assert.doesNotMatch(txt(card(h, "110")), /fstab/); await press(h, "110", "yes"); assert.deepEqual(vars(h), [["guest", "ct 110 ag"], ["setting", "disk=mp0 gb=20"]]); assert.deepEqual(tasks(h), [["web1", PKG, "disk_delete", false]], "onay terminalde");
   assert.match(txt(card(h, "110")), /disk siliniyor…/); await exit(h, "disk_delete"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["setting", null]]); assert.deepEqual(h.errors, []); h.close();
 });

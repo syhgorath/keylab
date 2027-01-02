@@ -251,8 +251,8 @@ export function initProxmox(hooks) {
   function hardwareHtml(g, can) {
     const edit = settled(g, can);
     return `<div class="vm-snaps small"><ul>${fact("İşlemci çekirdeği", `<b>${esc(g.cores)}</b>`)}${fact("Bellek", `<b>${gb(g.memory)} GB</b>`)}${fact("Disk", `<b>${esc(g.disk)} GB</b>`)}
-      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit && !g.running ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}">Sil</button>` : ""}`)).join("")}</ul>
-      ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}</span>${g.running && (g.disks || []).length ? "<div class=\"muted\">Ek diski silmek için önce kapatın.</div>" : ""}` : ""}</div>`;
+      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}"${g.running ? " disabled" : ""}>Sil</button>${g.running ? ' <span class="muted">Önce kapatın</span>' : ""}` : ""}`)).join("")}</ul>
+      ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}</span>` : ""}</div>`;
   }
   function settingsHtml(g, can) {
     const edit = settled(g, can);
