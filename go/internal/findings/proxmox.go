@@ -140,6 +140,7 @@ type PVEHostDisk struct {
 	Serial string   `json:"serial"`
 	Kind   string   `json:"kind"` // hdd | ssd | nvme | usb | unknown
 	Size   int64    `json:"size"` // GB
+	Bytes  int64    `json:"bytes"`
 	Health string   `json:"health"`
 	Used   string   `json:"used"`   // boşsa disk boş
 	Where  []string `json:"where"`  // bağlı yer, LVM grubu
@@ -319,6 +320,7 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 	if p.HostDisks != nil {
 		p.HostDisks = keep(p.HostDisks, 100, func(d *PVEHostDisk) bool {
 			d.Model, d.Serial, d.Kind, d.Health, d.Used, d.Size = clip(d.Model, 100), clip(d.Serial, 100), clip(d.Kind, 20), clip(d.Health, 40), clip(d.Used, 40), max(0, d.Size)
+			d.Bytes = max(0, d.Bytes)
 			d.Where = keep(d.Where, 20, func(s *string) bool { *s = clip(*s, 200); return *s != "" })
 			d.Guests = keep(d.Guests, maxGuests, func(s *string) bool { return pveIDRe.MatchString(*s) })
 			return pveHostDiskRe.MatchString(d.Path) && pveHostIDRe.MatchString(d.ID)
