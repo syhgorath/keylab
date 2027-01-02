@@ -1822,4 +1822,52 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .vm-modal .fw-form{padding:0;border:0;grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
 .vm-modal select{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md,10px);padding:6px 10px;min-width:0;width:100%}
 .vm-modal details .fw-form{margin-top:10px}
+/* Proxmox: solda makine listesi, sağda seçilenin ayrıntısı; dar alanda biri görünür */
+.pop-menu{z-index:55;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto}
+.pop-menu button{justify-content:space-between}
+.pop-menu button small{color:var(--muted)}
+.pop-menu button[aria-disabled]{color:var(--muted);cursor:default}
+.pve-top{margin-bottom:14px}
+.pve-row>.mono{font-size:12px}
+.pve-wrap{container-type:inline-size}
+.pve-lay{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;align-items:start}
+.pve-main{min-width:0;display:flex;flex-direction:column}
+.pve-main [data-pvemsg]:not(:empty){margin-bottom:10px}
+.pve-back{display:none;align-self:flex-start;margin-bottom:10px}
+.pve-side{padding:8px;position:sticky;top:calc(var(--bar-h) + 56px)}
+.pve-side input{width:100%;margin-bottom:6px}
+.pve-side h3{margin:10px 8px 4px;font-weight:600}
+.pve-side ul{list-style:none;margin:0;padding:0}
+.pve-list{max-height:calc(100vh - 220px);overflow:auto}
+.pve-row{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border-radius:8px;text-align:left;color:var(--text)}
+.pve-row:hover{background:var(--surface-2)}
+.pve-row[aria-current]{background:var(--accent-weak);color:var(--accent-ink)}
+.pve-rname{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600;font-size:13px}
+.pve-rname small{display:block;font-weight:400;color:var(--muted)}
+.pve-row .dot{width:8px;height:8px;flex:none;border-radius:50%;border:1.5px solid var(--muted);background:transparent}
+.pve-row.on .dot{border-color:var(--ok);background:var(--ok)}
+.vm-detail .card-head .vm-name{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.vm-detail .vm-name b{overflow-wrap:anywhere}
+.vm-detail .card-body{display:flex;flex-direction:column;gap:12px}
+.vm-detail code{overflow-wrap:anywhere}
+.vm-detail ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.vm-detail progress{display:block;width:100%;height:5px;margin-top:6px;border:0;border-radius:3px;overflow:hidden;appearance:none;background:var(--border)}
+.vm-detail progress::-webkit-progress-bar{background:var(--border)}
+.vm-detail progress::-webkit-progress-value{background:var(--accent)}
+.vm-detail progress::-moz-progress-bar{background:var(--accent)}
+.vm-detail .vm-ask{margin-top:0;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md,10px);background:var(--surface-2)}
+.vm-detail .vm-snaps ul{max-height:none;margin-top:0}
+.pve-tabs{margin:0}
+.pve-tabs button{padding:8px 12px;font-size:13px}
+.pve-panel{display:flex;flex-direction:column;gap:8px}
+.vm-card.mini{padding:0}
+.vm-card.mini button{display:flex;flex-direction:column;gap:6px;width:100%;padding:12px;text-align:left;color:inherit;border-radius:inherit}
+.vm-card.mini button:hover{background:color-mix(in oklab,var(--accent-weak) 40%,transparent)}
+@container (max-width:680px){
+  .pve-lay{grid-template-columns:minmax(0,1fr)}
+  .pve-lay:not(.in) .pve-main,.pve-lay.in .pve-side{display:none}
+  .pve-back{display:inline-flex}
+  .pve-side{position:static}
+  .pve-list{max-height:none}
+}
 [hidden]{display:none !important} /* sj-sonu: !important yardımcı sınıfların display bildirimi hidden özniteliğini ezmesin; DOSYANIN SONUNDA kalmalı */

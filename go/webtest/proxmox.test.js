@@ -37,8 +37,14 @@ const parts = h => Object.fromEntries(h.$$("[data-vmp]").map(i => [i.dataset.vmp
 const msg = h => txt(h.$("#vm-msg"));
 const shown = h => h.$("#vmmodal").classList.contains("open"), termOpen = h => h.$("#termmodal").classList.contains("open");
 const save = async h => { h.$("#vm-body").dispatchEvent(new h.win.Event("submit", { bubbles: true, cancelable: true })); await h.settle(); await h.settle(); };
-const card = (h, id) => h.$(`[data-guest="${id}"]`), acts = (h, id) => [...card(h, id).querySelectorAll("[data-pve]")].filter(b => !b.closest(".vm-snaps")).map(b => b.dataset.pve);
-const press = async (h, id, act) => { await h.click(card(h, id).querySelector(`[data-pve="${act}"]`)); await h.settle(); };
+// ayrıntı yalnız seçili makine için çizilir: card önce listeden seçer, host sunucu sayfasına döner
+const choose = (h, id) => { if (h.$(".pve-row[aria-current]").dataset.pick !== id) h.$(`.pve-row[data-pick="${id}"]`).dispatchEvent(new h.win.MouseEvent("click", { bubbles: true })); };
+const card = (h, id) => { choose(h, id); return h.$(`[data-guest="${id}"]`); }, host = h => { choose(h, ""); return h.$(".pve-main"); };
+const menuItems = h => h.$$(".pop-menu [data-act]"), menu = (h, id) => { const b = card(h, id).querySelector("[data-pvemenu]"); if (!b) return []; b.click(); return menuItems(h); };
+const acts = (h, id) => menu(h, id).filter(b => !b.getAttribute("aria-disabled")).map(b => b.dataset.act);
+const press = async (h, id, act) => { const b = card(h, id).querySelector(`[data-pve="${act}"]`) || menu(h, id).find(i => i.dataset.act === act); await h.click(b); await h.settle(); };
+const RUN = ["console", "reboot", "shutdown", "stop"], SET = ["resize", "disk_add", "settings"];
+const tabOf = h => h.$(".pve-panel:not([hidden])").dataset.panel;
 const closeTerms = async h => { for (const s of h.win.__esObj) s.emit("exit", "0"); await h.settle(); while (h.$("#term-dock .term-chip-x")) await h.click("#term-dock .term-chip-x"); };
 const openNew = h => h.click('[data-pve="new"]');
 
@@ -51,22 +57,22 @@ test("kartlar: VM ve CT, duruma göre düğmeler; adı tanınmayan konuğa dokun
   const h = await open();
   assert.equal(h.$$(".vm-grid .vm-card").length, LIST.length);
   assert.match(txt(card(h, "101")), /^VM<b>eski<\/b>çalışıyor/); assert.deepEqual(acts(h, "101"), ["console"], "adı tanınmasa da ekranı görülebilir");
-  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start", "resize"]); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop", "resize"]);
+  assert.match(txt(card(h, "102")), /^CTdnskapalı/); assert.deepEqual(acts(h, "102"), ["start", "snapshot", "clone", ...SET]); assert.deepEqual(acts(h, "103"), [...RUN, "snapshot", ...SET]);
   assert.match(txt(card(h, "103")), /2 çekirdek · disk 80 GB bellek 1 \/ 4 GB açılış:/);
   assert.match(txt(card(h, "105")), /kuruluyor.*Continue with autoinstall/); assert.deepEqual(acts(h, "105"), ["console", "stop"]);
   assert.match(txt(card(h, "106")), /tamamlanmayı bekliyor/); assert.deepEqual(acts(h, "106"), ["finish", "delete"]);
-  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), ["console", "reboot", "shutdown", "stop", "resize", "add"]);
-  assert.deepEqual(acts(h, "109"), ["start", "resize", "delete"]); h.close();
+  assert.match(txt(card(h, "107")), /192\.0\.2\.7.*Bölümler ⚠.*\/var <i>.*SHA256:h/); assert.deepEqual(acts(h, "107"), [...RUN, "snapshot", ...SET, "add"]);
+  assert.deepEqual(acts(h, "109"), ["start", "snapshot", "clone", ...SET, "delete"]); h.close();
 });
 
 test("güç: soru kartta sorulur, hedef ve işlem yazılır, terminalde e/h istenmez; bitince değişkenler silinir", async () => {
   const h = await open();
-  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), ["console", "reboot", "shutdown", "stop", "resize"]);
+  await press(h, "103", "shutdown"); assert.match(txt(card(h, "103")), /Kapatılsın mı\?/); assert.equal(tasks(h).length, 0); await press(h, "103", "no"); assert.deepEqual(acts(h, "103"), [...RUN, "snapshot", ...SET]);
   for (const [id, op, target, word] of [["103", "shutdown", "vm 103 dosya", "kapatılıyor…"], ["103", "reboot", "vm 103 dosya", "yeniden başlatılıyor…"], ["103", "stop", "vm 103 dosya", "durduruluyor…"], ["102", "start", "ct 102 dns", "başlatılıyor…"]]) {
     const v = vars(h).length, t = tasks(h).length;
     await press(h, id, op); if (op !== "start") await press(h, id, "yes");
     assert.deepEqual(vars(h).slice(v), [["guest", target], ["power", op]]); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, "power", true]]);
-    assert.match(txt(card(h, id)), new RegExp(word)); assert.deepEqual(h.$$(".vm-card [data-pve]").map(b => b.dataset.pve).filter(a => !["add", "open", "console"].includes(a)), [], "iş sürerken başka eylem başlatılamaz"); assert.ok(h.$('[data-pve="read"]').disabled);
+    assert.match(txt(card(h, id)), new RegExp(word)); for (const other of ["103", "102", "109"]) assert.deepEqual([...card(h, other).querySelectorAll("[data-pve]")].map(b => b.dataset.pve).concat(acts(h, other)).filter(a => !["add", "open", "console"].includes(a)), [], "iş sürerken başka eylem başlatılamaz"); assert.ok(h.$('[data-pve="read"]').disabled);
     await exit(h, "power"); assert.deepEqual(vars(h).slice(v + 2), [["guest", null], ["power", null]]); assert.ok(acts(h, id).length);
     await closeTerms(h);
   }
@@ -88,13 +94,13 @@ test("kasadaki parolayla terminal açılmaz; soru sorulursa ya da hata olursa a�
 
 test("snapshot: alma, geri dönme, silme; ad denetlenir, liste açık kalır", async () => {
   const snapshots = [{ name: "son", time: T - 3600, ram: true, ready: true }, { name: "yarim", time: 0, ram: false, ready: false }], guests = LIST.map(g => (g.id === "103" ? { ...g, snapshots } : g));
-  const h = await open({ pve: W({ guests }) }, { vault: true }), box = id => card(h, id).querySelector(".vm-snaps"), ops = (id, s) => [...box(id).querySelectorAll(s + " [data-pve]")].map(b => b.dataset.pve);
-  assert.match(txt(box("103")), /Snapshot'lar 2.*son 1 sa bellek dahil.*yarim yarım kalmış/); assert.deepEqual(ops("103", '[data-snap="son"]'), ["snapshot_rollback", "snapshot_delete"]); assert.deepEqual(ops("103", '[data-snap="yarim"]'), ["snapshot_delete"]);
+  const h = await open({ pve: W({ guests }) }, { vault: true }), box = id => card(h, id).querySelector('[data-panel="snap"]'), ops = (id, s) => [...box(id).querySelectorAll(s + " [data-pve]")].map(b => b.dataset.pve);
+  assert.match(txt(box("103")), /^son 1 sa bellek dahil.*yarim yarım kalmış/); assert.deepEqual(ops("103", '[data-snap="son"]'), ["snapshot_rollback", "snapshot_delete"]); assert.deepEqual(ops("103", '[data-snap="yarim"]'), ["snapshot_delete"]);
   assert.equal(box("101"), null, "adı tanınmayan"); for (const id of ["105", "106"]) assert.equal(box(id), null, "kurulumu bitmemiş"); assert.ok(box("102") && box("107"));
   await press(h, "103", "snapshot"); assert.match(h.$("[data-pvesnap]").value, /^once-\d{8}-\d{4}$/);
   for (const bad of ["", "a", "1a", "a b", "--start", "çay", "Current", "son"]) { set(h, "[data-pvesnap]", bad); await press(h, "103", "yes"); assert.ok(txt(h.$("[data-pvemsg]")), bad); assert.equal(tasks(h).length, 0, bad); }
   set(h, "[data-pvesnap]", "yeni_1"); await press(h, "103", "yes"); assert.deepEqual(vars(h), [["guest", "vm 103 dosya"], ["snapshot", "yeni_1"]]); assert.deepEqual(tasks(h), [["web1", PKG, "snapshot", true]]); assert.equal(termOpen(h), false); assert.match(txt(card(h, "103")), /snapshot alınıyor…/); assert.deepEqual(ops("103", ""), []);
-  await exit(h, "snapshot"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["snapshot", null]]); assert.ok(box("103").open, "liste açık kalır"); await closeTerms(h);
+  await exit(h, "snapshot"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["snapshot", null]]); assert.equal(tabOf(h), "snap", "iş bitince sonucu görünen sekmede kalınır"); await closeTerms(h);
   await press(h, "103", "snapshot_delete"); assert.match(txt(card(h, "103")), /Snapshot silinsin mi\?\s*son/); await press(h, "103", "no"); assert.equal(tasks(h).length, 1);
   await press(h, "103", "snapshot_delete"); await press(h, "103", "yes"); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_delete", true]); await exit(h, "snapshot_delete"); await closeTerms(h);
   await press(h, "103", "snapshot_rollback"); await press(h, "103", "yes"); assert.deepEqual(vars(h).slice(-2), [["guest", "vm 103 dosya"], ["snapshot", "son"]]); assert.deepEqual(tasks(h).at(-1), ["web1", PKG, "snapshot_rollback", false]); assert.ok(termOpen(h), "sunucu adı terminalde"); assert.deepEqual(h.errors, []); h.close();
@@ -119,8 +125,8 @@ const setf = (h, v) => Object.entries(v).forEach(([k, x]) => { const e = h.$(`[d
 const CTN = G("110", "ag", { kind: "ct", running: false, net: "192.0.2.60/24", gateway: "192.0.2.1", bridge: "vmbr0", onboot: true, disks: [{ name: "mp0", size: 20, path: "/mnt/a<b>" }] }), VMI = G("111", "isolu", { cd: ISO, series: { cpu: [10, -1, 50, 60], memory: [20, 20, 20, 20] } });
 
 test("ayarlar: yalnız değişen yazılır; adres ve ISO", async () => {
-  const h = await open({ pve: W({ guests: [CTN, VMI, MINE("105", "kur1", "installing")], cds: [ISO, "nas:iso/win.iso"] }) }), m = id => h.$(`[data-fold="more:${id}"]`);
-  assert.match(txt(m("110")), /başlar: Evet.*192\.0\.2\.60\/24.*mp0 20 GB \/mnt\/a<b>/); assert.match(txt(m("111")), /başlar: Hayır.*Takılı ISO: local:iso.*önce kapatın/); assert.equal(m("105"), null, "kurulumu sürene dokunulmaz");
+  const h = await open({ pve: W({ guests: [CTN, VMI, MINE("105", "kur1", "installing")], cds: [ISO, "nas:iso/win.iso"] }) }), m = id => card(h, id);
+  assert.match(txt(m("110")), /mp0 20 GB \/mnt\/a<b>.*başlar: Evet.*192\.0\.2\.60\/24/); assert.match(txt(m("111")), /başlar: Hayır.*Takılı ISO: local:iso/); assert.deepEqual(acts(h, "105"), ["console", "stop"], "kurulumu sürene dokunulmaz"); assert.equal(h.$('[data-pvetab="set"]'), null);
   await press(h, "110", "settings"); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /Değişen bir şey yok/); setf(h, { ip: "192.0.2.300" }); await press(h, "110", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /gibi yazılmalı/); assert.equal(tasks(h).length, 0);
   setf(h, { ip: "192.0.2.61", onboot: "0" }); await press(h, "110", "yes"); assert.deepEqual(vars(h), [["guest", "ct 110 ag"], ["setting", "acilis=0 ip=192.0.2.61/24 gw=192.0.2.1"]]); assert.deepEqual(tasks(h), [["web1", PKG, "settings", true]]); assert.match(txt(card(h, "110")), /ayar değişiyor…/);
   await exit(h, "settings"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["setting", null]]); let v = vars(h).length;
@@ -170,11 +176,12 @@ test("zamanlanmış yedek: liste, ekleme, silme; Proxmox'ta açılana dokunulmaz
 
 test("grafik ve görev günlüğü: boşlukta çizgi kesilir, metin kaçışlanır, İngilizcede Türkçe kalmaz", async () => {
   const x = { guests: [CTN, VMI, MINE("120", "acik", "ready")], backups: [{ vol: "nas:backup/a", kind: "ct", guest: "110", time: T, size: 9, note: "", protected: true }, { vol: "nas:backup/b", kind: "ct", guest: "110", time: T, size: 9, note: "", protected: false }], series: { cpu: [-1, -1], memory: [-1, 5] }, schedules: PLANS, backupStores: BST, tasks: [{ type: "vzdump", id: "1", user: "x", start: T, end: T, status: "hata", log: ["bir <i>", "iki"] }] };
-  const h = await open({ pve: W(x) }), c = card(h, "111"); assert.equal(c.querySelectorAll("polyline.cpu").length, 2); assert.equal(c.querySelectorAll("polyline.mem").length, 1); assert.equal(card(h, "110").querySelector(".pve-chart"), null);
+  const h = await open({ pve: W(x) }), c = card(h, "111"); assert.equal(c.querySelectorAll("polyline.cpu").length, 2); assert.equal(c.querySelectorAll("polyline.mem").length, 1); assert.equal(card(h, "110").querySelector(".pve-chart"), null); host(h);
   assert.equal(h.$$(".pve-over .pve-chart polyline").length, 1); assert.equal(h.$(".pve-log").textContent, "bir <i>\niki"); assert.doesNotMatch(h.$(".pve-chart svg").innerHTML, /NaN|undefined/); assert.deepEqual(h.errors, []); h.close();
   const e = await open({ pve: W(x) }, { lang: "en" }), left = new Set();
   const look = () => { e.win.KeyLabI18n.translateTree(); const w = e.win.document.createTreeWalker(e.$("#srv-pve"), 4); while (w.nextNode()) { const t = w.currentNode.data.trim(); if (/[çğıöşüÇĞİÖŞÜ]|\b(yok|depo|kapal|sunucu|saat|bellek|silinsin|hepsi|adres|disk ekle|gibi)\b/i.test(t) && !w.currentNode.parentElement.closest("code, pre")) left.add(t); } };
-  look(); for (const [id, a] of [["110", "settings"], ["110", "disk_add"], ["110", "clone"], ["111", "settings"], ["111", "disk_add"], ["120", "disk_add"]]) { await press(e, id, a); look(); await press(e, id, "yes"); look(); if (tasks(e).length) break; await press(e, id, "no"); }
+  const every = h2 => { for (const r of h2.$$(".pve-row").map(b => b.dataset.pick)) { choose(h2, r); look(); if (r) { menu(h2, r); e.win.KeyLabI18n.translateTree(); menuItems(h2).forEach(i => { if (/[çğıöşüÇĞİÖŞÜ]|önce/i.test(txt(i))) left.add(txt(i)); }); } } };
+  every(e); for (const [id, a] of [["110", "settings"], ["110", "disk_add"], ["110", "clone"], ["111", "settings"], ["111", "disk_add"], ["120", "disk_add"]]) { await press(e, id, a); look(); await press(e, id, "yes"); look(); if (tasks(e).length) break; await press(e, id, "no"); }
   const f = await open({ pve: W({ ...x, guests: [MINE("112", "m", "ready", { running: false })] }) }, { lang: "en" }); await press(f, "112", "clone"); f.win.KeyLabI18n.translateTree(); assert.match(txt(f.$(".vm-ask")), /new machine ID/); f.close();
   const g = await open({ pve: W(x) }, { lang: "en" }); await g.click('[data-pve="backup_schedule"]'); setf(g, { days: "sec", who: "sec" }); g.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(g.$(".vm-ask")), /[çğışÇĞİŞ]/); assert.match(txt(g.$(".vm-ask")), /Mon.*Sun.*Proxmox server's time/); g.close();
   assert.deepEqual([...left], []); e.close();
@@ -205,7 +212,7 @@ test("yeni container: sade pencere, istek ve anahtar yazılır, VM penceresiyle 
   for (const [v, why] of [[{ name: "Kötü" }, /Ad küçük harfle/], [{ name: "dns" }, /zaten var/], [{ name: "dns2", memory: 32 }, /en az 64/], [{ memory: 32768 }, /o kadar bellek yok/], [{ memory: 512, cores: 9 }, /çekirdeği yok/]]) { fill(h, v); await save(h); assert.match(msg(h), why); assert.equal(tasks(h).length, 0); }
   fill(h, { cores: 1, template: DEB, disk: 900 }); assert.match(txt(h.$("[data-vmwarn]")), /^Disk, depodaki boş yerden büyük\. Açılabilir/); fill(h, { disk: 4 }); assert.equal(txt(h.$("[data-vmwarn]")), "", "VM'in 5 GB uyarısı container'da çıkmaz"); await save(h);
   assert.deepEqual(vars(h), [["ct_spec", null], ["vm_key", PUB], ["ct_spec", `no=108 ad=dns2 kullanici=yonetici cekirdek=1 bellek=512 disk=4 depo=local-lvm sablon=${DEB} ag=vmbr0`]]);
-  assert.deepEqual(tasks(h), [["web1", PKG, "ct_create", true]]); assert.equal(shown(h), false); assert.match(txt(card(h, "")), /^CTdns2açılıyor….*parolasını terminalde/);
+  assert.deepEqual(tasks(h), [["web1", PKG, "ct_create", true]]); assert.equal(shown(h), false); assert.match(txt(h.$("[data-fresh]")), /^CTdns2açılıyor….*parolasını terminalde/);
   await exit(h, "ct_create", 1); assert.deepEqual(vars(h).slice(3), [["ct_spec", null], ["vm_key", null]]);
   await h.click('[data-pve="newct"]'); assert.equal(h.$('[data-vmf="name"]').value, "dns2", "hata olunca yazılanlar kalır"); await h.click("#vm-x"); await closeTerms(h);
   await openNew(h); assert.equal(txt(h.$("#vm-title")), "Yeni VM"); assert.equal(h.$('[data-vmf="name"]').value, ""); assert.ok(h.$('[data-vmf="iso"]')); assert.deepEqual(h.errors, []); h.close();
@@ -238,32 +245,57 @@ test("yedek: alma, ayrı geri yükleme, üstüne yazma, silme; silinmiş konuğu
   const V = (kind, id) => `nas:backup/vzdump-${kind}-${id}-2026_12_31-01_02_03.${kind === "lxc" ? "tar" : "vma"}.zst`, B = (kind, guest, x) => ({ vol: V(kind, guest), kind: kind === "lxc" ? "ct" : "vm", guest, time: T - 3600, size: 3072, note: "", protected: false, ...x });
   const pve = W({ ctStores: [{ name: "zfs", free: 9, total: 10 }], backupStores: [{ name: "local", free: 5, total: 9 }, { name: "nas", free: 50, total: 90 }], backups: [B("qemu", "103", { note: "dosya" }), B("lxc", "102", { note: "<b>", protected: true }), B("lxc", "777", { note: "eskict", size: 12 }), B("lxc", "103")] });
   const h = await open({ pve }, { vault: true }), box = id => card(h, id).querySelector(".vm-backs"), names = el => [...el.querySelectorAll("[data-pve]")].map(b => b.dataset.pve);
-  assert.match(txt(box("103")), /^Yedekler 1.*1 sa 3 GB · nas.*önce kapatın/); assert.doesNotMatch(txt(box("103")), /dosya/); assert.deepEqual(names(box("103")), ["backup_restore", "backup_protect", "backup_delete", "backup"], "açıkken üstüne yazılmaz");
+  assert.match(txt(box("103")), /^1 sa 3 GB · nas.*önce kapatın/); assert.doesNotMatch(txt(box("103")), /dosya/); assert.deepEqual(names(box("103")), ["backup_restore", "backup_protect", "backup_delete", "backup"], "açıkken üstüne yazılmaz");
   assert.match(txt(box("102")), /<b>.*korumalı/); assert.deepEqual(names(box("102")), ["backup_restore", "backup_overwrite", "backup_protect", "backup"], "korumalı silinmez"); for (const id of ["101", "105", "106"]) assert.equal(box(id), null);
-  const old = () => h.$(".vm-orphans"); assert.match(txt(old()), /yedekleri 2.*CT 777 1 sa 12 MB · nas eskict.*CT 103/, "aynı numaralı VM'in yedeği sayılmaz");
+  const old = () => { host(h); return h.$(".vm-orphans"); }; assert.match(txt(old()), /yedekleri 2.*CT 777 1 sa 12 MB · nas eskict.*CT 103/, "aynı numaralı VM'in yedeği sayılmaz");
   const go = async (root, act, want, task, shown2) => { const v = vars(h).length, t = tasks(h).length; await h.click(root().querySelector(`[data-pve="${act}"]`)); await h.settle(); if (shown2) shown2(); assert.equal(tasks(h).length, t); await h.click('.vm-ask [data-pve="yes"]'); await h.settle();
     assert.deepEqual(vars(h).slice(v), want); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, act, task]]); assert.equal(termOpen(h), !task); assert.deepEqual(h.$$(".vm-snaps [data-pve]").length, 0, "iş sürerken düğme yok"); };
   const done = async act => { await exit(h, act); await closeTerms(h); };
   await go(() => box("103"), "backup", [["guest", "vm 103 dosya"], ["store", "local"]], true, () => { assert.equal(h.$("[data-pvestore]").value, "nas", "boş yeri çok olan önce"); const el = h.$("[data-pvestore]"); el.value = "local"; el.dispatchEvent(new h.win.Event("input", { bubbles: true })); }); assert.match(txt(card(h, "103")), /yedek alınıyor…/);
-  await done("backup"); assert.deepEqual(vars(h).slice(-2), [["guest", null], ["store", null]]); assert.ok(box("103").open);
+  await done("backup"); assert.deepEqual(vars(h).slice(-2), [["guest", null], ["store", null]]); box("103"); assert.equal(tabOf(h), "back");
   await go(() => box("103"), "backup_restore", [["backup", V("qemu", "103")], ["store", "local-lvm"]], true); await done("backup_restore");
   await go(() => box("102"), "backup_overwrite", [["guest", "ct 102 dns"], ["backup", V("lxc", "102")]], false); await done("backup_overwrite");
   await go(() => box("103"), "backup_delete", [["backup", V("qemu", "103")]], false); await done("backup_delete");
   await h.click(old().querySelector('[data-pve="backup_delete"]')); await h.settle(); await h.click('.vm-orphans [data-pve="no"]'); await h.settle(); assert.equal(h.$(".vm-ask"), null);
   await go(old, "backup_restore", [["backup", V("lxc", "777")], ["store", "zfs"]], true); assert.match(txt(old()), /geri yükleniyor…/); await done("backup_restore"); assert.ok(old().open); assert.deepEqual(h.errors, []); h.close();
-  const g = await open({ pve: W({ backups: [B("lxc", "777")], ctStores: [] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
+  const g = await open({ pve: W({ backups: [B("lxc", "777")], ctStores: [] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); host(g); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
+});
+
+test("menü: sağ tık, menü tuşu ve ⋯ aynı işlemleri açar; başka makinede seçilen işlem onun sorusunu açar", async () => {
+  const h = await open(), row = id => h.$(`.pve-row[data-pick="${id}"]`), right = (el, x) => { const e = new h.win.MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...x }); el.dispatchEvent(e); return e.defaultPrevented; };
+  const key = k => h.win.document.activeElement.dispatchEvent(new h.win.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  const want = acts(h, "103"); host(h); assert.ok(right(row("103"), { clientX: 20, clientY: 30 })); const pop = () => h.$(".pop-menu"); assert.equal(txt(pop().querySelector(".ctx-head")), "dosya (103)"); assert.deepEqual(menuItems(h).filter(b => !b.getAttribute("aria-disabled")).map(b => b.dataset.act), want);
+  const off = menuItems(h).find(b => b.dataset.act === "clone"); assert.match(txt(off), /Kopyala\s*Önce kapatın/); await h.click(off); assert.ok(pop(), "soluk işlem menüyü kapatmaz"); assert.equal(h.$(".vm-ask"), null);
+  assert.equal(h.win.document.activeElement.dataset.act, "console"); key("ArrowUp"); assert.equal(h.win.document.activeElement.dataset.act, "settings"); key("Home"); key("ArrowDown"); assert.equal(h.win.document.activeElement.dataset.act, "reboot"); key("Escape"); assert.equal(pop(), null); assert.equal(h.win.document.activeElement.dataset.pick, "103", "odak satıra döner");
+  assert.equal(h.$(".pve-row[aria-current]").dataset.pick, "", "menü açmak seçimi değiştirmez"); right(row("103")); await h.click(menuItems(h).find(b => b.dataset.act === "shutdown")); assert.match(txt(h.$('[data-guest="103"] .vm-ask')), /Kapatılsın mı/); assert.equal(pop(), null); assert.equal(tasks(h).length, 0);
+  right(row("102")); await h.click(menuItems(h).find(b => b.dataset.act === "resize")); assert.ok(h.$('[data-guest="102"] .vm-ask')); assert.equal(h.$('[data-guest="103"]'), null); assert.equal(tabOf(h), "hw"); await press(h, "102", "no");
+  assert.ok(right(h.$("[data-pvehead]"))); assert.match(txt(pop()), /^dns/); pop().ownerDocument.body.dispatchEvent(new h.win.MouseEvent("pointerdown", { bubbles: true })); assert.equal(pop(), null, "dışarı basınca kapanır"); assert.equal(right(h.$(".pve-panel")), false, "metinde tarayıcının kendi menüsü kalır");
+  right(row("")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["iso_download", "backup_schedule", "storage_add", "new", "newct"]); await h.click(menuItems(h)[2]); assert.ok(h.$(".pve-over .vm-ask")); right(row("101")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["console"]); assert.deepEqual(h.errors, []); h.close();
+});
+
+test("liste ve ayrıntı: seçim, sekme, arama yeniden okumada korunur; dar ekranda geri düğmesi", async () => {
+  let guests = LIST; const h = await open(() => ({ pve: W({ guests }) })), cur = () => h.$(".pve-row[aria-current]").dataset.pick, lay = () => h.$(".pve-lay").classList.contains("in");
+  assert.equal(cur(), ""); assert.ok(h.$(".pve-over")); assert.equal(h.$("[data-guest]"), null); assert.equal(lay(), false, "dar ekranda önce liste görünür"); assert.deepEqual(h.$$(".pve-side h3").map(txt), ["VM", "Container"]);
+  await h.click('.vm-grid [data-pick="107"]'); assert.equal(cur(), "107"); assert.ok(lay()); assert.equal(h.$(".pve-over"), null); assert.equal(h.$$("[data-guest]").length, 1); assert.equal(tabOf(h), "sum");
+  await h.click('[data-pvetab="hw"]'); assert.equal(tabOf(h), "hw"); assert.equal(h.win.document.activeElement.dataset.pvetab, "hw"); await h.click('.pve-row[data-pick="103"]'); assert.equal(tabOf(h), "hw", "sekme makine değişince kalır"); assert.equal(h.win.document.activeElement.dataset.pick, "103");
+  const list = () => h.$$("[data-find]").filter(l => !l.hidden).map(l => l.querySelector("button").dataset.pick); set(h, "[data-pvefind]", "WEB"); assert.deepEqual(list(), ["107", "109"]); await exit(h, "status"); assert.deepEqual(list(), ["107", "109"]); assert.equal(h.$("[data-pvefind]").value, "WEB"); assert.equal(cur(), "103");
+  set(h, "[data-pvefind]", "192.0.2.7"); assert.deepEqual(list(), ["107"]); set(h, "[data-pvefind]", "zzz"); assert.equal(h.$("[data-pvenone]").hidden, false); set(h, "[data-pvefind]", ""); assert.equal(list().length, LIST.length); assert.ok(h.$("[data-pvenone]").hidden);
+  await h.click("[data-pveback]"); assert.equal(lay(), false); assert.equal(h.win.document.activeElement.dataset.pick, "103");
+  await press(h, "103", "shutdown"); await h.click('.pve-row[data-pick="102"]'); await h.click('.pve-row[data-pick="103"]'); assert.equal(h.$(".vm-ask"), null, "soru başka makineye geçince kapanır");
+  guests = LIST.filter(g => g.id !== "103"); await exit(h, "status"); assert.equal(cur(), "", "silinen makineden sunucu sayfasına dönülür"); assert.deepEqual(h.errors, []); h.close();
+  const few = await open({ pve: W({ guests: LIST.slice(0, 2) }) }); assert.equal(few.$("[data-pvefind]"), null); few.close();
 });
 
 test("yedek koruma ve zamanlamayı duraklatma: tek tık, soru yok; duruma göre tersini yapar", async () => {
   const V = (k, id) => `nas:backup/vzdump-${k}-${id}-2026_12_31-01_02_03.zst`, B = (kind, guest, x) => ({ vol: V(kind, guest), kind, guest, time: T - 3600, size: 12, note: "", protected: false, ...x });
   const plan = (n, on) => ({ id: "keylab-" + n, on, when: "03:00", store: "nas", guests: [], all: true, keep: 7, next: on ? T + 60 : 0 });
   const h = await open({ pve: W({ backups: [B("vm", "103"), B("ct", "102", { protected: true }), B("ct", "777")], schedules: [plan(1, true), plan(2, false)] }) });
-  const go = async (sel, label, act, want, shown) => { const v = vars(h).length, t = tasks(h).length, b = h.$(sel); assert.equal(txt(b), label); await h.click(b); await h.settle(); assert.deepEqual(vars(h).slice(v), want); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, act, true]]); assert.match(txt(h.$("#srv-pve")), shown); await exit(h, act); await closeTerms(h); };
-  await go('[data-guest="103"] [data-pve="backup_protect"]', "Koru", "backup_protect", [["backup", V("vm", "103")], ["setting", "koru=1"]], /koruma değişiyor…/);
-  await go('[data-guest="102"] [data-pve="backup_protect"]', "Korumayı kaldır", "backup_protect", [["backup", V("ct", "102")], ["setting", "koru=0"]], /koruma değişiyor…/);
-  await go('.vm-orphans [data-pve="backup_protect"]', "Koru", "backup_protect", [["backup", V("ct", "777")], ["setting", "koru=1"]], /CT 777.*koruma değişiyor…/);
-  await go('[data-plan="keylab-1"] [data-pve="backup_schedule_set"]', "Duraklat", "backup_schedule_set", [["schedule", "keylab-1"], ["setting", "acik=0"]], /duraklatılıyor…/);
-  await go('[data-plan="keylab-2"] [data-pve="backup_schedule_set"]', "Sürdür", "backup_schedule_set", [["schedule", "keylab-2"], ["setting", "acik=1"]], /sürdürülüyor…/); assert.deepEqual(h.errors, []); h.close();
+  const go = async (id, sel, label, act, want, shown) => { choose(h, id); const v = vars(h).length, t = tasks(h).length, b = h.$(sel); assert.equal(txt(b), label); await h.click(b); await h.settle(); assert.deepEqual(vars(h).slice(v), want); assert.deepEqual(tasks(h).slice(t), [["web1", PKG, act, true]]); assert.match(txt(h.$("#srv-pve")), shown); await exit(h, act); await closeTerms(h); };
+  await go("103", '[data-guest="103"] [data-pve="backup_protect"]', "Koru", "backup_protect", [["backup", V("vm", "103")], ["setting", "koru=1"]], /koruma değişiyor…/);
+  await go("102", '[data-guest="102"] [data-pve="backup_protect"]', "Korumayı kaldır", "backup_protect", [["backup", V("ct", "102")], ["setting", "koru=0"]], /koruma değişiyor…/);
+  await go("", '.vm-orphans [data-pve="backup_protect"]', "Koru", "backup_protect", [["backup", V("ct", "777")], ["setting", "koru=1"]], /CT 777.*koruma değişiyor…/);
+  await go("", '[data-plan="keylab-1"] [data-pve="backup_schedule_set"]', "Duraklat", "backup_schedule_set", [["schedule", "keylab-1"], ["setting", "acik=0"]], /duraklatılıyor…/);
+  await go("", '[data-plan="keylab-2"] [data-pve="backup_schedule_set"]', "Sürdür", "backup_schedule_set", [["schedule", "keylab-2"], ["setting", "acik=1"]], /sürdürülüyor…/); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("VM'e ek disk: klasör yalnız KeyLab'ın kurduğu açık VM'de sorulur ve boş bırakılabilir", async () => {
@@ -299,9 +331,9 @@ test("Kur: istek en son yazılır, pencere kapanır, kart görünür; hata olunc
   const h = await open(); await openNew(h); assert.equal(h.$('#vmmodal [type="password"]'), null);
   fill(h, { name: "web2", user: "ali", cores: 4, memory: 8, bridge: "vmbr1", key: FP("b") }); set(h, '[data-vmp="var"]', "36"); await save(h);
   const spec = `no=108 ad=web2 kullanici=ali tur=docker cekirdek=4 bellek=8 disk=80 depo=local-lvm iso=${ISO} ag=vmbr1 duzen=lvm root=20 var=36 log=5 audit=3 vartmp=2 home=5 swap=2`;
-  assert.deepEqual(vars(h), [["vm_spec", null], ["vm_key", PUB + "B"], ["vm_spec", spec]]); assert.deepEqual(tasks(h), [["web1", PKG, "vm_create", true]]); assert.equal(shown(h), false); assert.ok(termOpen(h), "yeni VM'in parolası terminalde"); assert.match(txt(card(h, "")), /web2açılıyor/);
-  await exit(h, "vm_create", 0, "db1"); assert.ok(card(h, ""), "başka sunucunun işi kartı kaldırmaz");
-  await exit(h, "vm_create", 2); assert.equal(card(h, ""), null); assert.deepEqual(vars(h).slice(3), [["vm_spec", null], ["vm_key", null], ["vm_spec", null], ["vm_key", null]]);
+  assert.deepEqual(vars(h), [["vm_spec", null], ["vm_key", PUB + "B"], ["vm_spec", spec]]); assert.deepEqual(tasks(h), [["web1", PKG, "vm_create", true]]); assert.equal(shown(h), false); assert.ok(termOpen(h), "yeni VM'in parolası terminalde"); assert.match(txt(h.$("[data-fresh]")), /web2açılıyor/);
+  await exit(h, "vm_create", 0, "db1"); assert.ok(h.$("[data-fresh]"), "başka sunucunun işi kartı kaldırmaz");
+  await exit(h, "vm_create", 2); assert.equal(h.$("[data-fresh]"), null); assert.deepEqual(vars(h).slice(3), [["vm_spec", null], ["vm_key", null], ["vm_spec", null], ["vm_key", null]]);
   await openNew(h); assert.equal(h.$('[data-vmf="name"]').value, "web2"); await h.click("#vm-x"); await exit(h, "vm_create"); await openNew(h); assert.equal(h.$('[data-vmf="name"]').value, ""); h.close();
 });
 
@@ -319,7 +351,7 @@ test("geçersiz form hiçbir yere yazılmaz", async () => {
   fill(h, ok); set(h, '[data-vmp="var"]', "40"); await save(h); assert.match(msg(h), /sığmıyor/); set(h, '[data-vmp="var"]', "0"); await save(h); assert.match(msg(h), /tam sayı/);
   assert.deepEqual([vars(h).length, tasks(h).length], [0, 0]); fill(h, { layout: "tek" }); await save(h); assert.equal(tasks(h).length, 1, "tek bölümde gizli bölüm değerleri denetlenmez"); h.close();
   const f = await open({}, { failVar: "proxmox_vm_key" }); await openNew(f); fill(f, { name: "web2" }); await save(f); assert.equal(tasks(f).length, 0); assert.match(msg(f), /✖/); assert.ok(shown(f)); assert.equal(vars(f).some(v => v[0] === "vm_spec" && v[1]), false); f.close();
-  const n = await open({}, { noTask: true }); await openNew(n); fill(n, { name: "web2" }); await save(n); assert.ok(shown(n), "eylem başlamadıysa pencere kalır"); assert.equal(card(n, ""), null); n.close();
+  const n = await open({}, { noTask: true }); await openNew(n); fill(n, { name: "web2" }); await save(n); assert.ok(shown(n), "eylem başlamadıysa pencere kalır"); assert.equal(n.$("[data-fresh]"), null); n.close();
 });
 
 test("tamamlama yalnız hedefi yazar; KeyLab'a ekleme doğru anahtarla ve boş adla yapılır", async () => {
@@ -336,7 +368,7 @@ test("engeller: paket yok, okunmadı, bozuk dosya, KVM, küme, ISO; kapasite eng
   const at = async (d, re) => { const h = await open(d); assert.match(txt(h.$("#srv-pve")), re); const r = [!!h.$('[data-pve="read"]'), !!h.$('[data-pve="new"]:not(:disabled)')]; if (h.$("#vm-stop")) assert.ok(h.$('[data-pve="new"]:disabled'), "düğme görünür ama soluk"); h.close(); return r; };
   assert.deepEqual(await at({ action: "missing", pve: null }, /Paketler sayfasından kurun/), [false, false]); assert.deepEqual(await at({ action: "blocked" }, /okunamaz/), [false, false]); assert.deepEqual(await at({ pve: null }, /Önce "Sunucudan oku"/), [true, false]);
   await at({ pve: null, error: "<i>x" }, /Son okuma açılamadı: <i>x/); assert.deepEqual(await at({}, /Sanal makineler/), [true, true]);
-  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Genel bakış bölümünde "ISO indir"/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ pve: W(x) }, re), [true, false]);
+  for (const [x, re] of [[{ kvm: false }, /KVM/], [{ cluster: true }, /küme/], [{ isos: [] }, /Listedeki Sunucu sayfasında "ISO indir"/], [{ stores: [] }, /depo yok/], [{ bridges: [] }, /köprüsü yok/], [{ next: "" }, /numarası/]]) assert.deepEqual(await at({ pve: W(x) }, re), [true, false]);
   assert.deepEqual(await at({ keys: [] }, /Sanal makineler/), [true, true], "anahtar yoksa formda üretilir");
   const all = await open({ pve: W({ kvm: false, cluster: true, isos: [] }) }); assert.equal(all.$$("#vm-stop li").length, 3); all.close();
   let n = 0; const h = await open(() => { n++; return {}; }); await h.click('[data-pve="read"]'); await h.settle(); assert.deepEqual(tasks(h), [["web1", PKG, "status", false]]); const was = n; await exit(h, "status"); assert.ok(n > was); h.close();
@@ -360,14 +392,14 @@ test("yeni anahtar: önce üretilir, bitince kurulum o anahtarla sürer; üretil
 
 test("İngilizce: sekmede ve pencerede Türkçe metin kalmaz", async () => {
   const left = new Set(), scan = h => { h.win.KeyLabI18n.translateTree(); for (const root of [h.$("#srv-pve"), h.$("#vmmodal")]) { const w = h.win.document.createTreeWalker(root, 4); while (w.nextNode()) { const s = w.currentNode.data.trim(); if (/[çğıöşüÇĞİÖŞÜ]|\b(yok|depo|kapal|oku|sunucu|kur|bellek|silinsin)\b/i.test(s) && !w.currentNode.parentElement.closest("code")) left.add(s); } } };
-  const h = await open({}, { lang: "en" }); scan(h);
+  const h = await open({}, { lang: "en" }); scan(h); for (const g of LIST) { choose(h, g.id); scan(h); }
   for (const [id, op] of [["103", "reboot"], ["103", "shutdown"], ["103", "stop"], ["109", "delete"]]) { await press(h, id, op); scan(h); await press(h, id, "no"); }
   await press(h, "103", "reboot"); await press(h, "103", "yes"); scan(h); await exit(h, "power"); await h.click('[data-pve="read"]'); await h.settle(); scan(h); await exit(h, "status"); await openNew(h); scan(h);
   const made = async code => { h.win.dispatchEvent(new h.win.CustomEvent("keylab:taskexit", { detail: { server: "web1", pkg: "", action: "vm_key", code } })); await h.settle(); await h.settle(); scan(h); };
   for (const c of [1, 0]) { fill(h, { name: "web2", key: "yeni" }); await save(h); await made(c); }
   await closeTerms(h); fill(h, { key: FP("a") });
   for (const v of [{ name: "" }, { name: "dns" }, { name: "web2", user: "root" }, { user: "ali", cores: 0 }, { cores: 9 }, { cores: 2, memory: 99 }, { memory: 1, disk: 4, store: "kucuk", layout: "lvm" }, { disk: 9 }]) { fill(h, v); await save(h); scan(h); }
-  fill(h, { disk: 4, layout: "tek" }); await save(h); assert.ok(card(h, "")); scan(h); h.close();
+  fill(h, { disk: 4, layout: "tek" }); await save(h); assert.ok(h.$("[data-fresh]")); scan(h); h.close();
   for (const d of [{ action: "missing" }, { action: "blocked" }, { pve: null, error: "x" }, { keys: [] }, { keys: [KEYS[1]] }, ...[{ kvm: false }, { cluster: true }, { isos: [] }, { stores: [] }, { bridges: [] }, { next: "" }, { guests: [], cut: true }].map(x => ({ pve: W(x) }))]) { const g = await open(d, { lang: "en" }); scan(g); g.close(); }
   assert.deepEqual([...left], []);
 });
