@@ -7,10 +7,10 @@ import { appState } from "../state.js";
 import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", NFS = "storage_add";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", NFS = "storage_add", GUARD = "backup_protect", PAUSE = "backup_schedule_set";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [NFS]: [SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [NFS]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -208,14 +208,17 @@ export function initProxmox(hooks) {
   const storeSelect = (list, label) => (list.length ? choose("store", list.map(s => [s.name, `${s.name} · ${s.free} GB`]), label) : warn("Uygun depo yok."));
   const frame = (title, fields, note, label, ok = true) => `<div class="vm-ask"><b>${title}</b><div class="vm-size">${fields}</div><div class="small muted">${note}</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes"${ok ? "" : " disabled"}>${label}</button>${btn("no", "Vazgeç")}</div></div>`;
 
+  const mounts = g => g.kind === "ct" || g.mine && g.running; // VM'de diski yalnız KeyLab'ın kurduğu açık VM'in içine bağlayabiliriz
+
   function moreAskHtml(g) {
     const ct = g.kind === "ct", f = ask.f;
     if (ask.op === SETTINGS) return frame("Ayarlar", `${choose("onboot", [["1", "Evet"], ["0", "Hayır"]], "Sunucuyla birlikte başlasın")}${ct ? `${choose("addr", [...(g.net ? [] : [["", "Ayarlı değil"]]), ["dhcp", "Otomatik (DHCP)"], ["fixed", "Sabit IP"]], "Adres")}${f.addr === "fixed" ? type("ip", "IP adresi", 'maxlength="18" placeholder="192.168.1.50"') + type("gw", "Ağ geçidi", 'maxlength="15" placeholder="192.168.1.1"') : ""}`
       : choose("cd", [["", "Yok"], ...[...new Set([...(data.pve.cds || []), ...(g.cd ? [g.cd] : [])])].map(i => [i, i])], "Takılı ISO")}`,
     ct ? "Adres hemen değişir; eski adresten ulaşılamaz. Bu container KeyLab'da sunucu olarak kayıtlıysa oradaki adresi de değiştirin." : "Kurulu VM açılış sırasını değiştirmez; ISO'dan açmak için Konsol'da açılış menüsünü kullanın.", "Uygula");
     const stores = diskStores(g.kind);
-    if (ask.op === ADDDISK) return frame("Yeni disk", `${type("size", "Disk (GB)", 'type="number" min="1" step="1" inputmode="numeric"')}${storeSelect(stores, "Diskin deposu")}${ct ? type("path", "Bağlanacağı klasör", 'maxlength="200" placeholder="/mnt/veri"') : ""}`,
-      ct ? "Klasör boş olmalı; yoksa açılır. Ek diski olan container'ın yedeği üstüne yazılamaz, yalnız ayrı geri yüklenir." : "VM'in içinde boş bir disk olarak görünür; biçimlendirip bağlamak size kalır.", "Disk ekle", stores.length > 0);
+    if (ask.op === ADDDISK) return frame("Yeni disk", `${type("size", "Disk (GB)", 'type="number" min="1" step="1" inputmode="numeric"')}${storeSelect(stores, "Diskin deposu")}${mounts(g) ? type("path", "Bağlanacağı klasör", 'maxlength="200" placeholder="/mnt/veri"') : ""}`,
+      ct ? "Klasör boş olmalı; yoksa açılır. Ek diski olan container'ın yedeği üstüne yazılamaz, yalnız ayrı geri yüklenir." : mounts(g) ? "Yeni disk biçimlendirilir ve bu klasöre bağlanır; VM açılırken kendiliğinden bağlanır. Klasör boş olmalı; yoksa açılır. Alanı boş bırakırsanız disk biçimlendirilmeden eklenir."
+        : g.mine ? "VM'in içinde boş bir disk olarak görünür; biçimlendirip bağlamak size kalır. KeyLab'ın bir klasöre bağlaması için önce VM'i başlatın." : "VM'in içinde boş bir disk olarak görünür; biçimlendirip bağlamak size kalır.", "Disk ekle", stores.length > 0);
     return frame("Kopyala", `${type("name", "Kopyanın adı", 'maxlength="40"')}${storeSelect(stores, "Diskin deposu")}`,
       g.mine ? "Bütün diskleri kopyalanır, aslı değişmez. Kopyanın makine kimliği ve SSH sunucu anahtarı yenilenir; kapalı gelir. Bitene kadar KeyLab'ı kapatmayın." : "Bütün diskleri kopyalanır, aslı değişmez; kopya kapalı gelir. KeyLab kurmadığı için içindeki SSH sunucu anahtarı ve ayarlar aslıyla aynı kalır. Bitene kadar KeyLab'ı kapatmayın.", "Kopyala", stores.length > 0);
   }
@@ -231,7 +234,7 @@ export function initProxmox(hooks) {
 
   const dumpHtml = (b, name = "") => `<b>${when(b.time)}</b> <span class="muted">${size(b.size)} · ${esc(b.vol.split(":")[0])}</span>${b.note && b.note !== name ? ` <code>${esc(b.note)}</code>` : ""}${b.protected ? ` ${badge("plain", "korumalı")}` : ""}`;
   const dumpRow = (b, name, acts) => `<li data-vol="${esc(b.vol)}">${dumpHtml(b, name)}${acts.length ? `<span class="app-btns">${acts.join("")}</span>` : ""}</li>`;
-  const dumpActs = (b, can, over) => (can ? [btn(RESTORE, BACKS[RESTORE][0]), over ? btn(OVER, BACKS[OVER][0]) : "", b.protected ? "" : btn(UNBACK, "Sil")] : []);
+  const dumpActs = (b, can, over) => (can ? [btn(RESTORE, BACKS[RESTORE][0]), over ? btn(OVER, BACKS[OVER][0]) : "", btn(GUARD, b.protected ? "Korumayı kaldır" : "Koru"), b.protected ? "" : btn(UNBACK, "Sil")] : []);
 
   function backupsHtml(g, can) {
     const list = (data.pve.backups || []).filter(b => b.kind === g.kind && b.guest === g.id), take = can && g.target && (!g.mine || g.stage === "ready");
@@ -293,14 +296,14 @@ export function initProxmox(hooks) {
     const stores = w.backupStores || [], f = ask.f;
     return `<div class="vm-ask"><b>Yeni zamanlanmış yedek</b><div class="vm-size">${choose("days", [["her", "Her gün"], ["sec", "Seçtiğim günler"]], "Gün")}${type("time", "Saat", 'type="time"')}${type("keep", "Saklanacak yedek", 'type="number" min="1" max="999" step="1" inputmode="numeric"')}${storeSelect(stores, "Yedeğin deposu")}${choose("who", [["hepsi", "Hepsi"], ["sec", "Seçtiklerim"]], "Hangileri")}</div>
       ${f.days === "sec" ? `<div class="app-btns">${Object.entries(DAYS).map(([d, t]) => tick(d, `<span>${t}</span>`)).join("")}</div>` : ""}${f.who === "sec" ? `<div class="app-btns">${w.guests.map(g => tick("g" + g.id, `<span class="mono">${esc(g.id)}</span> <span>${esc(g.name)}</span>`)).join("")}</div>` : ""}
-      <div class="small muted">Her yedekten sonra bu depoda VM ya da container başına yalnız son yedekler kalır: elle aldığınız eski yedekler de silinir. Saklamak istediğinizi Proxmox'ta korumalı yapın. Saat, Proxmox sunucusunun saatidir.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes"${stores.length ? "" : " disabled"}>Zamanla</button>${btn("no", "Vazgeç")}</div></div>`;
+      <div class="small muted">Her yedekten sonra bu depoda VM ya da container başına yalnız son yedekler kalır: elle aldığınız eski yedekler de silinir. Saklamak istediğiniz yedekte Koru düğmesine basın. Saat, Proxmox sunucusunun saatidir.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes"${stores.length ? "" : " disabled"}>Zamanla</button>${btn("no", "Vazgeç")}</div></div>`;
   }
 
   function plansHtml(w, can) {
-    const list = w.schedules || [], on = work && [PLAN, UNPLAN].includes(work.action), asking = can && ask && [PLAN, UNPLAN].includes(ask.op);
+    const list = w.schedules || [], on = work && [PLAN, UNPLAN, PAUSE].includes(work.action), asking = can && ask && [PLAN, UNPLAN].includes(ask.op);
     if (!list.length && !can) return "";
     return `<details class="vm-snaps small" data-fold="plans"${unfolded.has("plans") || asking || on ? " open" : ""}><summary>Zamanlanmış yedekler <b>${list.length}</b>${on ? ` ${badge("info", work.text)}` : ""}</summary>${list.length ? `<ul>${list.map(j => `<li data-plan="${esc(j.id)}">${whenHtml(j.when)} <span class="muted">${esc(j.store)}</span> ${j.all ? "<span>Hepsi</span>" : `<span class="mono">${esc(j.guests.join(", "))}</span>`}${j.keep ? ` <span class="muted"><span>saklanan:</span> ${esc(j.keep)}</span>` : ""}${j.on ? (j.next ? ` <span class="muted"><span>sıradaki:</span> ${clock(j.next)}</span>` : "") : ` ${badge("plain", "kapalı")}`}
-      ${!own(j) ? '<div class="muted">Proxmox\'ta açılmış; oradan değiştirilir.</div>' : asking && ask.op === UNPLAN && ask.vol === j.id ? `<div class="vm-ask"><b>Zamanlama silinsin mi?</b><div class="small muted">Alınmış yedekler durur.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Sil</button>${btn("no", "Vazgeç")}</div></div>` : can && !work ? ` ${btn(UNPLAN, "Sil")}` : ""}</li>`).join("")}</ul>` : '<div class="muted">Zamanlanmış yedek yok.</div>'}
+      ${!own(j) ? '<div class="muted">Proxmox\'ta açılmış; oradan değiştirilir.</div>' : asking && ask.op === UNPLAN && ask.vol === j.id ? `<div class="vm-ask"><b>Zamanlama silinsin mi?</b><div class="small muted">Alınmış yedekler durur.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Sil</button>${btn("no", "Vazgeç")}</div></div>` : can && !work ? ` ${btn(PAUSE, j.on ? "Duraklat" : "Sürdür")}${btn(UNPLAN, "Sil")}` : ""}</li>`).join("")}</ul>` : '<div class="muted">Zamanlanmış yedek yok.</div>'}
       ${asking && ask.op === PLAN ? planAskHtml(w) : can && !work ? btn(PLAN, "Yedek zamanla") : ""}</details>`;
   }
 
@@ -631,12 +634,12 @@ export function initProxmox(hooks) {
       note(r.bad || "");
       return void (!r.bad && start(op, [to, [SETVAR, r.text]], { id: g.id, text: "ayar değişiyor…" }, IN_APP));
     }
-    const path = ct && op === ADDDISK ? f.path.trim() : "", bad = op === CLONE ? (!NAME.test(f.name) ? "Ad küçük harfle başlamalı; yalnız küçük harf, rakam ve tire içerebilir." : data.pve.guests.some(x => x.name === f.name) ? "Bu ad zaten kullanılıyor." : "")
-      : !whole(f.size) ? "Disk boyutu pozitif bir tam sayı olmalı." : ct && !MOUNT.test(path) ? "Klasör /mnt/veri gibi olmalı." : "";
+    const path = mounts(g) && op === ADDDISK ? f.path.trim() : "", bad = op === CLONE ? (!NAME.test(f.name) ? "Ad küçük harfle başlamalı; yalnız küçük harf, rakam ve tire içerebilir." : data.pve.guests.some(x => x.name === f.name) ? "Bu ad zaten kullanılıyor." : "")
+      : !whole(f.size) ? "Disk boyutu pozitif bir tam sayı olmalı." : (ct || path) && !MOUNT.test(path) ? "Klasör /mnt/veri gibi olmalı." : "";
     note(bad);
     if (bad) return;
     if (op === CLONE) return void start(op, [to, [SETVAR, "ad=" + f.name], [STORE, f.store]], { id: g.id, text: "kopyalanıyor…" }, IN_APP);
-    start(op, [to, [SIZE, "disk=" + String(f.size).trim()], [STORE, f.store], ...(ct ? [[SETVAR, "yol=" + path]] : [])], { id: g.id, text: "disk ekleniyor…" }, IN_APP);
+    start(op, [to, [SIZE, "disk=" + String(f.size).trim()], [STORE, f.store], ...(path ? [[SETVAR, "yol=" + path]] : [])], { id: g.id, text: "disk ekleniyor…" }, IN_APP);
   }
 
   document.addEventListener("click", e => {
@@ -666,6 +669,15 @@ export function initProxmox(hooks) {
       return void (!r.bad && start(NFS, [[SETVAR, r.text]], { id: null, text: "depo ekleniyor…" }, IN_APP));
     }
     if (act === PLAN) { ask = { id: "", op: act, f: { days: "her", time: "03:00", keep: "7", who: "hepsi", store: (storesFor(BACKUP)[0] || {}).name } }; unfolded.add("plans"); paint(); $("[data-pvef]", box).focus(); return; }
+    if (act === PAUSE) {
+      const id = b.closest("[data-plan]").dataset.plan, on = data.pve.schedules.find(j => j.id === id).on;
+      unfolded.add("plans");
+      return void start(PAUSE, [[PLANVAR, id], [SETVAR, "acik=" + (on ? "0" : "1")]], { id: null, text: on ? "duraklatılıyor…" : "sürdürülüyor…" }, IN_APP);
+    }
+    if (act === GUARD) {
+      const vol = b.closest("[data-vol]").dataset.vol, on = data.pve.backups.find(x => x.vol === vol).protected;
+      return void start(GUARD, [[VOL, vol], [SETVAR, "koru=" + (on ? "0" : "1")]], { id: g ? g.id : null, vol, text: "koruma değişiyor…" }, IN_APP);
+    }
     if (act === UNPLAN) { ask = { id: "", op: act, vol: b.closest("[data-plan]").dataset.plan }; paint(); $('[data-plan] [data-pve="no"]', box).focus(); return; }
     if (act === "yes" && ask && ask.op === PLAN) {
       const r = planRequest(ask.f, data.pve.guests);
