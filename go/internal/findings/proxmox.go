@@ -33,6 +33,7 @@ var (
 	pveMACRe      = regexp.MustCompile(`^([0-9A-F]{2}:){5}[0-9A-F]{2}$`)
 	pveHostDiskRe = regexp.MustCompile(`^/dev/(([hsv]|xv)d[a-z]+|nvme[0-9]+n[0-9]+)$`)
 	pveHostIDRe   = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	pveGUIDRe     = regexp.MustCompile(`^[0-9]{1,20}$`)
 	pveTaskRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 	debNameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,99}$`)
 	pveUserRe     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -138,6 +139,8 @@ type PVEPool struct {
 	State    string       `json:"state"`    // ONLINE | DEGRADED | FAULTED …
 	Resilver int64        `json:"resilver"` // eşitleme yüzdesi; sürmüyorsa -1
 	Lost     bool         `json:"lost"`     // kalıcı veri hatası
+	Root     bool         `json:"root"`     // sunucunun açılış havuzu
+	Need     int64        `json:"need"`     // yeni diskin en az boyutu (bayt); bilinmiyorsa 0
 	Bad      []PVEPoolBad `json:"bad"`
 }
 
@@ -147,6 +150,7 @@ type PVEPoolBad struct {
 	State  string `json:"state"`
 	Errors int64  `json:"errors"`
 	Disk   string `json:"disk"` // HostDisks'teki yolu; disk yerinde değilse boş
+	GUID   string `json:"guid"` // ZFS'in disk numarası; değiştirilemeyen diskte boş
 }
 
 // PVEHostDisk: sunucunun fiziksel diski
@@ -347,10 +351,14 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 	if p.Pools != nil {
 		p.Pools = keep(p.Pools, maxPVEOpts, func(h *PVEPool) bool {
 			h.Name, h.State, h.Resilver = clip(h.Name, 100), clip(h.State, 20), min(100, max(-1, h.Resilver))
+			h.Need = max(0, h.Need)
 			h.Bad = keep(h.Bad, 100, func(b *PVEPoolBad) bool {
 				b.Path, b.State, b.Errors = clip(b.Path, 200), clip(b.State, 20), max(0, b.Errors)
 				if !pveHostDiskRe.MatchString(b.Disk) {
 					b.Disk = ""
+				}
+				if !pveGUIDRe.MatchString(b.GUID) {
+					b.GUID = ""
 				}
 				return b.Path != ""
 			})

@@ -8,10 +8,10 @@ import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", KILLSTORE = "storage_destroy", INITDISK = "host_disk_init", WIPEDISK = "host_disk_wipe", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", KILLSTORE = "storage_destroy", INITDISK = "host_disk_init", WIPEDISK = "host_disk_wipe", SWAPDISK = "pool_disk_replace", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [KILLSTORE]: [SETVAR], [INITDISK]: [SETVAR], [WIPEDISK]: [SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [KILLSTORE]: [SETVAR], [SWAPDISK]: [SETVAR], [INITDISK]: [SETVAR], [WIPEDISK]: [SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -515,16 +515,26 @@ export function initProxmox(hooks) {
     : p.resilver >= 0 ? "ZFS havuzunun diskleri eşitleniyor. Bitene kadar disk çıkarmayın."
     : p.state === "DEGRADED" ? "ZFS havuzunda disk sorunu var. Veri duruyor ama bir disk daha bozulursa kaybolabilir. Önce yedek alın, sonra sorunlu diski değiştirin."
     : p.bad.length ? "ZFS havuzunun diski okuma ya da yazma hatası verdi. Yedek alın, kabloyu ve diski kontrol edin." : "");
-  function poolHtml(p) {
-    const disk = b => { const d = b.disk && hostDisk(b.disk); return `<li><code>${esc(b.path)}</code>${d ? ` ${esc(d.model)}${d.serial ? ` <span>seri no:</span> <code>${esc(d.serial)}</code>` : ""}` : ""}${b.state === "ONLINE" ? "" : ` <b>${esc(BADDISK[b.state] || b.state)}</b>`}${b.errors ? ` <span>hata sayısı:</span> ${esc(b.errors)}` : ""}</li>`; };
-    return `<div class="small set-warn" data-pool="${esc(p.name)}"><code>${esc(p.name)}</code> <span>${poolText(p)}</span>${p.resilver >= 0 ? ` <b>%${esc(p.resilver)}</b>` : ""}${p.lost ? " <span>Bazı veriler onarılamadı; sağlam bir yedekten geri yükleyin.</span>" : ""}${p.bad.length ? `<ul class="vm-stop">${p.bad.map(disk).join("")}</ul>` : ""}</div>`;
+  const badDisk = guid => { for (const pool of data.pve.pools || []) for (const bad of pool.bad) if (guid && bad.guid === guid) return { pool, bad }; return null; };
+  const canSwap = p => !p.root && p.resilver < 0 && ["ONLINE", "DEGRADED"].includes(p.state) && p.bad.some(b => b.guid);
+  const spares = p => (data.pve.hostDisks || []).filter(d => isFree(d) && !d.where.length && d.bytes >= p.need - MIRRORGAP);
+  function swapHtml(p, b) {
+    const list = spares(p), d = list.find(x => x.path === ask.f.spare);
+    return `<div class="vm-ask"><b>Disk değiştirilsin mi?</b><div class="vm-size">${choose("spare", list.map(x => [x.path, `${x.path} ${x.model}`]), "Yeni disk")}</div><div class="small"><code>${esc(d.path)}</code> ${esc(d.model)} <span class="muted">${esc(d.size)} GB</span>${d.serial ? ` <span class="muted">seri no:</span> <code>${esc(d.serial)}</code>` : ""}</div>${warn(`<span>Yeni disk biçimlenir ve şunun yerine geçer:</span> <code>${esc(b.path)}</code>. <span>Eşitleme saatler sürebilir; bitene kadar havuzun disklerini çıkarmayın.</span>`)}${askBtns("Diski değiştir")}</div>`;
   }
-  const poolsHtml = w => (!w.pools && (w.storages || []).some(s => s.type === "zfspool") ? warn("ZFS havuzlarının durumu okunamadı.") : sickPools(w).map(poolHtml).join(""));
+  function poolHtml(p, can) {
+    const swap = can && canSwap(p), some = spares(p).length > 0, busy = work && work.pool === p.name;
+    const act = b => (!swap || !b.guid || !some ? "" : ask && ask.op === SWAPDISK && ask.vol === b.guid ? swapHtml(p, b) : work ? "" : ` ${btn(SWAPDISK, "Diski değiştir")}`);
+    const how = busy ? badge("info", work.text) : p.root && p.bad.length ? '<div>Bu, sunucunun açılış havuzu: yeni diske açılış bölümü de gerekir, KeyLab değiştirmez. Proxmox belgesindeki "Changing a failed bootable device" adımlarını izleyin.</div>' : swap && !some ? '<div>Değiştirmek için en az aynı boyutta boş bir disk takıp "Sunucudan oku" deyin.</div>' : "";
+    const disk = b => { const d = b.disk && hostDisk(b.disk); return `<li data-bad="${esc(b.guid)}"><code>${esc(b.path)}</code>${d ? ` ${esc(d.model)}${d.serial ? ` <span>seri no:</span> <code>${esc(d.serial)}</code>` : ""}` : ""}${b.state === "ONLINE" ? "" : ` <b>${esc(BADDISK[b.state] || b.state)}</b>`}${b.errors ? ` <span>hata sayısı:</span> ${esc(b.errors)}` : ""}${act(b)}</li>`; };
+    return `<div class="small set-warn" data-pool="${esc(p.name)}"><code>${esc(p.name)}</code> <span>${poolText(p)}</span>${p.resilver >= 0 ? ` <b>%${esc(p.resilver)}</b>` : ""}${p.lost ? " <span>Bazı veriler onarılamadı; sağlam bir yedekten geri yükleyin.</span>" : ""}${p.bad.length ? `<ul class="vm-stop">${p.bad.map(disk).join("")}</ul>` : ""}${how}</div>`;
+  }
+  const poolsHtml = (w, can) => (!w.pools && (w.storages || []).some(s => s.type === "zfspool") ? warn("ZFS havuzlarının durumu okunamadı.") : sickPools(w).map(p => poolHtml(p, can)).join(""));
 
   function overviewHtml(w, can) {
     const n = w.node, tasks = w.tasks || [], failed = tasks.filter(t => t.status && t.status !== "OK" && !t.status.startsWith("WARNINGS")).length;
     return `<section class="card pve-over"><div class="card-head"><h2>Genel bakış</h2><div class="spacer"></div>${n ? `<span class="small muted">Proxmox VE ${esc(n.version)}</span>${n.uptime ? ` <span class="small muted"><span>açılış:</span> ${when(w.read - n.uptime)}</span>` : ""}` : ""}</div>
-      <div class="card-body">${poolsHtml(w)}${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
+      <div class="card-body">${poolsHtml(w, can)}${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
         ${storesHtml(w, can)}
         ${disksHtml(w, can)}
         ${chart(w.series)}
@@ -561,7 +571,7 @@ export function initProxmox(hooks) {
     const w = data.pve, ready = data.action === "ready", can = ready && !!w, stop = can ? blockers(w) : [], ctStop = can ? ctBlockers(w) : [], guests = w ? w.guests : [];
     const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
-    if (ask && ![GETISO, PLAN, ADDSTORE, UPDATE, REBOOT].includes(ask.op) && !([INITDISK, WIPEDISK].includes(ask.op) ? w && hostDisk(ask.vol) : [EDITSTORE, DROPSTORE, KILLSTORE].includes(ask.op) ? w && (w.storages || []).some(s => s.name === ask.vol) : ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
+    if (ask && ![GETISO, PLAN, ADDSTORE, UPDATE, REBOOT].includes(ask.op) && !(ask.op === SWAPDISK ? w && badDisk(ask.vol) && canSwap(badDisk(ask.vol).pool) && spares(badDisk(ask.vol).pool).some(d => d.path === ask.f.spare) : [INITDISK, WIPEDISK].includes(ask.op) ? w && hostDisk(ask.vol) : [EDITSTORE, DROPSTORE, KILLSTORE].includes(ask.op) ? w && (w.storages || []).some(s => s.name === ask.vol) : ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
     if (sel && !guests.some(g => g.id === sel)) sel = "";
     const g = guests.find(x => x.id === sel), at = ($(".pve-list", box) || {}).scrollTop || 0;
     const info = `${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}`;
@@ -838,7 +848,7 @@ export function initProxmox(hooks) {
     if (e.target.matches("[data-pvef]")) {
       const k = e.target.dataset.pvef;
       ask.f[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-      if (["addr", "days", "who", "kind", "twin"].includes(k)) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
+      if (["addr", "days", "who", "kind", "twin", "spare"].includes(k)) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
     }
     if (e.target.matches("[data-pvever]")) ask.ver = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
@@ -908,6 +918,15 @@ export function initProxmox(hooks) {
       const r = storageRequest(ask.f, data.pve.storages || []);
       note(r.bad || "");
       return void (!r.bad && start(r.secret ? ADDSMB : ADDSTORE, [[SETVAR, r.text]], { id: null, text: "depo ekleniyor…" }, r.secret ? { approved: true } : IN_APP)); // SMB parolası terminalde sorulur
+    }
+    if (act === SWAPDISK) {
+      const guid = b.closest("[data-bad]").dataset.bad;
+      ask = { id: "", op: act, vol: guid, f: { spare: spares(badDisk(guid).pool)[0].path } };
+      paint(); $('[data-pvef="spare"]', box).focus(); return;
+    }
+    if (act === "yes" && ask && ask.op === SWAPDISK) {
+      const { pool } = badDisk(ask.vol), d = hostDisk(ask.f.spare);
+      return void start(SWAPDISK, [[SETVAR, `havuz=${pool.name} eski=${ask.vol} disk=${d.path} kimlik=${d.id}`]], { id: null, pool: pool.name, text: "disk değiştiriliyor…" }, IN_APP);
     }
     if (act === INITDISK || act === WIPEDISK) {
       const taken = (data.pve.storages || []).map(s => s.name);
