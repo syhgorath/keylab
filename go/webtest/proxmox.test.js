@@ -156,12 +156,36 @@ test("NFS deposu ve güncellemeler: istek denetlenir; liste yalnız gösterilir;
   const U = { updates: [{ name: "pve-<b>", from: "1", to: "2" }, { name: "yeni", from: "", to: "3" }] }, h = await open({ pve: W(U) }), yes = async () => { await h.click('.pve-over [data-pve="yes"]'); await h.settle(); };
   assert.match(txt(h.$('[data-fold="updates"]')), /^Bekleyen güncellemeler 2.*pve-<b> 1 → 2yeni 3 Güncelle$/); assert.equal(txt(h.$('[data-fold="updates"] button')), "Güncelle");
   await h.click('[data-pve="storage_add"]'); const ok = { name: "nas2", host: "192.0.2.9", path: "/volume1/yedek" };
-  for (const [x, why] of [[{ name: "" }, /Depo adı/], [{ name: "nas" }, /zaten/], [{ host: "a b" }, /NFS sunucusu/], [{ path: "yedek" }, /Paylaşılan/], [{ path: "/a/../b" }, /Paylaşılan/], [{ backup: false }, /neyi tutacağını/]]) { setf(h, { ...ok, backup: true, ...x }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), why, JSON.stringify(x)); } assert.equal(tasks(h).length, 0);
-  setf(h, { ...ok, backup: true, iso: true, disks: true }); await yes(); assert.deepEqual(vars(h), [["setting", "ad=nas2 sunucu=192.0.2.9 yol=/volume1/yedek icerik=backup,iso,vztmpl,images,rootdir"]]); assert.deepEqual(tasks(h), [["web1", PKG, "storage_add", true]]); await exit(h, "storage_add"); assert.ok(h.$('[data-pve="storage_add"]')); assert.deepEqual(h.errors, []); h.close();
+  for (const [x, why] of [[{ name: "" }, /Depo adı/], [{ name: "nas" }, /zaten/], [{ host: "a b" }, /Sunucu 192/], [{ path: "yedek" }, /Paylaşılan/], [{ path: "/a/../b" }, /Paylaşılan/], [{ backup: false }, /neyi tutacağını/]]) { setf(h, { ...ok, backup: true, ...x }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), why, JSON.stringify(x)); } assert.equal(tasks(h).length, 0);
+  setf(h, { ...ok, backup: true, iso: true, images: true }); await yes(); assert.deepEqual(vars(h), [["setting", "tur=nfs ad=nas2 sunucu=192.0.2.9 yol=/volume1/yedek icerik=backup,iso,images"]]); assert.deepEqual(tasks(h), [["web1", PKG, "storage_add", true]]); await exit(h, "storage_add"); assert.ok(h.$('[data-pve="storage_add"]')); assert.deepEqual(h.errors, []); h.close();
   const n = await open({ pve: W({ updates: null }) }); assert.equal(n.$('[data-fold="updates"]'), null); n.close();
   const e = await open({ pve: W({ ...U, guests: [CTN, G("113", "k", { running: false, disks: [{ name: "scsi1", size: 5, path: "" }] })] }) }, { lang: "en" }), tr = el => { e.win.KeyLabI18n.translateTree(); return txt(el()); };
   assert.match(tr(() => e.$('[data-fold="updates"]')), /^Pending updates 2Proxmox refreshes.*Update$/); await e.click('[data-pve="storage_add"]'); assert.doesNotMatch(tr(() => e.$(".vm-ask")), /[çğışÇĞİŞ]|Ekle|Yedek/); await e.click('.pve-over [data-pve="no"]');
   for (const id of ["110", "113"]) { await press(e, id, "disk_delete"); assert.match(tr(() => e.$(".vm-ask")), /^Delete this disk\?.*cannot be undone.*Delete diskCancel$/); await press(e, id, "no"); } e.close();
+});
+
+test("depo ekleme: SMB ve klasör; parola yalnız terminalde sorulur", async () => {
+  const add = async (kind, f) => { const h = await open({}, { vault: true }); await h.click('[data-pve="storage_add"]'); setf(h, { kind }); setf(h, { name: "yeni", ...f }); await h.click('.pve-over [data-pve="yes"]'); await h.settle(); return h; };
+  const last = h => [vars(h).filter(v => v[1]).at(-1), tasks(h).at(-1), termOpen(h)], smb = { host: "nas.ev", share: "yedek$" };
+  let h = await add("smb", { ...smb, user: "ayse" }); assert.deepEqual(last(h), [["setting", "tur=smb ad=yeni sunucu=nas.ev paylasim=yedek$ kullanici=ayse icerik=backup"], ["web1", PKG, "storage_add_smb", true], true], "terminal açılır"); h.close();
+  h = await add("smb", smb); assert.deepEqual(last(h), [["setting", "tur=smb ad=yeni sunucu=nas.ev paylasim=yedek$ icerik=backup"], ["web1", PKG, "storage_add", true], false]); h.close();
+  h = await add("klasor", { path: "/mnt/disk1" }); assert.deepEqual(last(h)[0], ["setting", "tur=klasor ad=yeni yol=/mnt/disk1 icerik=backup"]); h.close();
+  for (const [kind, f, why] of [["smb", { ...smb, share: "a b" }, /Paylaşım adı/], ["smb", { ...smb, user: "-x" }, /Kullanıcı adı/], ["klasor", { path: "disk" }, /Klasör \/mnt/]]) { h = await add(kind, f); assert.match(txt(h.$("[data-pvemsg]")), why); assert.equal(tasks(h).length, 0); h.close(); }
+});
+
+test("depo düzenleme ve kaldırma: kullanılan depo kaldırılamaz; yalnız değişen gönderilir", async () => {
+  const S = (name, type, content, x) => ({ name, type, active: true, iso: false, free: 5, total: 9, off: false, where: "", used: [], content, ...x });
+  const storages = [S("local", "dir", ["iso"]), S("lvm", "lvmthin", ["images"], { used: ["101", "103"] }), S("nas", "nfs", ["backup", "snippets"], { where: "192.0.2.9:/<b>" }), S("plan", "nfs", ["backup"]), S("kapali", "pbs", ["backup"], { active: false, off: true })];
+  const one = async (name, act, f) => { const h = await open({ pve: W({ storages, schedules: [{ ...PLANS[0], store: "plan" }] }) }), row = () => h.$(`[data-store="${name}"]`); if (act) { await h.click(row().querySelector(`[data-pve="${act}"]`)); if (f) setf(h, f); } return { h, row, yes: async () => { await h.click(row().querySelector('[data-pve="yes"]')); await h.settle(); } }; };
+  let o = await one("local"); const drop = n => o.h.$(`[data-store="${n}"] [data-pve="storage_remove"]`);
+  assert.deepEqual(["local", "lvm", "nas", "plan", "kapali"].map(n => !!drop(n)), [false, false, true, false, true]); assert.match(txt(o.h.$('[data-store="lvm"]')), /VM diskleri.*kullanıyor: 101, 103/); assert.match(txt(o.h.$('[data-store="plan"]')), /Zamanlanmış yedek/); assert.match(txt(o.h.$('[data-store="nas"]')), /192\.0\.2\.9:\/<b> · Yedekler, snippets/); assert.match(txt(o.h.$('[data-store="kapali"]')), /^kapali kapalı/); o.h.close();
+  o = await one("nas", "storage_remove"); assert.match(txt(o.row()), /dosyalar ve yedekler durur/); await o.yes(); assert.deepEqual([vars(o.h), tasks(o.h)], [[["setting", "ad=nas"]], [["web1", PKG, "storage_remove", true]]]); assert.match(txt(o.row()), /kaldırılıyor…/); o.h.close();
+  o = await one("nas", "storage_set", {}); await o.yes(); assert.match(txt(o.h.$("[data-pvemsg]")), /Değişen bir şey yok/); setf(o.h, { backup: false }); await o.yes(); assert.match(txt(o.h.$("[data-pvemsg]")), /depoyu kapatın/); setf(o.h, { backup: true, iso: true }); await o.yes(); assert.deepEqual(vars(o.h), [["setting", "ad=nas icerik=backup,iso"]]); o.h.close();
+  o = await one("lvm", "storage_set"); assert.deepEqual([...o.row().querySelectorAll("[data-pvef]")].map(i => i.dataset.pvef), ["images", "rootdir", "on"]); o.h.close();
+  o = await one("kapali", "storage_set", { on: true }); await o.yes(); assert.deepEqual(vars(o.h), [["setting", "ad=kapali acik=1"]]); assert.deepEqual(o.h.errors, []); o.h.close();
+  const e = await open({ pve: W({ storages, schedules: [] }) }, { lang: "en" }), tr = el => { e.win.KeyLabI18n.translateTree(); return txt(el()); };
+  for (const kind of ["nfs", "smb", "klasor"]) { await e.click('[data-pve="storage_add"]'); setf(e, { kind }); assert.doesNotMatch(tr(() => e.$(".pve-over .vm-ask")), /[çğışÇĞİŞ]|Yedek|Depo/); await e.click('.pve-over [data-pve="no"]'); }
+  for (const act of ["storage_set", "storage_remove"]) { await e.click(`[data-store="nas"] [data-pve="${act}"]`); assert.doesNotMatch(tr(() => e.$(".pve-over .vm-ask")), /[çğışÇĞİŞ]|Depo|Kaydet/); await e.click('.pve-over [data-pve="no"]'); } e.close();
 });
 
 const PLANS = [{ id: "keylab-1", on: true, when: "mon,wed 03:00", store: "nas", guests: ["101"], all: false, keep: 7, next: T + 60 }, { id: "backup-9", on: false, when: "*-*-1 <b>", store: "nas", guests: [], all: true, keep: 0, next: 0 }], BST = [{ name: "nas", free: 50, total: 90 }];
