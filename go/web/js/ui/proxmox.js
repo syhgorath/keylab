@@ -8,10 +8,10 @@ import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", INITDISK = "host_disk_init", WIPEDISK = "host_disk_wipe", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [INITDISK]: [SETVAR], [WIPEDISK]: [SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -85,9 +85,10 @@ const holdsOf = type => (FILES.includes(type) ? Object.keys(HOLDS) : BLOCKS.incl
 const picked = f => Object.keys(HOLDS).filter(k => f[k]);
 
 // Depo ekleme isteği: { text, bad, secret }. f: { kind: nfs|smb|klasor, name, host, path, share, user, backup, … }; secret: parola terminalde sorulur
+const STORENAME = /^[A-Za-z][A-Za-z0-9_.-]{0,38}[A-Za-z0-9]$/, BADNAME = "Depo adı harfle başlamalı; en az 2 karakter, harf, rakam, nokta, - ve _.";
 export function storageRequest(f, stores) {
   const name = f.name.trim(), host = f.host.trim(), path = f.path.trim(), share = f.share.trim(), user = f.user.trim(), what = picked(f), net = f.kind !== "klasor";
-  if (!/^[A-Za-z][A-Za-z0-9_.-]{0,38}[A-Za-z0-9]$/.test(name)) return { bad: "Depo adı harfle başlamalı; en az 2 karakter, harf, rakam, nokta, - ve _." };
+  if (!STORENAME.test(name)) return { bad: BADNAME };
   if (stores.some(s => s.name === name)) return { bad: "Bu ad zaten kullanılıyor." };
   if (net && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(host)) return { bad: "Sunucu 192.168.1.5 ya da nas.ev gibi olmalı." };
   if (f.kind !== "smb" && !/^(\/[A-Za-z0-9_][A-Za-z0-9._-]{0,80}){1,10}$/.test(path)) return { bad: net ? "Paylaşılan klasör /volume1/yedek gibi olmalı." : "Klasör /mnt/disk1 gibi olmalı." };
@@ -439,6 +440,26 @@ export function initProxmox(hooks) {
       <div class="small muted">${STORE_NOTE[f.kind]}</div>${askBtns("Ekle")}</div>` : work && [ADDSTORE, ADDSMB].includes(work.action) ? badge("info", work.text) : can && !work ? `<div>${btn(ADDSTORE, "Depo ekle")}</div>` : ""}`;
   }
 
+  const DISKTYPES = [["ext4", "Dosya deposu (ext4)"], ["lvmthin", "VM diskleri (LVM-thin)"], ["zfs", "VM diskleri (ZFS)"]];
+  const DISKNOTE = { ext4: "Yedekler, ISO'lar ve şablonlar için. VM diski de tutar.", lvmthin: "VM ve container diskleri için; snapshot destekler. Yedek ve ISO tutmaz.", zfs: "VM ve container diskleri için; snapshot destekler, bozulan veriyi fark eder ama daha çok bellek kullanır. Tek diskle kurulur, yedeklilik sağlamaz." };
+  const hostDisk = path => (data.pve.hostDisks || []).find(d => d.path === path);
+  // sunucunun fiziksel diskleri: boş olan depo yapılır, kullanılmayan sıfırlanır
+  function diskHtml(d, can) {
+    const q = can && ask && ask.vol === d.path && [INITDISK, WIPEDISK].includes(ask.op) ? ask.op : "", on = work && work.disk === d.path, held = d.busy || d.guests.length > 0;
+    const which = `<div class="small"><code>${esc(d.path)}</code> ${esc(d.model)} <span class="muted">${esc(d.size)} GB</span>${d.serial ? ` <span class="muted">seri no:</span> <code>${esc(d.serial)}</code>` : ""}</div>`;
+    const no = '<button type="button" class="btn sm" data-pve="no">Vazgeç</button>';
+    return `<li data-hostdisk="${esc(d.path)}"${q ? ' class="asking"' : ""}><code>${esc(d.path)}</code> ${esc(d.model)} <span class="muted">${d.kind === "unknown" ? "" : `${esc(d.kind.toUpperCase())} · `}${esc(d.size)} GB</span>${/^FAIL/.test(d.health) ? ` ${badge("warn", "disk arızalı")}` : ""} ${d.guests.length ? `<span class="muted">Doğrudan kullanan makine:</span> <span class="mono">${esc(d.guests.join(", "))}</span>` : !d.used && !d.busy ? badge("ok", "boş") : `<span class="muted">${d.busy ? "kullanılıyor:" : "dolu, kullanılmıyor:"}</span> ${esc([d.used, ...d.where].filter(Boolean).join(" · "))}`}
+      ${q === INITDISK ? `<div class="vm-ask"><b>Disk depo yapılsın mı?</b>${which}<div class="vm-size">${choose("kind", DISKTYPES, "Ne için")}${type("name", "Depo adı", 'maxlength="40"')}</div><div class="small muted">${DISKNOTE[ask.f.kind]}</div>${warn("Disk biçimlenir. Proxmox bu diski boş görüyor; tanımadığı bir veri varsa o da silinir.")}${askBtns("Hazırla")}</div>`
+      : q === WIPEDISK ? `<div class="vm-ask"><b>Disk sıfırlansın mı?</b>${which}${warn("Bu diskteki her şey silinir. Geri alınamaz.")}<div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes">Diski sıfırla</button>${no}</div></div>`
+      : on ? badge("info", work.text) : can && !work && !held ? (d.used ? btn(WIPEDISK, "Sıfırla") : btn(INITDISK, "Hazırla")) : ""}</li>`;
+  }
+  function disksHtml(w, can) {
+    const list = w.hostDisks;
+    if (!list || !list.length) return "";
+    const free = list.filter(d => !d.used && !d.busy && !d.guests.length).length, open = unfolded.has("disks") || (ask && [INITDISK, WIPEDISK].includes(ask.op)) || (work && work.disk);
+    return `<details class="vm-snaps small" data-fold="disks"${open ? " open" : ""}><summary>Sunucunun diskleri <b>${list.length}</b>${free ? ` ${badge("ok", `<span>boş:</span> ${free}`)}` : ""}</summary><ul>${list.map(d => diskHtml(d, can)).join("")}</ul></details>`;
+  }
+
   const names = list => list.map(g => `<b>${esc(g.name)}</b> <span class="mono muted">${esc(g.id)}</span>`).join(", ");
   const ROOM = 5; // GB; kök diskte bundan az yer varsa güncellemeden önce uyarılır
   function updatesHtml(w, can) {
@@ -477,6 +498,7 @@ export function initProxmox(hooks) {
     return `<section class="card pve-over"><div class="card-head"><h2>Genel bakış</h2><div class="spacer"></div>${n ? `<span class="small muted">Proxmox VE ${esc(n.version)}</span>${n.uptime ? ` <span class="small muted"><span>açılış:</span> ${when(w.read - n.uptime)}</span>` : ""}` : ""}</div>
       <div class="card-body">${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
         ${storesHtml(w, can)}
+        ${disksHtml(w, can)}
         ${chart(w.series)}
         ${isosHtml(w, can)}
         ${plansHtml(w, can)}
@@ -511,7 +533,7 @@ export function initProxmox(hooks) {
     const w = data.pve, ready = data.action === "ready", can = ready && !!w, stop = can ? blockers(w) : [], ctStop = can ? ctBlockers(w) : [], guests = w ? w.guests : [];
     const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
-    if (ask && ![GETISO, PLAN, ADDSTORE, UPDATE, REBOOT].includes(ask.op) && !([EDITSTORE, DROPSTORE].includes(ask.op) ? w && (w.storages || []).some(s => s.name === ask.vol) : ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
+    if (ask && ![GETISO, PLAN, ADDSTORE, UPDATE, REBOOT].includes(ask.op) && !([INITDISK, WIPEDISK].includes(ask.op) ? w && hostDisk(ask.vol) : [EDITSTORE, DROPSTORE].includes(ask.op) ? w && (w.storages || []).some(s => s.name === ask.vol) : ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
     if (sel && !guests.some(g => g.id === sel)) sel = "";
     const g = guests.find(x => x.id === sel), at = ($(".pve-list", box) || {}).scrollTop || 0;
     const info = `${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}`;
@@ -858,6 +880,21 @@ export function initProxmox(hooks) {
       const r = storageRequest(ask.f, data.pve.storages || []);
       note(r.bad || "");
       return void (!r.bad && start(r.secret ? ADDSMB : ADDSTORE, [[SETVAR, r.text]], { id: null, text: "depo ekleniyor…" }, r.secret ? { approved: true } : IN_APP)); // SMB parolası terminalde sorulur
+    }
+    if (act === INITDISK || act === WIPEDISK) {
+      const taken = (data.pve.storages || []).map(s => s.name);
+      let n = 1;
+      while (taken.includes("disk" + n)) n++;
+      ask = { id: "", op: act, vol: b.closest("[data-hostdisk]").dataset.hostdisk, f: { kind: "ext4", name: "disk" + n } };
+      unfolded.add("disks");
+      paint(); $(`[data-hostdisk] ${act === INITDISK ? "[data-pvef]" : '.vm-ask [data-pve="no"]'}`, box).focus(); return;
+    }
+    if (act === "yes" && ask && [INITDISK, WIPEDISK].includes(ask.op)) {
+      const d = hostDisk(ask.vol), to = `disk=${d.path} kimlik=${d.id}`, name = ask.f.name.trim();
+      if (ask.op === WIPEDISK) return void start(WIPEDISK, [[SETVAR, to]], { id: null, disk: d.path, text: "sıfırlanıyor…" }); // sunucu adı terminalde sorulur
+      const bad = !STORENAME.test(name) ? BADNAME : (data.pve.storages || []).some(s => s.name === name) ? "Bu ad zaten kullanılıyor." : "";
+      note(bad);
+      return void (!bad && start(INITDISK, [[SETVAR, `${to} tur=${ask.f.kind} ad=${name}`]], { id: null, disk: d.path, text: "hazırlanıyor…" }, IN_APP));
     }
     if (act === EDITSTORE || act === DROPSTORE) {
       const s = (data.pve.storages || []).find(x => x.name === b.closest("[data-store]").dataset.store);

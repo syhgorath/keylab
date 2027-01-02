@@ -1860,6 +1860,7 @@ ul.pve-meters>li.asking{grid-column:1/-1}
 .vm-detail progress::-moz-progress-bar{background:var(--accent)}
 .vm-detail .vm-ask{margin-top:0;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md,10px);background:var(--surface-2)}
 .vm-detail .vm-snaps ul{max-height:none;margin-top:0}
+.vm-snaps[data-fold="disks"] ul{max-height:none} /* disk silinen listede hiçbiri kaydırma altında kalmasın */
 .pve-tabs{margin:0}
 .pve-tabs button{padding:8px 12px;font-size:13px}
 .pve-panel{display:flex;flex-direction:column;gap:8px}
