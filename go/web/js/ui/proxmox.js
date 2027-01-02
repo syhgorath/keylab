@@ -450,22 +450,28 @@ export function initProxmox(hooks) {
   }
 
   const DISKTYPES = [["ext4", "Dosya deposu (ext4)"], ["lvmthin", "VM diskleri (LVM-thin)"], ["zfs", "VM diskleri (ZFS)"]];
-  const DISKNOTE = { ext4: "Yedekler, ISO'lar ve şablonlar için. VM diski de tutar.", lvmthin: "VM ve container diskleri için; snapshot destekler. Yedek ve ISO tutmaz.", zfs: "VM ve container diskleri için; snapshot destekler, bozulan veriyi fark eder ama daha çok bellek kullanır. Tek diskle kurulur, yedeklilik sağlamaz." };
+  const DISKNOTE = { ext4: "Yedekler, ISO'lar ve şablonlar için. VM diski de tutar.", lvmthin: "VM ve container diskleri için; snapshot destekler. Yedek ve ISO tutmaz.", zfs: "VM ve container diskleri için; snapshot destekler, bozulan veriyi fark eder ama daha çok bellek kullanır." };
+  const MIRRORGAP = 16 * 1024 ** 2; // zpool, boyutu bundan çok farklı diskleri aynalamaz
+  const isFree = d => !d.used && !d.busy && !d.guests.length;
+  const twins = d => (data.pve.hostDisks || []).filter(x => x.path !== d.path && isFree(x) && !(d.serial && x.serial === d.serial) && Math.abs(x.bytes - d.bytes) <= MIRRORGAP);
+  const mirrorOf = d => (ask.f.kind === "zfs" && twins(d).find(x => x.path === ask.f.twin)) || null;
+  // ZFS'te ikinci disk sorusu ve aynanın ne sağladığı
+  const mirrorNote = d => (mirrorOf(d) ? "İki diske aynı veri yazılır: biri bozulursa veri öbüründe durur. Kapasite tek disk kadardır; yedek yerine geçmez." : twins(d).length ? "Tek diskle kurulursa disk bozulunca veri gider." : "Tek diskle kurulur; disk bozulursa veri gider. Ayna için aynı boyutta ikinci bir boş disk gerekir.");
   const hostDisk = path => (data.pve.hostDisks || []).find(d => d.path === path);
   // sunucunun fiziksel diskleri: boş olan depo yapılır, kullanılmayan sıfırlanır
   function diskHtml(d, can) {
     const q = can && ask && ask.vol === d.path && [INITDISK, WIPEDISK].includes(ask.op) ? ask.op : "", on = work && work.disk === d.path, held = d.busy || d.guests.length > 0;
-    const which = `<div class="small"><code>${esc(d.path)}</code> ${esc(d.model)} <span class="muted">${esc(d.size)} GB</span>${d.serial ? ` <span class="muted">seri no:</span> <code>${esc(d.serial)}</code>` : ""}</div>`;
+    const one = x => `<div class="small"><code>${esc(x.path)}</code> ${esc(x.model)} <span class="muted">${esc(x.size)} GB</span>${x.serial ? ` <span class="muted">seri no:</span> <code>${esc(x.serial)}</code>` : ""}</div>`, which = one(d), twin = q === INITDISK && mirrorOf(d);
     const no = '<button type="button" class="btn sm" data-pve="no">Vazgeç</button>';
     return `<li data-hostdisk="${esc(d.path)}"${q ? ' class="asking"' : ""}><code>${esc(d.path)}</code> ${esc(d.model)} <span class="muted">${d.kind === "unknown" ? "" : `${esc(d.kind.toUpperCase())} · `}${esc(d.size)} GB</span>${/^FAIL/.test(d.health) ? ` ${badge("warn", "disk arızalı")}` : ""} ${d.guests.length ? `<span class="muted">Doğrudan kullanan makine:</span> <span class="mono">${esc(d.guests.join(", "))}</span>` : !d.used && !d.busy ? badge("ok", "boş") : `<span class="muted">${d.busy ? "kullanılıyor:" : "dolu, kullanılmıyor:"}</span> ${esc([d.used, ...d.where].filter(Boolean).join(" · "))}`}
-      ${q === INITDISK ? `<div class="vm-ask"><b>Disk depo yapılsın mı?</b>${which}<div class="vm-size">${choose("kind", DISKTYPES, "Ne için")}${type("name", "Depo adı", 'maxlength="40"')}</div><div class="small muted">${DISKNOTE[ask.f.kind]}</div>${warn("Disk biçimlenir. Proxmox bu diski boş görüyor; tanımadığı bir veri varsa o da silinir.")}${askBtns("Hazırla")}</div>`
+      ${q === INITDISK ? `<div class="vm-ask"><b>Disk depo yapılsın mı?</b>${which}${twin ? one(twin) : ""}<div class="vm-size">${choose("kind", DISKTYPES, "Ne için")}${ask.f.kind === "zfs" && twins(d).length ? choose("twin", [["", "Yok, tek disk"], ...twins(d).map(x => [x.path, `${x.path} ${x.model}`])], "İkinci disk (ayna)") : ""}${type("name", "Depo adı", 'maxlength="40"')}</div><div class="small muted"><span>${DISKNOTE[ask.f.kind]}</span>${ask.f.kind === "zfs" ? ` <span>${mirrorNote(d)}</span>` : ""}</div>${warn(twin ? "İki disk de biçimlenir. Proxmox bu diskleri boş görüyor; tanımadığı bir veri varsa o da silinir." : "Disk biçimlenir. Proxmox bu diski boş görüyor; tanımadığı bir veri varsa o da silinir.")}${askBtns("Hazırla")}</div>`
       : q === WIPEDISK ? `<div class="vm-ask"><b>Disk sıfırlansın mı?</b>${which}${warn("Bu diskteki her şey silinir. Geri alınamaz.")}<div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes">Diski sıfırla</button>${no}</div></div>`
       : on ? badge("info", work.text) : can && !work && !held ? (d.used ? btn(WIPEDISK, "Sıfırla") : btn(INITDISK, "Hazırla")) : ""}</li>`;
   }
   function disksHtml(w, can) {
     const list = w.hostDisks;
     if (!list || !list.length) return "";
-    const free = list.filter(d => !d.used && !d.busy && !d.guests.length).length, open = unfolded.has("disks") || (ask && [INITDISK, WIPEDISK].includes(ask.op)) || (work && work.disk);
+    const free = list.filter(isFree).length, open = unfolded.has("disks") || (ask && [INITDISK, WIPEDISK].includes(ask.op)) || (work && work.disk);
     return `<details class="vm-snaps small" data-fold="disks"${open ? " open" : ""}><summary>Sunucunun diskleri <b>${list.length}</b>${free ? ` ${badge("ok", `<span>boş:</span> ${free}`)}` : ""}</summary><ul>${list.map(d => diskHtml(d, can)).join("")}</ul></details>`;
   }
 
@@ -819,7 +825,7 @@ export function initProxmox(hooks) {
     if (e.target.matches("[data-pvef]")) {
       const k = e.target.dataset.pvef;
       ask.f[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-      if (["addr", "days", "who", "kind"].includes(k)) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
+      if (["addr", "days", "who", "kind", "twin"].includes(k)) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
     }
     if (e.target.matches("[data-pvever]")) ask.ver = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
@@ -894,16 +900,16 @@ export function initProxmox(hooks) {
       const taken = (data.pve.storages || []).map(s => s.name);
       let n = 1;
       while (taken.includes("disk" + n)) n++;
-      ask = { id: "", op: act, vol: b.closest("[data-hostdisk]").dataset.hostdisk, f: { kind: "ext4", name: "disk" + n } };
+      ask = { id: "", op: act, vol: b.closest("[data-hostdisk]").dataset.hostdisk, f: { kind: "ext4", name: "disk" + n, twin: "" } };
       unfolded.add("disks");
       paint(); $(`[data-hostdisk] ${act === INITDISK ? "[data-pvef]" : '.vm-ask [data-pve="no"]'}`, box).focus(); return;
     }
     if (act === "yes" && ask && [INITDISK, WIPEDISK].includes(ask.op)) {
-      const d = hostDisk(ask.vol), to = `disk=${d.path} kimlik=${d.id}`, name = ask.f.name.trim();
+      const d = hostDisk(ask.vol), twin = mirrorOf(d), to = `disk=${d.path} kimlik=${d.id}`, name = ask.f.name.trim();
       if (ask.op === WIPEDISK) return void start(WIPEDISK, [[SETVAR, to]], { id: null, disk: d.path, text: "sıfırlanıyor…" }); // sunucu adı terminalde sorulur
       const bad = !STORENAME.test(name) ? BADNAME : (data.pve.storages || []).some(s => s.name === name) ? "Bu ad zaten kullanılıyor." : "";
       note(bad);
-      return void (!bad && start(INITDISK, [[SETVAR, `${to} tur=${ask.f.kind} ad=${name}`]], { id: null, disk: d.path, text: "hazırlanıyor…" }, IN_APP));
+      return void (!bad && start(INITDISK, [[SETVAR, `${to} tur=${ask.f.kind} ad=${name}${twin ? ` disk2=${twin.path} kimlik2=${twin.id}` : ""}`]], { id: null, disk: d.path, text: "hazırlanıyor…" }, IN_APP));
     }
     if ([EDITSTORE, DROPSTORE, KILLSTORE].includes(act)) {
       const s = (data.pve.storages || []).find(x => x.name === b.closest("[data-store]").dataset.store);
