@@ -43,7 +43,7 @@ const card = (h, id) => { choose(h, id); return h.$(`[data-guest="${id}"]`); }, 
 const menuItems = h => h.$$(".pop-menu [data-act]"), menu = (h, id) => { const b = card(h, id).querySelector("[data-pvemenu]"); if (!b) return []; b.click(); return menuItems(h); };
 const acts = (h, id) => menu(h, id).filter(b => !b.getAttribute("aria-disabled")).map(b => b.dataset.act);
 const press = async (h, id, act) => { const b = card(h, id).querySelector(`[data-pve="${act}"]`) || menu(h, id).find(i => i.dataset.act === act); await h.click(b); await h.settle(); };
-const RUN = ["console", "reboot", "shutdown", "stop"], SET = ["resize", "disk_add", "settings"];
+const RUN = ["console", "reboot", "shutdown", "stop"], SET = ["resize", "disk_add", "net_add", "settings"];
 const hostMenu = h => h.$('.pve-row[data-pick=""]').dispatchEvent(new h.win.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 const tabOf = h => h.$(".pve-panel:not([hidden])").dataset.panel;
 const closeTerms = async h => { for (const s of h.win.__esObj) s.emit("exit", "0"); await h.settle(); while (h.$("#term-dock .term-chip-x")) await h.click("#term-dock .term-chip-x"); };
@@ -162,6 +162,20 @@ test("NFS deposu ve güncellemeler: istek denetlenir; liste yalnız gösterilir;
   const e = await open({ pve: W({ ...U, guests: [CTN, G("113", "k", { running: false, disks: [{ name: "scsi1", size: 5, path: "" }] })] }) }, { lang: "en" }), tr = el => { e.win.KeyLabI18n.translateTree(); return txt(el()); };
   assert.match(tr(() => e.$('[data-fold="updates"]')), /^Pending updates 2Proxmox refreshes.*Update$/); await e.click('[data-pve="storage_add"]'); assert.doesNotMatch(tr(() => e.$(".vm-ask")), /[çğışÇĞİŞ]|Ekle|Yedek/); await e.click('.pve-over [data-pve="no"]');
   for (const id of ["110", "113"]) { await press(e, id, "disk_delete"); assert.match(tr(() => e.$(".vm-ask")), /^Delete this disk\?.*cannot be undone.*Delete diskCancel$/); await press(e, id, "no"); } e.close();
+});
+
+test("ağ kartları: ekleme, değiştirme, silme; yalnız değişen gönderilir", async () => {
+  const N = (name, x) => ({ name, mac: "BC:24:11:AA:00:01", bridge: "vmbr0", vlan: 0, up: true, address: "", ...x }), nets = [N("net0", { bridge: "ovs9", vlan: 5 }), N("net1", { mac: "BC:24:11:AA:00:02", up: false })];
+  const guests = [G("130", "ikikart", { nets }), G("131", "tek", { kind: "ct", nets: [N("net0", { address: "dhcp" })] }), MINE("105", "kur1", "installing", { nets })];
+  const run = async (id, net, act, f, why) => { const h = await open({ pve: W({ guests }) }), c = card(h, id); if (net) await h.click(c.querySelector(`[data-net="${net}"] [data-pve="${act}"]`)); else await press(h, id, act); if (f) setf(h, f); const ask = txt(h.$(".vm-ask")); await press(h, id, "yes"); if (why) assert.match(txt(h.$("[data-pvemsg]")), why); const r = [vars(h).filter(v => v[0] === "setting").map(v => v[1])[0], ...(tasks(h)[0] || []).slice(2), ask]; assert.deepEqual(h.errors, []); h.close(); return r; };
+  const h = await open({ pve: W({ guests }) }); assert.match(txt(card(h, "130").querySelector('[data-net="net0"]')), /net0 ovs9 VLAN 5 BC:24:11:AA:00:01 ?Değiştir ?Sil/); assert.match(txt(card(h, "130").querySelector('[data-net="net1"]')), /kablo kesik/); assert.equal(card(h, "105").querySelector('[data-net] button'), null, "kurulurken dokunulmaz"); h.close();
+  assert.deepEqual((await run("130", "", "net_add", { bridge: "vmbr1", vlan: "20" })).slice(0, 3), ["ag=vmbr1 vlan=20", "net_add", true]); assert.equal((await run("131", "", "net_add"))[0], "ag=vmbr0 ip=dhcp"); assert.equal((await run("131", "", "net_add", { addr: "" }))[0], "ag=vmbr0");
+  assert.equal((await run("130", "net0", "net_set", { bridge: "vmbr1", vlan: "" }))[0], "kart=net0 mac=BC:24:11:AA:00:01 ag=vmbr1 vlan=yok"); assert.deepEqual((await run("130", "net1", "net_set", { up: "1" })).slice(0, 2), ["kart=net1 mac=BC:24:11:AA:00:02 bagli=1", "net_set"]);
+  for (const a of [["130", "net0", "net_set", null, /Değişen bir şey yok/], ["130", "net0", "net_set", { vlan: "4095" }, /1-4094/], ["130", "", "net_add", { vlan: "0" }, /1-4094/]]) assert.equal((await run(...a))[0], undefined);
+  const two = await run("130", "net1", "net_delete"), one = await run("131", "net0", "net_delete"); assert.deepEqual(two.slice(0, 3), ["kart=net1 mac=BC:24:11:AA:00:02", "net_delete", true]); assert.match(one[3], /tek ağ kartı/); assert.doesNotMatch(two[3], /tek ağ kartı/);
+  const fix = await open({ pve: W({ guests }) }); await press(fix, "131", "net_add"); setf(fix, { addr: "fixed" }); setf(fix, { ip: "10.0.0.5" }); await press(fix, "131", "yes"); assert.match(txt(fix.$("[data-pvemsg]")), /10\.0\.0\.5\/24/); setf(fix, { ip: "10.0.0.5/24" }); await press(fix, "131", "yes"); assert.deepEqual(vars(fix).at(-1), ["setting", "ag=vmbr0 ip=10.0.0.5/24"]); fix.close();
+  const e = await open({ pve: W({ guests }) }, { lang: "en" }), clean = () => { e.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(e.$(".vm-ask")), /[çğışÇĞİŞ]|Kablo|Kart/); };
+  for (const id of ["130", "131"]) { await press(e, id, "net_add"); clean(); await press(e, id, "no"); for (const act of ["net_set", "net_delete"]) { await e.click(card(e, id).querySelector(`[data-net="net0"] [data-pve="${act}"]`)); clean(); await press(e, id, "no"); } } e.close();
 });
 
 test("depo ekleme: SMB ve klasör; parola yalnız terminalde sorulur", async () => {
