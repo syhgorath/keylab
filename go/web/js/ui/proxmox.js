@@ -8,10 +8,10 @@ import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", NFS = "storage_add", GUARD = "backup_protect", PAUSE = "backup_schedule_set";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", NFS = "storage_add", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [NFS]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [NFS]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -211,7 +211,10 @@ export function initProxmox(hooks) {
     { act: GETISO, label: "ISO indir", off: !isoStores(data.pve).length }, { act: PLAN, label: "Yedek zamanla" }, { act: NFS, label: "NFS deposu ekle" },
   ], [
     { act: "new", label: "Yeni VM", off: blockers(data.pve).length > 0 }, { act: "newct", label: "Yeni container", off: ctBlockers(data.pve).length > 0 },
+  ], [
+    { act: UPDATE, label: "Sunucuyu güncelle", off: upgrading() }, { act: REBOOT, label: "Sunucuyu yeniden başlat", danger: true, ...(data.pve.cluster ? { off: true, hint: "Küme" } : { off: upgrading() }) },
   ]]);
+  const upgrading = () => !!(data.pve.update && data.pve.update.running);
 
   function buttonsHtml(g, can) {
     const list = actionsFor(g, can).flat();
@@ -372,8 +375,33 @@ export function initProxmox(hooks) {
       <div class="app-btns">${tick("backup", "<span>Yedekler</span>")}${tick("iso", "<span>ISO'lar ve şablonlar</span>")}${tick("disks", "<span>VM ve container diskleri</span>")}</div>
       <div class="small muted">Paylaşımda Proxmox sunucusunun adresine yazma izni verin. Oradaki dosyalara dokunulmaz; bağlanamazsa depo eklenmez.</div><div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Ekle</button>${btn("no", "Vazgeç")}</div></div>` : work && work.action === NFS ? badge("info", work.text) : can && !work ? `<div>${btn(NFS, "NFS deposu ekle")}</div>` : "");
 
-  const updatesHtml = list => (list && list.length ? `<details class="vm-snaps small" data-fold="updates"${unfolded.has("updates") ? " open" : ""}><summary>Bekleyen güncellemeler <b>${list.length}</b></summary><div class="muted">KeyLab yalnız gösterir; kurulumu Proxmox'ta siz başlatırsınız. Listeyi Proxmox günde bir yeniler.</div>
-      <ul>${list.map(u => `<li><code>${esc(u.name)}</code> <span class="muted">${u.from ? `${esc(u.from)} → ` : ""}${esc(u.to)}</span></li>`).join("")}</ul></details>` : "");
+  const names = list => list.map(g => `<b>${esc(g.name)}</b> <span class="mono muted">${esc(g.id)}</span>`).join(", ");
+  const ROOM = 5; // GB; kök diskte bundan az yer varsa güncellemeden önce uyarılır
+  function updatesHtml(w, can) {
+    const list = w.updates, gone = w.updateRemoves || [], asking = can && ask && ask.op === UPDATE, on = work && work.action === UPDATE, room = w.node ? w.node.disk - w.node.diskUsed : ROOM;
+    if (!list) return "";
+    return `<details class="vm-snaps small" data-fold="updates"${unfolded.has("updates") || asking || on ? " open" : ""}><summary>Bekleyen güncellemeler <b>${list.length}</b>${on ? ` ${badge("info", work.text)}` : ""}</summary><div class="muted">Listeyi Proxmox günde bir yeniler; "Güncelle" kurmadan önce kendisi de yeniler.</div>
+      ${list.length ? `<ul>${list.map(u => `<li><code>${esc(u.name)}</code> <span class="muted">${u.from ? `${esc(u.from)} → ` : ""}${esc(u.to)}</span></li>`).join("")}</ul>` : ""}
+      ${asking ? `<div class="vm-ask"><b>Proxmox sunucusu güncellensin mi?</b><div class="small muted">Bekleyen paketlerin hepsi kurulur, sunucu yeniden başlatılmaz. VM'ler ve container'lar açık kalır. Değiştirdiğiniz ayar dosyaları korunur. Bağlantı kopsa da kurulum sunucuda sürer. Önemli makinelerin yedeğini önceden alın.</div>
+        ${gone.length ? warn(`<span>Şu paketler kaldırılacak:</span> ${gone.map(p => `<code>${esc(p)}</code>`).join(", ")}`) : ""}${room < ROOM ? warn(`<span>Kök diskte az yer var:</span> ${esc(Math.max(0, room))} GB`) : ""}
+        <div class="app-btns"><button type="button" class="btn sm primary" data-pve="yes">Güncelle</button>${btn("no", "Vazgeç")}</div></div>` : can && !work && !upgrading() ? btn(UPDATE, "Güncelle") : ""}</details>`;
+  }
+
+  function rebootAskHtml(w) {
+    const on = w.guests.filter(g => g.running), auto = w.guests.filter(g => !g.running && g.onboot), busyOnes = on.filter(g => g.stage === "installing");
+    return `<div class="vm-ask"><b>Proxmox sunucusu yeniden başlatılsın mı?</b>${on.length ? `<div class="small"><span>Kapatılıp sonra yeniden açılacak:</span> ${names(on)}</div>` : '<div class="small">Açık VM ya da container yok.</div>'}${auto.length ? `<div class="small"><span>Şimdi kapalı, sunucuyla birlikte açılacak:</span> ${names(auto)}</div>` : ""}
+      <div class="small muted">O sürede hiçbirine ulaşılamaz. Biri düzgünce kapanmazsa sunucu yeniden başlatılmaz. Bitene kadar KeyLab'ı kapatmayın; birkaç dakika sürer.</div>${warn("Sunucu geri gelmezse KeyLab uzaktan kurtaramaz: sunucunun başına geçmeniz ya da uzak konsolunuz olmalı.")}${busyOnes.length ? warn(`<span>Kurulumu sürüyor, bitmesini bekleyin:</span> ${names(busyOnes)}`) : ""}
+      <div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes"${busyOnes.length ? " disabled" : ""}>Yeniden başlat</button>${btn("no", "Vazgeç")}</div></div>`;
+  }
+
+  // sunucunun kendisini ilgilendiren uyarılar ve yeniden başlatma
+  function hostStateHtml(w, can) {
+    const u = w.update, back = w.reopen || [], free = can && !work;
+    if (can && ask && ask.op === REBOOT) return rebootAskHtml(w);
+    return `${work && [REBOOT, RESUME].includes(work.action) ? badge("info", work.text) : ""}${back.length ? `${warn(`<span>Sunucu yeniden başlamadan önce açıktı, şimdi kapalı:</span> ${names(back)}`)}${free ? `<div>${btn(RESUME, "Bunları aç", "primary")}</div>` : ""}` : ""}
+      ${u && u.running ? warn('Sunucuda güncelleme sürüyor. Bir süre sonra "Sunucudan oku" deyin.') : u && !u.ok ? `${warn('Son güncelleme tamamlanamadı. Yeniden "Güncelle" demek kaldığı yerden sürdürür.')}${u.log.length ? `<details class="small"><summary>Son satırlar</summary><pre class="pve-log">${esc(u.log.join("\n"))}</pre></details>` : ""}` : u && u.kept.length ? `<div class="small muted"><span>Son güncellemede korunan ayar dosyalarınız:</span> ${u.kept.map(f => `<code>${esc(f)}</code>`).join(", ")}</div>` : ""}
+      ${w.newKernel && !upgrading() ? `${warn(`<span>Yeni çekirdek yeniden başlatınca devreye girer:</span> <code>${esc(w.newKernel)}</code>`)}${free && !w.cluster ? `<div>${btn(REBOOT, "Yeniden başlat")}</div>` : ""}` : ""}`;
+  }
 
   function taskHtml(t) {
     const state = !t.status ? ["info", "sürüyor"] : t.status === "OK" ? ["ok", "✔"] : t.status.startsWith("WARNINGS") ? ["warn", "uyarı"] : ["warn", "hata"];
@@ -383,14 +411,14 @@ export function initProxmox(hooks) {
   function overviewHtml(w, can) {
     const n = w.node, all = w.storages || [], tasks = w.tasks || [], failed = tasks.filter(t => t.status && t.status !== "OK" && !t.status.startsWith("WARNINGS")).length;
     return `<section class="card pve-over"><div class="card-head"><h2>Genel bakış</h2><div class="spacer"></div>${n ? `<span class="small muted">Proxmox VE ${esc(n.version)}</span>${n.uptime ? ` <span class="small muted"><span>açılış:</span> ${when(w.read - n.uptime)}</span>` : ""}` : ""}</div>
-      <div class="card-body">${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
+      <div class="card-body">${hostStateHtml(w, can)}${n ? `<div class="pve-meters">${meter("<b>İşlemci</b>", `%${esc(n.cpu)}`, n.cpu, 100)}${meter("<b>Bellek</b>", `${gb(n.memoryUsed)} / ${gb(n.memory)} GB`, n.memoryUsed, n.memory)}${meter("<b>Kök disk</b>", `${esc(n.diskUsed)} / ${esc(n.disk)} GB`, n.diskUsed, n.disk)}</div>` : '<div class="small muted">Genel durum okunmamış. "Sunucudan oku" deyin.</div>'}
         ${all.length ? `<h3 class="small muted">Depolar</h3><div class="pve-meters">${all.filter(s => s.active).map(s => meter(`<code>${esc(s.name)}</code>`, `${esc(s.type)} · ${esc(s.total - s.free)} / ${esc(s.total)} GB`, s.total - s.free, s.total)).join("")}</div>` : ""}
         ${all.filter(s => !s.active).map(s => `<div class="small set-warn"><code>${esc(s.name)}</code> <span>deposu etkin değil.</span></div>`).join("")}
         ${nfsHtml(can)}
         ${chart(w.series)}
         ${isosHtml(w, can)}
         ${plansHtml(w, can)}
-        ${updatesHtml(w.updates)}
+        ${updatesHtml(w, can)}
         ${tasks.length ? `<details class="vm-snaps small" data-fold="tasks"${unfolded.has("tasks") ? " open" : ""}><summary>Son görevler <b>${tasks.length}</b>${failed ? ` ${badge("warn", `<span>hatalı:</span> ${failed}`)}` : ""}</summary><ul>${tasks.map(taskHtml).join("")}</ul></details>` : ""}</div></section>`;
   }
 
@@ -421,7 +449,7 @@ export function initProxmox(hooks) {
     const w = data.pve, ready = data.action === "ready", can = ready && !!w, stop = can ? blockers(w) : [], ctStop = can ? ctBlockers(w) : [], guests = w ? w.guests : [];
     const why = data.action === "missing" ? "Proxmox paketi kurulu değil ya da eski; Paketler sayfasından kurun."
       : data.action === "blocked" ? "Bu sunucuda okunamaz: sunucunun yapılandırması geçersiz." : "";
-    if (ask && ![GETISO, PLAN, NFS].includes(ask.op) && !(ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
+    if (ask && ![GETISO, PLAN, NFS, UPDATE, REBOOT].includes(ask.op) && !(ask.op === UNPLAN ? w && (w.schedules || []).some(j => j.id === ask.vol) : ask.op === DELISO ? w && w.isos.includes(ask.vol) : ask.id ? guests.some(g => g.id === ask.id) : orphans(w).some(b => b.vol === ask.vol))) ask = null;
     if (sel && !guests.some(g => g.id === sel)) sel = "";
     const g = guests.find(x => x.id === sel), at = ($(".pve-list", box) || {}).scrollTop || 0;
     const info = `${why ? warn(why) : ""}${data.error ? warn(`<span>Son okuma açılamadı:</span> ${esc(data.error)}`) : ""}${stopHtml("vm-stop", "Yeni VM şu an açılamaz:", stop)}${stopHtml("ct-stop", "Yeni container şu an açılamaz:", ctStop)}${ready && !w ? '<div class="small muted">Önce "Sunucudan oku" deyin: VM\'ler, container\'lar, depolar ve ISO\'lar okunur, hiçbir şey değişmez.</div>' : ""}${w && w.cut ? warn("Liste çok uzun: yalnız bir bölümü gösteriliyor.") : ""}`;
@@ -769,6 +797,11 @@ export function initProxmox(hooks) {
       note(r.bad || "");
       return void (!r.bad && start(NFS, [[SETVAR, r.text]], { id: null, text: "depo ekleniyor…" }, IN_APP));
     }
+    if (act === UPDATE || act === REBOOT) { ask = { id: "", op: act }; if (act === UPDATE) unfolded.add("updates"); paint(); $('.pve-over .vm-ask [data-pve="no"]', box).focus(); return; }
+    // ikisinde de sunucu adı terminalde sorulur
+    if (act === "yes" && ask && ask.op === UPDATE) return void start(UPDATE, [[SETVAR, "kaldir=" + ((data.pve.updateRemoves || []).join(",") || "yok")]], { id: null, text: "güncelleniyor…" });
+    if (act === "yes" && ask && ask.op === REBOOT) return void start(REBOOT, [], { id: null, text: "sunucu yeniden başlatılıyor…" });
+    if (act === RESUME) return void start(RESUME, [], { id: null, text: "açılıyor…" }, IN_APP);
     if (act === PLAN) { ask = { id: "", op: act, f: { days: "her", time: "03:00", keep: "7", who: "hepsi", store: (storesFor(BACKUP)[0] || {}).name } }; unfolded.add("plans"); paint(); $("[data-pvef]", box).focus(); return; }
     if (act === PAUSE) {
       const id = b.closest("[data-plan]").dataset.plan, on = data.pve.schedules.find(j => j.id === id).on;

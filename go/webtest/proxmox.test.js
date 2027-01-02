@@ -44,6 +44,7 @@ const menuItems = h => h.$$(".pop-menu [data-act]"), menu = (h, id) => { const b
 const acts = (h, id) => menu(h, id).filter(b => !b.getAttribute("aria-disabled")).map(b => b.dataset.act);
 const press = async (h, id, act) => { const b = card(h, id).querySelector(`[data-pve="${act}"]`) || menu(h, id).find(i => i.dataset.act === act); await h.click(b); await h.settle(); };
 const RUN = ["console", "reboot", "shutdown", "stop"], SET = ["resize", "disk_add", "settings"];
+const hostMenu = h => h.$('.pve-row[data-pick=""]').dispatchEvent(new h.win.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 const tabOf = h => h.$(".pve-panel:not([hidden])").dataset.panel;
 const closeTerms = async h => { for (const s of h.win.__esObj) s.emit("exit", "0"); await h.settle(); while (h.$("#term-dock .term-chip-x")) await h.click("#term-dock .term-chip-x"); };
 const openNew = h => h.click('[data-pve="new"]');
@@ -153,13 +154,13 @@ test("ek disk silme: yalnız kapalıyken, sunucu adı terminalde sorulur", async
 
 test("NFS deposu ve güncellemeler: istek denetlenir; liste yalnız gösterilir; İngilizce tamdır", async () => {
   const U = { updates: [{ name: "pve-<b>", from: "1", to: "2" }, { name: "yeni", from: "", to: "3" }] }, h = await open({ pve: W(U) }), yes = async () => { await h.click('.pve-over [data-pve="yes"]'); await h.settle(); };
-  assert.match(txt(h.$('[data-fold="updates"]')), /^Bekleyen güncellemeler 2.*pve-<b> 1 → 2yeni 3$/); assert.equal(h.$('[data-fold="updates"] button'), null);
+  assert.match(txt(h.$('[data-fold="updates"]')), /^Bekleyen güncellemeler 2.*pve-<b> 1 → 2yeni 3 Güncelle$/); assert.equal(txt(h.$('[data-fold="updates"] button')), "Güncelle");
   await h.click('[data-pve="storage_add"]'); const ok = { name: "nas2", host: "192.0.2.9", path: "/volume1/yedek" };
   for (const [x, why] of [[{ name: "" }, /Depo adı/], [{ name: "nas" }, /zaten/], [{ host: "a b" }, /NFS sunucusu/], [{ path: "yedek" }, /Paylaşılan/], [{ path: "/a/../b" }, /Paylaşılan/], [{ backup: false }, /neyi tutacağını/]]) { setf(h, { ...ok, backup: true, ...x }); await yes(); assert.match(txt(h.$("[data-pvemsg]")), why, JSON.stringify(x)); } assert.equal(tasks(h).length, 0);
   setf(h, { ...ok, backup: true, iso: true, disks: true }); await yes(); assert.deepEqual(vars(h), [["setting", "ad=nas2 sunucu=192.0.2.9 yol=/volume1/yedek icerik=backup,iso,vztmpl,images,rootdir"]]); assert.deepEqual(tasks(h), [["web1", PKG, "storage_add", true]]); await exit(h, "storage_add"); assert.ok(h.$('[data-pve="storage_add"]')); assert.deepEqual(h.errors, []); h.close();
   const n = await open({ pve: W({ updates: null }) }); assert.equal(n.$('[data-fold="updates"]'), null); n.close();
   const e = await open({ pve: W({ ...U, guests: [CTN, G("113", "k", { running: false, disks: [{ name: "scsi1", size: 5, path: "" }] })] }) }, { lang: "en" }), tr = el => { e.win.KeyLabI18n.translateTree(); return txt(el()); };
-  assert.match(tr(() => e.$('[data-fold="updates"]')), /^Pending updates 2KeyLab only/); await e.click('[data-pve="storage_add"]'); assert.doesNotMatch(tr(() => e.$(".vm-ask")), /[çğışÇĞİŞ]|Ekle|Yedek/); await e.click('.pve-over [data-pve="no"]');
+  assert.match(tr(() => e.$('[data-fold="updates"]')), /^Pending updates 2Proxmox refreshes.*Update$/); await e.click('[data-pve="storage_add"]'); assert.doesNotMatch(tr(() => e.$(".vm-ask")), /[çğışÇĞİŞ]|Ekle|Yedek/); await e.click('.pve-over [data-pve="no"]');
   for (const id of ["110", "113"]) { await press(e, id, "disk_delete"); assert.match(tr(() => e.$(".vm-ask")), /^Delete this disk\?.*cannot be undone.*Delete diskCancel$/); await press(e, id, "no"); } e.close();
 });
 
@@ -261,6 +262,30 @@ test("yedek: alma, ayrı geri yükleme, üstüne yazma, silme; silinmiş konuğu
   const g = await open({ pve: W({ backups: [B("lxc", "777")], ctStores: [] }) }); assert.match(txt(card(g, "103").querySelector(".vm-backs")), /Yedek tutabilen depo yok/); host(g); await g.click('.vm-orphans [data-pve="backup_restore"]'); await g.settle(); assert.match(txt(g.$(".vm-ask")), /Uygun depo yok/); assert.ok(g.$('.vm-ask [data-pve="yes"]').disabled); g.close();
 });
 
+test("sunucuyu güncelleme: kaldırılacaklar ve az yer yazılır, onay terminalde; sürerken ve sonra durum görünür", async () => {
+  const up = { updates: [{ name: "pve-manager", from: "1", to: "2" }], updateRemoves: ["eski-a", "b"], node: { cpu: 1, memory: 4096, memoryUsed: 1, disk: 90, diskUsed: 88, uptime: 9, version: "9" } };
+  const h = await open({ pve: W(up) }), o = () => h.$(".pve-over"); await h.click('[data-pve="host_update"]'); assert.match(txt(o().querySelector(".vm-ask")), /güncellensin mi\?.*yeniden başlatılmaz.*kaldırılacak: eski-a, b.*az yer var: 2 GB/); assert.equal(tasks(h).length, 0);
+  await h.click('.vm-ask [data-pve="no"]'); assert.equal(h.$(".vm-ask"), null); await h.click('[data-pve="host_update"]'); await h.click('.vm-ask [data-pve="yes"]'); await h.settle();
+  assert.deepEqual(vars(h), [["setting", "kaldir=eski-a,b"]]); assert.deepEqual(tasks(h), [["web1", PKG, "host_update", false]], "sunucu adı terminalde sorulur"); assert.match(txt(h.$('[data-fold="updates"] summary')), /güncelleniyor…/); assert.equal(h.$('[data-pve="host_update"]'), null);
+  await exit(h, "host_update"); assert.deepEqual(vars(h).slice(1), [["setting", null]]); assert.deepEqual(h.errors, []); h.close();
+  const n = await open({ pve: W({ updates: [], updateRemoves: null }) }); await n.click('[data-pve="host_update"]'); assert.doesNotMatch(txt(n.$(".vm-ask")), /kaldırılacak|az yer/); await n.click('.vm-ask [data-pve="yes"]'); await n.settle(); assert.deepEqual(vars(n), [["setting", "kaldir=yok"]]); n.close();
+  const s = await open({ pve: W({ ...up, newKernel: "7.1-pve", update: { running: true, ok: false, end: 0, kept: [], log: [] } }) }); assert.match(txt(s.$(".pve-over")), /güncelleme sürüyor/); assert.equal(s.$('[data-pve="host_update"], [data-pve="host_reboot"]'), null);
+  hostMenu(s); for (const a of ["host_update", "host_reboot"]) assert.ok(menuItems(s).find(b => b.dataset.act === a).getAttribute("aria-disabled")); s.close();
+  const f = await open({ pve: W({ ...up, update: { running: false, ok: false, end: 5, kept: [], log: ["E: <b>"] } }) }); assert.match(txt(f.$(".pve-over")), /tamamlanamadı/); assert.equal(f.$(".pve-log").textContent, "E: <b>"); assert.ok(f.$('[data-pve="host_update"]')); f.close();
+  const k = await open({ pve: W({ ...up, update: { running: false, ok: true, end: 5, kept: ["/etc/<i>"], log: [] } }) }); assert.match(txt(k.$(".pve-over")), /korunan ayar dosyalarınız: \/etc\/<i>/); k.close();
+});
+
+test("sunucuyu yeniden başlatma: kapanacaklar ve kendiliğinden açılacaklar yazılır, onay terminalde; yarıda kalanlar açılır", async () => {
+  const h = await open({ pve: W({ newKernel: "7.1-<b>", guests: [G("101", "acik"), G("102", "kapali", { running: false }), G("103", "oto", { running: false, onboot: true })] }) });
+  assert.match(txt(h.$(".pve-over")), /Yeni çekirdek.*7\.1-<b>/); await h.click('[data-pve="host_reboot"]'); const q = txt(h.$(".vm-ask")); assert.match(q, /yeniden açılacak: acik 101\s*Şimdi kapalı, sunucuyla birlikte açılacak: oto 103.*uzaktan kurtaramaz/); assert.doesNotMatch(q, /kapali/); assert.equal(h.win.document.activeElement.dataset.pve, "no"); assert.equal(tasks(h).length, 0);
+  await h.click('.vm-ask [data-pve="yes"]'); await h.settle(); assert.deepEqual([vars(h), tasks(h)], [[], [["web1", PKG, "host_reboot", false]]]); assert.match(txt(h.$(".pve-over")), /sunucu yeniden başlatılıyor…/); assert.equal(h.$('[data-pve="host_reboot"]'), null); assert.deepEqual(h.errors, []); h.close();
+  const b = await open({ pve: W({ reopen: [{ kind: "vm", id: "102", name: "x<b>" }] }) }); assert.match(txt(b.$(".pve-over")), /açıktı, şimdi kapalı: x<b> 102/); await b.click('[data-pve="host_resume"]'); await b.settle(); assert.deepEqual(tasks(b), [["web1", PKG, "host_resume", true]]); b.close();
+  const i = await open({ pve: W({ guests: [MINE("105", "yeni", "installing")] }) }); hostMenu(i); await i.click(menuItems(i).find(x => x.dataset.act === "host_reboot")); assert.match(txt(i.$(".vm-ask")), /Kurulumu sürüyor, bitmesini bekleyin: yeni 105/); assert.ok(i.$('.vm-ask [data-pve="yes"]').disabled); i.close();
+  const c = await open({ pve: W({ cluster: true, newKernel: "7.1" }) }); assert.equal(c.$('[data-pve="host_reboot"]'), null); hostMenu(c); assert.match(txt(menuItems(c).find(x => x.dataset.act === "host_reboot")), /Küme/); c.close();
+  const e = await open({ pve: W({ newKernel: "7.1", updateRemoves: ["a"], updates: [], guests: [G("101", "a"), G("103", "o", { running: false, onboot: true }), MINE("105", "y", "installing")], reopen: [{ kind: "vm", id: "103", name: "o" }], node: { cpu: 1, memory: 1, memoryUsed: 1, disk: 9, diskUsed: 9, uptime: 9, version: "9" }, update: { running: false, ok: false, end: 1, kept: [], log: ["x"] } }) }, { lang: "en" });
+  const clean = () => { e.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(e.$(".pve-over")), /[çğışÇĞİŞ]|güncel|sunucu/i); }; clean(); for (const a of ["host_update", "host_reboot"]) { await e.click(`[data-pve="${a}"]`); clean(); await e.click('.vm-ask [data-pve="no"]'); } hostMenu(e); e.win.KeyLabI18n.translateTree(); assert.doesNotMatch(menuItems(e).map(txt).join(), /[çğışüÇĞİŞ]/); e.close();
+});
+
 test("menü: sağ tık, menü tuşu ve ⋯ aynı işlemleri açar; başka makinede seçilen işlem onun sorusunu açar", async () => {
   const h = await open(), row = id => h.$(`.pve-row[data-pick="${id}"]`), right = (el, x) => { const e = new h.win.MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...x }); el.dispatchEvent(e); return e.defaultPrevented; };
   const key = k => h.win.document.activeElement.dispatchEvent(new h.win.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
@@ -270,7 +295,7 @@ test("menü: sağ tık, menü tuşu ve ⋯ aynı işlemleri açar; başka makine
   assert.equal(h.$(".pve-row[aria-current]").dataset.pick, "", "menü açmak seçimi değiştirmez"); right(row("103")); await h.click(menuItems(h).find(b => b.dataset.act === "shutdown")); assert.match(txt(h.$('[data-guest="103"] .vm-ask')), /Kapatılsın mı/); assert.equal(pop(), null); assert.equal(tasks(h).length, 0);
   right(row("102")); await h.click(menuItems(h).find(b => b.dataset.act === "resize")); assert.ok(h.$('[data-guest="102"] .vm-ask')); assert.equal(h.$('[data-guest="103"]'), null); assert.equal(tabOf(h), "hw"); await press(h, "102", "no");
   assert.ok(right(h.$("[data-pvehead]"))); assert.match(txt(pop()), /^dns/); pop().ownerDocument.body.dispatchEvent(new h.win.MouseEvent("pointerdown", { bubbles: true })); assert.equal(pop(), null, "dışarı basınca kapanır"); assert.equal(right(h.$(".pve-panel")), false, "metinde tarayıcının kendi menüsü kalır");
-  right(row("")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["iso_download", "backup_schedule", "storage_add", "new", "newct"]); await h.click(menuItems(h)[2]); assert.ok(h.$(".pve-over .vm-ask")); right(row("101")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["console"]); assert.deepEqual(h.errors, []); h.close();
+  right(row("")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["iso_download", "backup_schedule", "storage_add", "new", "newct", "host_update", "host_reboot"]); await h.click(menuItems(h)[2]); assert.ok(h.$(".pve-over .vm-ask")); right(row("101")); assert.deepEqual(menuItems(h).map(b => b.dataset.act), ["console"]); assert.deepEqual(h.errors, []); h.close();
 });
 
 test("liste ve ayrıntı: seçim, sekme, arama yeniden okumada korunur; dar ekranda geri düğmesi", async () => {
