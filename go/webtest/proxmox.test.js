@@ -192,6 +192,19 @@ test("sunucunun diskleri: boş olan hazırlanır, kullanılmayan sıfırlanır, 
   for (const [path, act] of [["/dev/sdb", "host_disk_init"], ["/dev/sdc", "host_disk_wipe"]]) { o = await at(path, act, null, { lang: "en" }); for (const kind of act === "host_disk_init" ? ["ext4", "lvmthin", "zfs"] : [""]) { if (kind) setf(o.h, { kind }); o.h.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(o.h.$('[data-fold="disks"]')), /[çğışÇĞİŞ]|Depo|Vazgeç/); } o.h.close(); }
 });
 
+test("ZFS disk uyarısı: sağlam havuzda yok; sorunlu diski, eşitlemeyi ve okunamayanı yazar", async () => {
+  const P = (name, x) => ({ name, state: "ONLINE", resilver: -1, lost: false, bad: [], ...x }), B = (path, x) => ({ path, state: "ONLINE", errors: 0, disk: "", ...x });
+  const hostDisks = [{ path: "/dev/sdc", id: "0123456789abcdef", model: "M<b>", serial: "S9", kind: "hdd", size: 931, bytes: 1, health: "", used: "ZFS", where: [], guests: [], busy: true }], zfs = [{ name: "ayna", type: "zfspool", active: true, iso: false, free: 5, total: 9, off: false, where: "", used: [], content: [], disks: [] }];
+  const at = async (x, opt) => { const h = await open({ pve: W({ hostDisks, ...x }) }, opt); return { h, all: h.$$("[data-pool]").map(txt), side: txt(h.$(".pve-row.host")) }; };
+  let { h, all, side } = await at({ pools: [P("rpool")] }); assert.deepEqual([all, /ZFS/.test(side)], [[], false]); h.close();
+  ({ h, all, side } = await at({ pools: [P("rpool"), P("a<b>", { state: "DEGRADED", bad: [B("/dev/sdc1", { state: "FAULTED", errors: 12, disk: "/dev/sdc" }), B("/dev/sdb1", { state: "UNAVAIL" })] }), P("b", { bad: [B("/dev/sdc1", { errors: 3 })], lost: true }), P("c", { state: "DEGRADED", resilver: 45 }), P("d", { state: "SUSPENDED" })] }));
+  assert.match(side, /ZFS uyarısı/); assert.equal(all.length, 4); assert.match(all[0], /^a<b> .*Veri duruyor.*\/dev\/sdc1 M<b> seri no: S9 arızalı hata sayısı: 12.*\/dev\/sdb1 bulunamıyor$/); assert.match(all[1], /yazma hatası verdi.*onarılamadı.*hata sayısı: 3/); assert.match(all[2], /eşitleniyor.*%45$/); assert.match(all[3], /ulaşılamıyor/);
+  await h.click('[data-pick="101"]'); assert.match(txt(h.$(".pve-row.host")), /ZFS uyarısı/, "makine sayfasında da görünür"); assert.deepEqual(h.errors, []); h.close();
+  const note = async x => { const r = await at(x), t = txt(r.h.$(".pve-over")); r.h.close(); return /durumu okunamadı/.test(t); };
+  assert.deepEqual([await note({ pools: null, storages: zfs }), await note({ pools: null }), await note({ pools: [], storages: zfs })], [true, false, false]);
+  ({ h } = await at({ pools: [...["FAULTED", "DEGRADED", "UNAVAIL", "REMOVED", "OFFLINE"].map((s, i) => P("h" + i, { state: "DEGRADED", bad: [B("/dev/sdx1", { state: s, errors: 1 })] })), P("i", { bad: [B("/dev/sdx1", { errors: 1 })], lost: true }), P("j", { resilver: 1 }), P("k", { state: "UNAVAIL" })] }, { lang: "en" })); h.win.KeyLabI18n.translateTree(); for (const r of h.$$("[data-pool]")) assert.doesNotMatch(txt(r), /[çğışöüÇĞİŞÖÜ]|disk sorunu/); h.close();
+});
+
 test("ZFS aynası: yalnız eş boyutta boş disk sunulur, iki disk de gösterilir", async () => {
   const G931 = 931 * 1024 ** 3, D = (c, x) => ({ path: "/dev/sd" + c, id: c.repeat(16), model: "M" + c, serial: "S" + c, kind: "hdd", size: 931, bytes: G931, health: "", used: "", where: [], guests: [], busy: false, ...x });
   const hostDisks = [D("a"), D("b", { bytes: G931 + 16 * 1024 ** 2 }), D("c", { bytes: G931 + 16 * 1024 ** 2 + 1 }), D("d", { used: "ntfs" }), D("e", { guests: ["101"] }), D("f", { serial: "Sa" })];
