@@ -192,6 +192,18 @@ test("sunucunun diskleri: boş olan hazırlanır, kullanılmayan sıfırlanır, 
   for (const [path, act] of [["/dev/sdb", "host_disk_init"], ["/dev/sdc", "host_disk_wipe"]]) { o = await at(path, act, null, { lang: "en" }); for (const kind of act === "host_disk_init" ? ["ext4", "lvmthin", "zfs"] : [""]) { if (kind) setf(o.h, { kind }); o.h.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(o.h.$('[data-fold="disks"]')), /[çğışÇĞİŞ]|Depo|Vazgeç/); } o.h.close(); }
 });
 
+test("depoyu diskiyle silme: yalnız diskini tek başına kullanan depoda; yedek sayısı gönderilir, sunucu adı sorulur", async () => {
+  const S = (name, x) => ({ name, type: "dir", active: true, iso: false, free: 5, total: 9, off: false, where: "", used: [], content: ["backup"], disks: ["/dev/sdb"], ...x }), B = (vol, x) => ({ vol, kind: "vm", id: "101", time: 1, size: 1, protected: false, notes: "", ...x });
+  const storages = [S("disk1"), S("disk10"), S("korumali"), S("ortak", { disks: [] }), S("dolu", { used: ["101"] }), S("kapali", { active: false })], hostDisks = [{ path: "/dev/sdb", id: "0123456789abcdef", model: "M<b>", serial: "", kind: "hdd", size: 931, health: "", used: "ext4", where: [], guests: [], busy: true }];
+  const backups = [B("disk1:backup/a"), B("disk1:backup/b"), B("disk10:backup/c"), B("korumali:backup/d", { protected: true })];
+  const at = async (name, opt) => { const h = await open({ pve: W({ storages, hostDisks, backups }) }, { vault: true, ...opt }), row = () => h.$(`[data-store="${name}"]`); await h.click(row().querySelector('[data-pve="storage_destroy"]')); return { h, row }; };
+  let { h, row } = await at("disk1"); assert.deepEqual(h.$$("[data-store]").filter(r => r.querySelector('[data-pve="storage_destroy"], [data-pve="yes"]')).map(r => r.dataset.store), ["disk1", "disk10", "korumali"]);
+  assert.match(txt(row()), /\/dev\/sdb M<b> 931 GB.*Silinecek yedek: 2.*Geri alınamaz/); assert.equal(h.win.document.activeElement.dataset.pve, "no"); await h.click(row().querySelector('[data-pve="yes"]')); await h.settle();
+  assert.deepEqual([vars(h), tasks(h), termOpen(h)], [[["setting", "ad=disk1 yedek=2"]], [["web1", PKG, "storage_destroy", false]], true]); assert.match(txt(row()), /diskiyle siliniyor…/); assert.deepEqual(h.errors, []); h.close();
+  ({ h, row } = await at("korumali")); assert.match(txt(row()), /korumalı yedek var/); assert.equal(row().querySelector('[data-pve="yes"]').disabled, true); h.close();
+  for (const name of ["disk1", "korumali"]) { ({ h, row } = await at(name, { lang: "en" })); h.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(row()), /[çğışÇĞİŞ]|Depo|yedek/); h.close(); }
+});
+
 test("depo ekleme: SMB ve klasör; parola yalnız terminalde sorulur", async () => {
   const add = async (kind, f) => { const h = await open({}, { vault: true }); await h.click('[data-pve="storage_add"]'); setf(h, { kind }); setf(h, { name: "yeni", ...f }); await h.click('.pve-over [data-pve="yes"]'); await h.settle(); return h; };
   const last = h => [vars(h).filter(v => v[1]).at(-1), tasks(h).at(-1), termOpen(h)], smb = { host: "nas.ev", share: "yedek$" };

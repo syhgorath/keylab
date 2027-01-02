@@ -81,6 +81,7 @@ type PVEStorage struct {
 	Where   string   `json:"where"`   // paylaşım ya da klasör
 	Content []string `json:"content"` // tuttuğu içerik türleri
 	Used    []string `json:"used"`    // diski, ISO'su ya da snapshot'ı burada olan konuklar
+	Disks   []string `json:"disks"`   // depo diskini tek başına kullanıyorsa diskleri; yalnız böylesi diskiyle silinir
 }
 
 // PVESeries: son 24 saat, yarım saatlik yüzdeler; ölçüm yoksa -1.
@@ -312,6 +313,7 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		s.Free, s.Total, s.Type, s.Where = max(0, s.Free), max(0, s.Total), clip(s.Type, 30), clip(s.Where, 300)
 		s.Content = keep(s.Content, 20, func(c *string) bool { return pveTaskRe.MatchString(*c) })
 		s.Used = keep(s.Used, maxGuests, func(n *string) bool { return pveIDRe.MatchString(*n) })
+		s.Disks = keep(s.Disks, 100, func(d *string) bool { return pveHostDiskRe.MatchString(*d) })
 		return pveStoreRe.MatchString(s.Name)
 	})
 	if p.HostDisks != nil {
