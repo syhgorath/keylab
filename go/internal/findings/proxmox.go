@@ -19,21 +19,23 @@ const (
 )
 
 var (
-	pveStoreRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}$`)
-	pveISORe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:iso/[A-Za-z0-9_.+-]{1,200}\.iso$`)
-	pveTplRe    = regexp.MustCompile(`^[a-z]+-[0-9.]+-standard_[A-Za-z0-9.+~-]{1,60}_amd64\.tar\.(zst|gz|xz)$`)
-	pveBridgeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,14}$`)
-	pveIDRe     = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
-	pveNameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
-	pveSnapRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
-	pveBackupRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
-	pveJobRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
-	pveDiskRe   = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
-	pveNetRe    = regexp.MustCompile(`^net[0-9]{1,2}$`)
-	pveMACRe    = regexp.MustCompile(`^([0-9A-F]{2}:){5}[0-9A-F]{2}$`)
-	pveTaskRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
-	debNameRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,99}$`)
-	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	pveStoreRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}$`)
+	pveISORe      = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:iso/[A-Za-z0-9_.+-]{1,200}\.iso$`)
+	pveTplRe      = regexp.MustCompile(`^[a-z]+-[0-9.]+-standard_[A-Za-z0-9.+~-]{1,60}_amd64\.tar\.(zst|gz|xz)$`)
+	pveBridgeRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,14}$`)
+	pveIDRe       = regexp.MustCompile(`^[1-9][0-9]{2,8}$`)
+	pveNameRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,99}$`)
+	pveSnapRe     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
+	pveBackupRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
+	pveJobRe      = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
+	pveDiskRe     = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
+	pveNetRe      = regexp.MustCompile(`^net[0-9]{1,2}$`)
+	pveMACRe      = regexp.MustCompile(`^([0-9A-F]{2}:){5}[0-9A-F]{2}$`)
+	pveHostDiskRe = regexp.MustCompile(`^/dev/(([hsv]|xv)d[a-z]+|nvme[0-9]+n[0-9]+)$`)
+	pveHostIDRe   = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	pveTaskRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+	debNameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,99}$`)
+	pveUserRe     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
 // ErrProxmoxFile: dosya beklenen şemada değil.
@@ -127,6 +129,21 @@ type PVEDisk struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"` // GB
 	Path string `json:"path"`
+}
+
+// PVEHostDisk: sunucunun fiziksel diski
+type PVEHostDisk struct {
+	Path   string   `json:"path"`
+	ID     string   `json:"id"` // disk ya da içeriği değişince değişir; işten önce sunucuda yeniden karşılaştırılır
+	Model  string   `json:"model"`
+	Serial string   `json:"serial"`
+	Kind   string   `json:"kind"` // hdd | ssd | nvme | usb | unknown
+	Size   int64    `json:"size"` // GB
+	Health string   `json:"health"`
+	Used   string   `json:"used"`   // boşsa disk boş
+	Where  []string `json:"where"`  // bağlı yer, LVM grubu
+	Guests []string `json:"guests"` // diski doğrudan kullanan konuklar
+	Busy   bool     `json:"busy"`   // çekirdek kullanıyor
 }
 
 // PVENet: konuğun ağ kartı
@@ -224,6 +241,7 @@ type Proxmox struct {
 	Templates    []PVETemplate `json:"templates"`
 	Node         *PVENode      `json:"node"` // okunamadıysa nil
 	Storages     []PVEStorage  `json:"storages"`
+	HostDisks    []PVEHostDisk `json:"hostDisks"` // okunamadıysa nil
 	Tasks        []PVETask     `json:"tasks"`
 	Series       *PVESeries    `json:"series"`
 	CDs          []string      `json:"cds"` // VM'e takılabilen ISO'lar
@@ -296,6 +314,14 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		s.Used = keep(s.Used, maxGuests, func(n *string) bool { return pveIDRe.MatchString(*n) })
 		return pveStoreRe.MatchString(s.Name)
 	})
+	if p.HostDisks != nil {
+		p.HostDisks = keep(p.HostDisks, 100, func(d *PVEHostDisk) bool {
+			d.Model, d.Serial, d.Kind, d.Health, d.Used, d.Size = clip(d.Model, 100), clip(d.Serial, 100), clip(d.Kind, 20), clip(d.Health, 40), clip(d.Used, 40), max(0, d.Size)
+			d.Where = keep(d.Where, 20, func(s *string) bool { *s = clip(*s, 200); return *s != "" })
+			d.Guests = keep(d.Guests, maxGuests, func(s *string) bool { return pveIDRe.MatchString(*s) })
+			return pveHostDiskRe.MatchString(d.Path) && pveHostIDRe.MatchString(d.ID)
+		})
+	}
 	p.Tasks = keep(p.Tasks, 50, func(t *PVETask) bool {
 		t.Start, t.End = max(0, t.Start), max(0, t.End)
 		t.ID, t.User, t.Status = clip(t.ID, 60), clip(t.User, 60), clip(t.Status, 200)

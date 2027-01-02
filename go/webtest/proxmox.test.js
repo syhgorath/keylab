@@ -178,6 +178,20 @@ test("ağ kartları: ekleme, değiştirme, silme; yalnız değişen gönderilir"
   for (const id of ["130", "131"]) { await press(e, id, "net_add"); clean(); await press(e, id, "no"); for (const act of ["net_set", "net_delete"]) { await e.click(card(e, id).querySelector(`[data-net="net0"] [data-pve="${act}"]`)); clean(); await press(e, id, "no"); } } e.close();
 });
 
+test("sunucunun diskleri: boş olan hazırlanır, kullanılmayan sıfırlanır, kullanılana düğme yok", async () => {
+  const D = (path, x) => ({ path, id: "0123456789abcdef", model: "M<b>", serial: "S-1", kind: "ssd", size: 931, health: "PASSED", used: "", where: [], guests: [], busy: false, ...x });
+  const hostDisks = [D("/dev/sda", { used: "LVM", where: ["pve"], busy: true }), D("/dev/sdb"), D("/dev/sdc", { used: "ntfs", kind: "unknown", health: "FAILED!" }), D("/dev/sdd", { guests: ["101"] }), D("/dev/sde", { busy: true })], storages = [{ name: "disk1", type: "dir", active: true, iso: false, free: 1, total: 2 }];
+  const at = async (path, act, f, opt) => { const h = await open({ pve: W({ hostDisks, storages }) }, { vault: true, ...opt }), row = () => h.$(`[data-hostdisk="${path}"]`); if (act) await h.click(row().querySelector(`[data-pve="${act}"]`)); if (f) setf(h, f); return { h, row, yes: async () => { await h.click(row().querySelector('[data-pve="yes"]')); await h.settle(); } }; };
+  let o = await at("/dev/sda"); assert.deepEqual(o.h.$$("[data-hostdisk]").map(r => [...r.querySelectorAll("button")].map(b => b.dataset.pve).join()), ["", "host_disk_init", "host_disk_wipe", "", ""]);
+  assert.match(txt(o.h.$('[data-fold="disks"] summary')), /^Sunucunun diskleri 5 boş: 1$/); assert.match(txt(o.row()), /^\/dev\/sda M<b> SSD · 931 GB kullanılıyor: LVM · pve$/); assert.match(txt(o.h.$('[data-hostdisk="/dev/sdc"]')), /M<b> 931 GB disk arızalı dolu, kullanılmıyor: ntfs/); assert.match(txt(o.h.$('[data-hostdisk="/dev/sdd"]')), /kullanan makine: 101$/); o.h.close();
+  o = await at("/dev/sdb", "host_disk_init"); assert.match(txt(o.row()), /seri no: S-1.*tanımadığı bir veri/); assert.equal(o.h.$('[data-pvef="name"]').value, "disk2", "boştaki ilk ad"); setf(o.h, { kind: "zfs" }); assert.match(txt(o.row()), /yedeklilik sağlamaz/); await o.yes();
+  assert.deepEqual([vars(o.h), tasks(o.h), termOpen(o.h)], [[["setting", "disk=/dev/sdb kimlik=0123456789abcdef tur=zfs ad=disk2"]], [["web1", PKG, "host_disk_init", true]], false]); assert.match(txt(o.row()), /hazırlanıyor…/); o.h.close();
+  for (const [name, why] of [["disk1", /zaten kullanılıyor/], ["1x", /harfle başlamalı/]]) { o = await at("/dev/sdb", "host_disk_init", { name }); await o.yes(); assert.match(txt(o.h.$("[data-pvemsg]")), why); assert.equal(tasks(o.h).length, 0); o.h.close(); }
+  o = await at("/dev/sdc", "host_disk_wipe"); assert.match(txt(o.row()), /Geri alınamaz/); assert.equal(o.h.win.document.activeElement.dataset.pve, "no"); await o.yes(); assert.deepEqual([vars(o.h), tasks(o.h), termOpen(o.h)], [[["setting", "disk=/dev/sdc kimlik=0123456789abcdef"]], [["web1", PKG, "host_disk_wipe", false]], true], "sunucu adı terminalde sorulur"); assert.deepEqual(o.h.errors, []); o.h.close();
+  const none = await open({ pve: W({ hostDisks: null }) }); assert.equal(none.$('[data-fold="disks"]'), null); none.close();
+  for (const [path, act] of [["/dev/sdb", "host_disk_init"], ["/dev/sdc", "host_disk_wipe"]]) { o = await at(path, act, null, { lang: "en" }); for (const kind of act === "host_disk_init" ? ["ext4", "lvmthin", "zfs"] : [""]) { if (kind) setf(o.h, { kind }); o.h.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(o.h.$('[data-fold="disks"]')), /[çğışÇĞİŞ]|Depo|Vazgeç/); } o.h.close(); }
+});
+
 test("depo ekleme: SMB ve klasör; parola yalnız terminalde sorulur", async () => {
   const add = async (kind, f) => { const h = await open({}, { vault: true }); await h.click('[data-pve="storage_add"]'); setf(h, { kind }); setf(h, { name: "yeni", ...f }); await h.click('.pve-over [data-pve="yes"]'); await h.settle(); return h; };
   const last = h => [vars(h).filter(v => v[1]).at(-1), tasks(h).at(-1), termOpen(h)], smb = { host: "nas.ev", share: "yedek$" };
