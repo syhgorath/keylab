@@ -58,8 +58,8 @@ func TestLoadProxmoxDaily(t *testing.T) {
 	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"updates":[{"name":"<b>","from":"1","to":"2"},{"to":"3"}],"updateRemoves":["libx:i386","a,b","--x"],"newKernel":"7.0.14-37-pve","update":{"running":false,"ok":false,"end":-5,"kept":["/etc/a",""],"log":["<i>"]},"reopen":[{"kind":"vm","id":"101","name":"a"},{"kind":"x","id":"1","name":"b"}],"cds":["`+iso+`","local:iso/../x.iso"],
 	 "schedules":[{"id":"keylab-1","on":true,"when":"03:00","store":"nas","guests":["101","1;x"],"keep":-1,"next":5},{"id":"--x"},{"id":"backup-1","store":"a b","all":true}],
 	 "tasks":[{"type":"vzdump","status":"x","log":["<b>"]}],"guests":[
-	 {"kind":"ct","id":"101","name":"a","onboot":true,"net":"192.0.2.5/24","gateway":"192.0.2.1","bridge":"vmbr0","nets":[{"name":"net0","mac":"BC:24:11:00:00:01","bridge":"vmbr0","vlan":20,"up":true,"address":"dhcp"},{"name":"net1","mac":"BC:24:11:00:00:02","bridge":"<b>","vlan":9999},{"name":"net2","mac":"<b>"},{"name":"--x","mac":"BC:24:11:00:00:03"}],"disks":[{"name":"mp0","size":20,"path":"/mnt/veri"},{"name":"<b>"},{"name":"scsi1","size":-1}],"series":{"cpu":[3],"memory":null}},
-	 {"kind":"ct","id":"102","name":"b","net":"dhcp"},{"kind":"vm","id":"103","name":"c","net":"x,hwaddr=1","gateway":"::1","bridge":"--x","cd":"`+iso+`"},{"kind":"vm","id":"104","name":"d","cd":"<b>"}]}`), "proxmox", "pve")
+	 {"kind":"ct","id":"101","name":"a","onboot":true,"net":"192.0.2.5/24","gateway":"192.0.2.1","bridge":"vmbr0","nets":[{"name":"net0","mac":"BC:24:11:00:00:01","bridge":"vmbr0","vlan":20,"up":true,"address":"dhcp"},{"name":"net1","mac":"BC:24:11:00:00:02","bridge":"<b>","vlan":9999},{"name":"net2","mac":"<b>"},{"name":"--x","mac":"BC:24:11:00:00:03"}],"disks":[{"name":"mp0","size":20,"path":"/mnt/veri","store":"local-lvm"},{"name":"<b>"},{"name":"scsi1","size":-1,"store":"a b"}],"root":{"name":"rootfs","size":8,"store":"nas"},"series":{"cpu":[3],"memory":null}},
+	 {"kind":"ct","id":"102","name":"b","net":"dhcp"},{"kind":"vm","id":"103","name":"c","root":{"name":"<b>","size":1},"net":"x,hwaddr=1","gateway":"::1","bridge":"--x","cd":"`+iso+`"},{"kind":"vm","id":"104","name":"d","cd":"<b>"}]}`), "proxmox", "pve")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,8 @@ func TestLoadProxmoxDaily(t *testing.T) {
 		"ağ":          {[]string{w.Guests[0].Net, w.Guests[0].Gateway, w.Guests[0].Bridge, w.Guests[1].Net, w.Guests[2].Net, w.Guests[2].Gateway, w.Guests[2].Bridge}, []string{"192.0.2.5/24", "192.0.2.1", "vmbr0", "dhcp", "", "", ""}},
 		"takılı":      {[]string{w.Guests[2].CD, w.Guests[3].CD}, []string{iso, ""}},
 		"ağ kartları": {w.Guests[0].Nets, []PVENet{{"net0", "BC:24:11:00:00:01", "vmbr0", 20, true, "dhcp"}, {"net1", "BC:24:11:00:00:02", "", 0, false, ""}}},
-		"diskler":     {w.Guests[0].Disks, []PVEDisk{{"mp0", 20, "/mnt/veri"}, {"scsi1", 0, ""}}},
+		"diskler":     {w.Guests[0].Disks, []PVEDisk{{"mp0", 20, "/mnt/veri", "local-lvm"}, {"scsi1", 0, "", ""}}},
+		"kök disk":    {[]any{*w.Guests[0].Root, w.Guests[1].Root == nil, w.Guests[2].Root == nil}, []any{PVEDisk{"rootfs", 8, "", "nas"}, true, true}},
 		"konuk":       {*w.Guests[0].Series, PVESeries{[]int64{3}, []int64{}}},
 		"açılış":      {[]bool{w.Guests[0].OnBoot, w.Guests[1].OnBoot}, []bool{true, false}},
 		"grafiksiz":   {w.Guests[1].Series == nil, true},

@@ -152,6 +152,23 @@ test("ek disk silme: yalnız kapalıyken, sunucu adı terminalde sorulur", async
   assert.match(txt(card(h, "110")), /disk siliniyor…/); await exit(h, "disk_delete"); assert.deepEqual(vars(h).slice(2), [["guest", null], ["setting", null]]); assert.deepEqual(h.errors, []); h.close();
 });
 
+test("disk büyütme ve taşıma: istek denetlenir; container kapalıyken taşınır; İngilizce tamdır", async () => {
+  const D = (path, x) => ({ root: { name: "scsi0", size: 80, path: "", store: "local-lvm" }, disks: [{ name: "scsi1", size: 20, path, store: "local-lvm", ...x }] }), ct = { kind: "ct", root: { name: "rootfs", size: 8, path: "", store: "kucuk" }, disks: [] };
+  const P = { pve: W({ ctStores: [{ name: "kucuk", free: 7, total: 9 }], guests: [MINE("120", "web", "ready", D("/mnt/veri")), G("121", "eski", D("")), G("122", "dns", ct), G("123", "dns2", { ...ct, running: false }), G("124", "snapli", { ...D("", { size: 9 }), root: null, snapshots: [{ name: "ilk", time: T, ram: false, ready: true }] })] }) };
+  const h = await open(P), b = (id, act, disk) => card(h, id).querySelector(`[data-pve="${act}"][data-disk="${disk}"]`), go = async (id, act, disk) => { await h.click(b(id, act, disk)); await h.settle(); };
+  assert.match(txt(b("120", "disk_grow", "scsi1").parentElement), /scsi1 20 GB \/mnt\/veri local-lvm Büyüt ?Taşı ?Sil Silmek için önce kapatın$/); assert.equal(b("120", "disk_grow", "scsi0"), null, "açılış diski Boyut ile büyür"); assert.equal(b("122", "disk_move", "rootfs"), null, "taşınacak başka depo yok");
+  await go("120", "disk_grow", "scsi1"); assert.match(txt(h.$(".vm-ask")), /Klasör de VM kapatılmadan büyür/); for (const v of ["19", "1.5", "", "-3"]) { setf(h, { size: v }); await press(h, "120", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /büyük bir tam sayı/, v); } assert.equal(tasks(h).length, 0);
+  setf(h, { size: "20" }); await press(h, "120", "yes"); assert.deepEqual(vars(h), [["guest", "vm 120 web"], ["setting", "disk=scsi1 gb=20 yeni=20"]], "yarım kalan klasör yinelenir"); assert.deepEqual(tasks(h), [["web1", PKG, "disk_grow", true]]); await exit(h, "disk_grow");
+  await go("121", "disk_grow", "scsi1"); assert.match(txt(h.$(".vm-ask")), /kendiliğinden büyümez/); setf(h, { size: "20" }); await press(h, "121", "yes"); assert.match(txt(h.$("[data-pvemsg]")), /büyük bir tam sayı/); await press(h, "121", "no");
+  const v = vars(h).length; await go("120", "disk_move", "scsi0"); assert.deepEqual([...h.$$('[data-pvef="store"] option')].map(o => o.value), ["kucuk"], "durduğu depo listede yok"); assert.match(txt(card(h, "120")), /boş yer diskin boyutundan az/); await press(h, "120", "yes");
+  assert.deepEqual(vars(h).slice(v), [["guest", "vm 120 web"], ["setting", "disk=scsi0 gb=80"], ["store", "kucuk"]]); assert.match(txt(card(h, "120")), /disk taşınıyor…/); await exit(h, "disk_move"); assert.deepEqual(vars(h).slice(v + 3), [["guest", null], ["setting", null], ["store", null]]);
+  await go("124", "disk_move", "scsi1"); assert.match(txt(card(h, "124")), /önce snapshot'ı silin/); await press(h, "124", "no"); assert.deepEqual(h.errors, []); h.close();
+  const c = await open({ pve: W({ ctStores: [{ name: "local-lvm", free: 500, total: 600 }, { name: "kucuk", free: 7, total: 9 }], guests: P.pve.guests }) }), m = id => card(c, id).querySelector('[data-pve="disk_move"]');
+  assert.ok(m("122").disabled); assert.match(txt(m("122").parentElement), /Taşı Önce kapatın$/); assert.equal(m("123").disabled, false); await c.click(m("123")); assert.doesNotMatch(txt(c.$(".vm-ask")), /VM açık/); assert.doesNotMatch(txt(card(c, "123")), /boş yer diskin/); c.close();
+  const e = await open(P, { lang: "en" }), look = id => { const el = card(e, id); e.win.KeyLabI18n.translateTree(); assert.doesNotMatch(txt(el), /[çğışÇĞİŞ]|Büyü|Taşı|Silmek/, id); };
+  for (const [id, act] of [["120", "disk_grow"], ["121", "disk_grow"], ["120", "disk_move"], ["124", "disk_move"]]) { await e.click(card(e, id).querySelector(`[data-pve="${act}"][data-disk="scsi1"]`)); await e.settle(); look(id); await press(e, id, "no"); } e.close();
+});
+
 test("NFS deposu ve güncellemeler: istek denetlenir; liste yalnız gösterilir; İngilizce tamdır", async () => {
   const U = { updates: [{ name: "pve-<b>", from: "1", to: "2" }, { name: "yeni", from: "", to: "3" }] }, h = await open({ pve: W(U) }), yes = async () => { await h.click('.pve-over [data-pve="yes"]'); await h.settle(); };
   assert.match(txt(h.$('[data-fold="updates"]')), /^Bekleyen güncellemeler 2.*pve-<b> 1 → 2yeni 3 Güncelle$/); assert.equal(txt(h.$('[data-fold="updates"] button')), "Güncelle");

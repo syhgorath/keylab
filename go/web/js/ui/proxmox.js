@@ -8,10 +8,10 @@ import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", KILLSTORE = "storage_destroy", INITDISK = "host_disk_init", WIPEDISK = "host_disk_wipe", SWAPDISK = "pool_disk_replace", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", GROWDISK = "disk_grow", MOVEDISK = "disk_move", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", KILLSTORE = "storage_destroy", INITDISK = "host_disk_init", WIPEDISK = "host_disk_wipe", SWAPDISK = "pool_disk_replace", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [KILLSTORE]: [SETVAR], [SWAPDISK]: [SETVAR], [INITDISK]: [SETVAR], [WIPEDISK]: [SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [GROWDISK]: [GUEST, SETVAR], [MOVEDISK]: [GUEST, SETVAR, STORE], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [KILLSTORE]: [SETVAR], [SWAPDISK]: [SETVAR], [INITDISK]: [SETVAR], [WIPEDISK]: [SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -120,7 +120,7 @@ const OPS = {
 };
 
 // soru açan işlemin sekmesi: iş bitince sonucu orada görünür
-const TAB_OF = { [RESIZE]: "hw", [ADDDISK]: "hw", [DELDISK]: "hw", [ADDNET]: "hw", [EDITNET]: "hw", [DELNET]: "hw", [SNAP]: "snap", [BACK]: "snap", [UNSNAP]: "snap", [BACKUP]: "back", [RESTORE]: "back", [OVER]: "back", [UNBACK]: "back", [GUARD]: "back", [SETTINGS]: "set" };
+const TAB_OF = { [RESIZE]: "hw", [ADDDISK]: "hw", [DELDISK]: "hw", [GROWDISK]: "hw", [MOVEDISK]: "hw", [ADDNET]: "hw", [EDITNET]: "hw", [DELNET]: "hw", [SNAP]: "snap", [BACK]: "snap", [UNSNAP]: "snap", [BACKUP]: "back", [RESTORE]: "back", [OVER]: "back", [UNBACK]: "back", [GUARD]: "back", [SETTINGS]: "set" };
 const MANY = 6; // bundan çok makinede arama kutusu çıkar
 
 // boyut alanları: [istekteki ad, konuktaki değer, etiket]
@@ -190,6 +190,7 @@ export function initProxmox(hooks) {
     if (BACKS[ask.op]) return backAskHtml();
     if ([SETTINGS, ADDDISK, CLONE].includes(ask.op)) return moreAskHtml(g);
     if ([ADDNET, EDITNET, DELNET].includes(ask.op)) return netAskHtml(g);
+    if (ask.op === GROWDISK || ask.op === MOVEDISK) return diskAskHtml(g);
     if (ask.op === DELDISK) return `<div class="vm-ask"><b>Bu disk silinsin mi?</b><div class="small"><code>${esc(ask.disk.name)}</code> ${esc(ask.disk.size)} GB${ask.disk.path ? ` <code>${esc(ask.disk.path)}</code>` : ""}</div><div class="small muted">${g.kind === "ct" ? "İçindeki bütün veriler silinir; geri alınamaz. Terminalde Proxmox sunucusunun adı sorulur." : "İçindeki bütün veriler silinir; geri alınamaz. VM'in /etc/fstab dosyasında yazılıysa önce oradan çıkarın, yoksa VM açılmayabilir. Terminalde Proxmox sunucusunun adı sorulur."}</div>
       <div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes">Diski sil</button>${btn("no", "Vazgeç")}</div></div>`;
     if (ask.op === RESIZE) return `<div class="vm-ask"><b>Yeni boyut</b><div class="vm-size">${SIZES.map(([k, , label]) => `<label class="small"><span class="muted">${label}</span><input type="number" data-pvesize="${k}" value="${esc(ask.size[k])}" min="1" step="1" inputmode="numeric"></label>`).join("")}</div>
@@ -288,11 +289,28 @@ export function initProxmox(hooks) {
   }
   const netHtml = (n, edit) => `<li data-net="${esc(n.name)}"><span class="muted">Ağ kartı:</span> <code>${esc(n.name)}</code> ${esc(n.bridge)}${n.vlan ? ` <span class="muted">VLAN ${esc(n.vlan)}</span>` : ""}${n.address ? ` <code>${esc(n.address)}</code>` : ""} <code class="muted">${esc(n.mac)}</code>${n.up ? "" : ` ${badge("warn", "kablo kesik")}`}${edit ? ` ${btn(EDITNET, "Değiştir")}${btn(DELNET, "Sil")}` : ""}</li>`;
 
+  const growsInside = (g, d) => g.mine && g.running && !!d.path; // KeyLab'ın bağladığı disk: klasör de büyür
+  const targets = (g, d) => diskStores(g.kind).filter(s => s.name !== d.store);
+  const allDisks = g => [...(g.root ? [g.root] : []), ...(g.disks || [])];
+  function diskAskHtml(g) {
+    const d = ask.disk, ct = g.kind === "ct", which = `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}`;
+    if (ask.op === GROWDISK) return frame("Diski büyüt", `<span>${which}</span>${type("size", "Yeni boyut (GB)", `type="number" min="${esc(d.size)}" step="1" inputmode="numeric"`)}`,
+      ct ? "Disk yalnız büyür, geri küçültülemez. Klasör de hemen büyür." : growsInside(g, d) ? "Disk yalnız büyür, geri küçültülemez. Klasör de VM kapatılmadan büyür." : "Disk yalnız büyür, geri küçültülemez. VM'in içindeki dosya sistemi kendiliğinden büyümez.", "Büyüt");
+    const list = targets(g, d), to = list.find(s => s.name === ask.f.store);
+    return `${frame("Diski taşı", `<span>${which} <span class="muted">${esc(d.store)}</span></span>${storeSelect(list, "Yeni depo")}`,
+      ct ? "Taşıma bitince eski kopya silinir. Büyük diskte uzun sürer; bitene kadar KeyLab'ı kapatmayın." : "VM açık kalabilir. Taşıma bitince eski kopya silinir. Büyük diskte uzun sürer; bitene kadar KeyLab'ı kapatmayın.", "Taşı", list.length > 0)}${to && to.free < d.size ? warn("Depodaki boş yer diskin boyutundan az. Depo dolarsa taşıma yarıda kalır, aynı depodaki makineler de etkilenebilir.") : ""}${(g.snapshots || []).length ? '<div class="small muted">Snapshot\'ta geçen disk taşınmaz; önce snapshot\'ı silin.</div>' : ""}`;
+  }
+  function diskBtns(g, d, extra) {
+    const one = (act, label, off) => `<button type="button" class="btn sm" data-pve="${act}" data-disk="${esc(d.name)}"${off ? " disabled" : ""}>${label}</button>`, ct = g.kind === "ct", move = d.store && targets(g, d).length > 0;
+    return ` ${extra && d.store ? one(GROWDISK, "Büyüt") : ""}${move ? one(MOVEDISK, "Taşı", ct && g.running) : ""}${extra ? one(DELDISK, "Sil", g.running) : ""}${g.running && (extra || move && ct) ? ` <span class="muted">${ct && move ? extra ? "Taşımak ve silmek için önce kapatın" : "Önce kapatın" : d.store ? "Silmek için önce kapatın" : "Önce kapatın"}</span>` : ""}`;
+  }
+  const where = d => `${d.path ? ` <code>${esc(d.path)}</code>` : ""}${d.store ? ` <span class="muted">${esc(d.store)}</span>` : ""}`;
+
   const fact = (label, value) => `<li><span class="muted">${label}</span> ${value}</li>`;
   function hardwareHtml(g, can) {
     const edit = settled(g, can);
-    return `<div class="vm-snaps small"><ul>${fact("İşlemci çekirdeği", `<b>${esc(g.cores)}</b>`)}${fact("Bellek", `<b>${gb(g.memory)} GB</b>`)}${fact("Disk", `<b>${esc(g.disk)} GB</b>`)}
-      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}"${g.running ? " disabled" : ""}>Sil</button>${g.running ? ' <span class="muted">Önce kapatın</span>' : ""}` : ""}`)).join("")}
+    return `<div class="vm-snaps small"><ul>${fact("İşlemci çekirdeği", `<b>${esc(g.cores)}</b>`)}${fact("Bellek", `<b>${gb(g.memory)} GB</b>`)}${fact("Disk", `<b>${esc(g.disk)} GB</b>${g.root ? where(g.root) + (edit ? diskBtns(g, g.root, false) : "") : ""}`)}
+      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${where(d)}${edit ? diskBtns(g, d, true) : ""}`)).join("")}
       ${(g.nets || []).map(n => netHtml(n, edit)).join("")}</ul>
       ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}${data.pve.bridges.length ? btn(ADDNET, "Ağ kartı ekle") : ""}</span>` : ""}</div>`;
   }
@@ -848,7 +866,7 @@ export function initProxmox(hooks) {
     if (e.target.matches("[data-pvef]")) {
       const k = e.target.dataset.pvef;
       ask.f[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-      if (["addr", "days", "who", "kind", "twin", "spare"].includes(k)) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
+      if (["addr", "days", "who", "kind", "twin", "spare"].includes(k) || k === "store" && ask.op === MOVEDISK) { paint(); $(`[data-pvef="${k}"]`, box).focus(); }
     }
     if (e.target.matches("[data-pvever]")) ask.ver = e.target.value;
     if (e.target.matches("[data-pvestore]")) ask.store = e.target.value;
@@ -989,6 +1007,11 @@ export function initProxmox(hooks) {
     if (act === "start") return void power(g, act);
     if (act === "grow") return void start(RESIZE, [[GUEST, g.target], [SIZE, "bolum"]], { id: g.id, text: "bölüm büyüyor…" }, IN_APP);
     if (SNAPS[act]) { ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
+    if (act === GROWDISK || act === MOVEDISK) {
+      const d = allDisks(g).find(x => x.name === b.dataset.disk);
+      ask = { id: g.id, op: act, disk: d, f: act === GROWDISK ? { size: d.size + 10 } : { store: targets(g, d)[0].name } };
+      paint(); $(`[data-guest="${g.id}"] [data-pvef]`, box).focus(); return;
+    }
     if (act === DELDISK) { ask = { id: g.id, op: act, disk: g.disks.find(d => d.name === b.dataset.disk) }; paint(); $(`[data-guest="${g.id}"] [data-pve="no"]`, box).focus(); return; }
     if ([ADDNET, EDITNET, DELNET].includes(act)) {
       const n = act === ADDNET ? null : g.nets.find(x => x.name === b.closest("[data-net]").dataset.net);
@@ -1009,6 +1032,12 @@ export function initProxmox(hooks) {
     if (ask.op === "delete") return void start(DELETE, [[GUEST, g.target]], { id: g.id, text: "siliniyor…" });
     if (SNAPS[ask.op]) return snapshot(g);
     if (ask.op === DELDISK) return void start(DELDISK, [[GUEST, g.target], [SETVAR, `disk=${ask.disk.name} gb=${ask.disk.size}`]], { id: g.id, text: "disk siliniyor…" });
+    if (ask.op === MOVEDISK) return void start(MOVEDISK, [[GUEST, g.target], [SETVAR, `disk=${ask.disk.name} gb=${ask.disk.size}`], [STORE, ask.f.store]], { id: g.id, text: "disk taşınıyor…" }, IN_APP);
+    if (ask.op === GROWDISK) {
+      const d = ask.disk, n = Number(ask.f.size), ok = whole(ask.f.size) && (n > d.size || n === d.size && growsInside(g, d)); // aynı boyut: yarım kalan klasör büyütmesi yinelenir
+      note(ok ? "" : "Yeni boyut şimdikinden büyük bir tam sayı olmalı.");
+      return void (ok && start(GROWDISK, [[GUEST, g.target], [SETVAR, `disk=${d.name} gb=${d.size} yeni=${n}`]], { id: g.id, text: "disk büyüyor…" }, IN_APP));
+    }
     if (ask.op === DELNET) return void start(DELNET, [[GUEST, g.target], [SETVAR, `kart=${ask.net.name} mac=${ask.net.mac}`]], { id: g.id, text: "ağ kartı siliniyor…" }, IN_APP);
     if (ask.op === ADDNET || ask.op === EDITNET) {
       const r = netRequest(ask.f, ask.net);

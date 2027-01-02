@@ -28,7 +28,7 @@ var (
 	pveSnapRe     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
 	pveBackupRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
 	pveJobRe      = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
-	pveDiskRe     = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
+	pveDiskRe     = regexp.MustCompile(`^(?:rootfs|(scsi|virtio|sata|ide|mp)[0-9]{1,3})$`)
 	pveNetRe      = regexp.MustCompile(`^net[0-9]{1,2}$`)
 	pveMACRe      = regexp.MustCompile(`^([0-9A-F]{2}:){5}[0-9A-F]{2}$`)
 	pveHostDiskRe = regexp.MustCompile(`^/dev/(([hsv]|xv)d[a-z]+|nvme[0-9]+n[0-9]+)$`)
@@ -126,11 +126,20 @@ type PVERef struct {
 	Name string `json:"name"`
 }
 
-// PVEDisk: açılış diski dışındaki disk; Path yalnız container'da.
+// PVEDisk: konuğun diski; Path bağlı olduğu klasör (bilinmiyorsa boş).
 type PVEDisk struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"` // GB
-	Path string `json:"path"`
+	Name  string `json:"name"`
+	Size  int64  `json:"size"` // GB
+	Path  string `json:"path"`
+	Store string `json:"store"` // durduğu depo; eski pakette boş
+}
+
+func (d *PVEDisk) clean() bool {
+	d.Size, d.Path = max(0, d.Size), clip(d.Path, 200)
+	if !pveStoreRe.MatchString(d.Store) {
+		d.Store = ""
+	}
+	return pveDiskRe.MatchString(d.Name)
 }
 
 // PVEPool: ZFS havuzunun sağlığı
@@ -242,6 +251,7 @@ type Guest struct {
 	Bridge     string        `json:"bridge"`
 	CD         string        `json:"cd"` // VM'e takılı ISO
 	Disks      []PVEDisk     `json:"disks"`
+	Root       *PVEDisk      `json:"root"` // açılış diski; anlaşılamadıysa nil
 	Nets       []PVENet      `json:"nets"`
 	Series     *PVESeries    `json:"series"`
 }
@@ -469,10 +479,10 @@ func (g *Guest) clean() bool {
 		g.CD = ""
 	}
 	g.Series.clean()
-	g.Disks = keep(g.Disks, 50, func(d *PVEDisk) bool {
-		d.Size, d.Path = max(0, d.Size), clip(d.Path, 200)
-		return pveDiskRe.MatchString(d.Name)
-	})
+	g.Disks = keep(g.Disks, 50, (*PVEDisk).clean)
+	if g.Root != nil && !g.Root.clean() {
+		g.Root = nil
+	}
 	g.Nets = keep(g.Nets, 32, func(n *PVENet) bool {
 		if !pveBridgeRe.MatchString(n.Bridge) {
 			n.Bridge = ""
