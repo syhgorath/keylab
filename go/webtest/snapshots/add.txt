@@ -469,6 +469,7 @@
                 <div class="hint" id="e-os">
                   "Paketlerin desteklediği profiller listelenir."
             <div aria-live="polite" id="add-preview">
+  <section class="view view-plugin" hidden="" id="view-mikrotik">
   <section class="view" hidden="" id="view-monitor">
     <div class="mon-tiles">
       <div class="card mon-tile">
