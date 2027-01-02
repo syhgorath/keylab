@@ -40,7 +40,7 @@ func TestLoadProxmox(t *testing.T) {
 		t.Fatal(w, err)
 	}
 	w.Read = 0
-	want := &Proxmox{CDs: []string{}, Schedules: []PVESchedule{}, KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, CTStores: []PVEStore{{"zfs", 0, 0}}, BackupStores: []PVEStore{{"nas", 5, 9}},
+	want := &Proxmox{CDs: []string{}, Schedules: []PVESchedule{}, Reopen: []PVERef{}, KVM: true, Cores: 8, Memory: 31, Next: "106", Stores: []PVEStore{{"local-lvm", 200, 300}, {"eksi", 0, 9}}, CTStores: []PVEStore{{"zfs", 0, 0}}, BackupStores: []PVEStore{{"nas", 5, 9}},
 		Backups: []PVEBackup{{vol, "vm", "101", 7, 2048, "<b>", true}, {pbs, "ct", "102", 0, 0, "", false}}, ISOs: []string{iso}, Bridges: []string{"vmbr0"}, Networks: []PVENetwork{{"vmbr0", "192.0.2.5/24", "192.0.2.1"}, {"vmbr1", "", ""}}, Templates: []PVETemplate{{"debian-13-standard_13.1-2_amd64.tar.zst", true}}, Node: &PVENode{CPU: 100, Memory: 64000, Disk: 90, DiskUsed: 9, Uptime: 5, Version: "9.1"},
 		Storages: []PVEStorage{{PVEStore{"nfs", 0, 9}, "nfs", false, false}, {PVEStore{"local", 5, 9}, "dir", true, true}}, Tasks: []PVETask{{"vzdump", "101", "root@pam", 5, 9, "<b>", []string{}}, {"qmstart", "", "", 0, 0, "", []string{}}}, Guests: []Guest{
 			{Kind: "vm", ID: "101", Name: "<b>eski</b>", Running: true, Cores: 2, Memory: 4096, MemoryUsed: 1024, Disk: 80, Uptime: 90, Pending: true, Disks: []PVEDisk{}, Checks: []PVECheck{}, Snapshots: []PVESnapshot{}},
@@ -55,7 +55,7 @@ func TestLoadProxmox(t *testing.T) {
 
 func TestLoadProxmoxDaily(t *testing.T) {
 	iso := "local:iso/debian-13.iso"
-	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"updates":[{"name":"<b>","from":"1","to":"2"},{"to":"3"}],"cds":["`+iso+`","local:iso/../x.iso"],
+	w, err := LoadProxmox(pveState(t, `{"schema":1,"series":{"cpu":[-9,50,400],"memory":[1]},"updates":[{"name":"<b>","from":"1","to":"2"},{"to":"3"}],"updateRemoves":["libx:i386","a,b","--x"],"newKernel":"7.0.14-37-pve","update":{"running":false,"ok":false,"end":-5,"kept":["/etc/a",""],"log":["<i>"]},"reopen":[{"kind":"vm","id":"101","name":"a"},{"kind":"x","id":"1","name":"b"}],"cds":["`+iso+`","local:iso/../x.iso"],
 	 "schedules":[{"id":"keylab-1","on":true,"when":"03:00","store":"nas","guests":["101","1;x"],"keep":-1,"next":5},{"id":"--x"},{"id":"backup-1","store":"a b","all":true}],
 	 "tasks":[{"type":"vzdump","status":"x","log":["<b>"]}],"guests":[
 	 {"kind":"ct","id":"101","name":"a","onboot":true,"net":"192.0.2.5/24","gateway":"192.0.2.1","bridge":"vmbr0","disks":[{"name":"mp0","size":20,"path":"/mnt/veri"},{"name":"<b>"},{"name":"scsi1","size":-1}],"series":{"cpu":[3],"memory":null}},
@@ -66,6 +66,10 @@ func TestLoadProxmoxDaily(t *testing.T) {
 	for name, c := range map[string][2]any{
 		"grafik":     {*w.Series, PVESeries{[]int64{-1, 50, 100}, []int64{1}}},
 		"güncelleme": {w.Updates, []PVEUpdate{{"<b>", "1", "2"}}},
+		"kaldırma":   {w.Removes, []string{"libx:i386"}},
+		"sunucu":     {*w.Upgrade, PVEUpgrade{false, false, 0, []string{"/etc/a"}, []string{"<i>"}}},
+		"çekirdek":   {w.NewKernel, "7.0.14-37-pve"},
+		"açılacak":   {w.Reopen, []PVERef{{"vm", "101", "a"}}},
 		"iso":        {w.CDs, []string{iso}},
 		"zaman":      {w.Schedules, []PVESchedule{{"keylab-1", true, "03:00", "nas", []string{"101"}, false, 0, 5}, {"backup-1", false, "", "", []string{}, true, 0, 0}}},
 		"günlük":     {w.Tasks[0].Log, []string{"<b>"}},

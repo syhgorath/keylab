@@ -30,6 +30,7 @@ var (
 	pveJobRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
 	pveDiskRe   = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
 	pveTaskRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+	debNameRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,99}$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
@@ -92,11 +93,27 @@ type PVESchedule struct {
 	Next   int64    `json:"next"` // Unix sn
 }
 
-// PVEUpdate: Proxmox'un bekleyen paketi; KeyLab kurmaz, yalnız gösterir.
+// PVEUpdate: Proxmox'un bekleyen paketi.
 type PVEUpdate struct {
 	Name string `json:"name"`
 	From string `json:"from"` // kurulu sürüm; yeni pakette boş
 	To   string `json:"to"`
+}
+
+// PVEUpgrade: KeyLab'dan başlatılan son sunucu güncellemesi.
+type PVEUpgrade struct {
+	Running bool     `json:"running"`
+	OK      bool     `json:"ok"`
+	End     int64    `json:"end"`  // Unix sn
+	Kept    []string `json:"kept"` // korunan ayar dosyaları
+	Log     []string `json:"log"`  // yalnız hatada, son satırlar
+}
+
+// PVERef: sunucu yeniden başlamadan önce açık olup şimdi kapalı duran konuk.
+type PVERef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // PVEDisk: açılış diski dışındaki disk; Path yalnız container'da.
@@ -194,7 +211,11 @@ type Proxmox struct {
 	Series       *PVESeries    `json:"series"`
 	CDs          []string      `json:"cds"` // VM'e takılabilen ISO'lar
 	Schedules    []PVESchedule `json:"schedules"`
-	Updates      []PVEUpdate   `json:"updates"` // okunamadıysa nil
+	Updates      []PVEUpdate   `json:"updates"`       // okunamadıysa nil
+	Removes      []string      `json:"updateRemoves"` // güncelleme kurulursa kaldırılacak paketler; hesaplanamadıysa nil
+	Upgrade      *PVEUpgrade   `json:"update"`        // hiç yoksa nil
+	NewKernel    string        `json:"newKernel"`     // yeniden başlatma bekleyen çekirdek
+	Reopen       []PVERef      `json:"reopen"`
 	Guests       []Guest       `json:"guests"`
 }
 
@@ -269,6 +290,19 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 			return u.Name != ""
 		})
 	}
+	if p.Removes != nil {
+		p.Removes = keep(p.Removes, 100, func(s *string) bool { return debNameRe.MatchString(*s) })
+	}
+	if u := p.Upgrade; u != nil {
+		u.End = max(0, u.End)
+		u.Kept = keep(u.Kept, 50, func(s *string) bool { *s = clip(*s, 200); return *s != "" })
+		u.Log = keep(u.Log, 20, func(s *string) bool { *s = clip(*s, 300); return true })
+	}
+	p.NewKernel = clip(p.NewKernel, 60)
+	p.Reopen = keep(p.Reopen, maxGuests, func(r *PVERef) bool {
+		r.Name = clip(r.Name, 60)
+		return oneOf(r.Kind, "vm ct") && pveIDRe.MatchString(r.ID)
+	})
 	p.CDs = keep(p.CDs, maxPVEOpts, func(s *string) bool { return pveISORe.MatchString(*s) })
 	p.Schedules = keep(p.Schedules, maxPVEOpts, func(j *PVESchedule) bool {
 		j.When, j.Keep, j.Next = clip(j.When, 100), max(0, j.Keep), max(0, j.Next)
