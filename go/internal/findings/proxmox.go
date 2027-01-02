@@ -70,9 +70,13 @@ type PVENode struct {
 // PVEStorage: genel bakıştaki depo; etkin olmayanlar da listelenir.
 type PVEStorage struct {
 	PVEStore
-	Type   string `json:"type"`
-	Active bool   `json:"active"`
-	ISO    bool   `json:"iso"` // ISO tutabilir
+	Type    string   `json:"type"`
+	Active  bool     `json:"active"`
+	ISO     bool     `json:"iso"`     // ISO tutabilir
+	Off     bool     `json:"off"`     // Proxmox'ta kapatılmış
+	Where   string   `json:"where"`   // paylaşım ya da klasör
+	Content []string `json:"content"` // tuttuğu içerik türleri
+	Used    []string `json:"used"`    // diski, ISO'su ya da snapshot'ı burada olan konuklar
 }
 
 // PVESeries: son 24 saat, yarım saatlik yüzdeler; ölçüm yoksa -1.
@@ -274,7 +278,9 @@ func LoadProxmox(state, pkg, server string) (*Proxmox, error) {
 		n.CPU, n.Version = min(100, n.CPU), clip(n.Version, 40)
 	}
 	p.Storages = keep(p.Storages, maxPVEOpts, func(s *PVEStorage) bool {
-		s.Free, s.Total, s.Type = max(0, s.Free), max(0, s.Total), clip(s.Type, 30)
+		s.Free, s.Total, s.Type, s.Where = max(0, s.Free), max(0, s.Total), clip(s.Type, 30), clip(s.Where, 300)
+		s.Content = keep(s.Content, 20, func(c *string) bool { return pveTaskRe.MatchString(*c) })
+		s.Used = keep(s.Used, maxGuests, func(n *string) bool { return pveIDRe.MatchString(*n) })
 		return pveStoreRe.MatchString(s.Name)
 	})
 	p.Tasks = keep(p.Tasks, 50, func(t *PVETask) bool {

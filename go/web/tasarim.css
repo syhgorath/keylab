@@ -1799,6 +1799,9 @@ button.fx-open:focus-visible{outline:none;box-shadow:var(--focus);border-radius:
 .pve-over h3{margin:4px 0 0;font-weight:600}
 .pve-meters{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .pve-meter{min-width:0;overflow-wrap:anywhere}
+ul.pve-meters{list-style:none;margin:0;padding:0}
+ul.pve-meters>li{min-width:0;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+ul.pve-meters>li.asking{grid-column:1/-1}
 .vm-snaps summary{cursor:pointer}
 .vm-snaps ul{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
 .vm-snaps li{border-top:1px solid var(--border);padding-top:8px}
