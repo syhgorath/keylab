@@ -11,7 +11,7 @@
 
   const DICTS = {
     tr: {
-      nav_general: "Genel", nav_security: "Güvenlik", nav_system: "Sistem",
+      nav_general: "Genel", nav_security: "Güvenlik", nav_system: "Sistem", nav_network: "Ağ",
       nav_dash: "Pano", nav_servers: "Sunucular", nav_packages: "Paketler",
       nav_lynis: "Lynis denetimi", nav_srvlogs: "Sunucu logları", nav_logs: "KeyLab kayıtları", nav_settings: "Ayarlar",
       nav_compare: "Karşılaştır",
@@ -140,7 +140,7 @@
       term_input_fail: "Girdi iletilemedi: oturum kapanmış olabilir.", term_conn_lost: "Akış koptu; oturum kapanmış olabilir.",
     },
     en: {
-      nav_general: "General", nav_security: "Security", nav_system: "System",
+      nav_general: "General", nav_security: "Security", nav_system: "System", nav_network: "Network",
       nav_dash: "Dashboard", nav_servers: "Servers", nav_packages: "Packages",
       nav_lynis: "Lynis audit", nav_srvlogs: "Server logs", nav_logs: "KeyLab logs", nav_settings: "Settings",
       nav_compare: "Compare",

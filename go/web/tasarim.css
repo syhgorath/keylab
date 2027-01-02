@@ -1874,4 +1874,7 @@ ul.pve-meters>li.asking{grid-column:1/-1}
   .pve-side{position:static}
   .pve-list{max-height:none}
 }
+.view-plugin{margin:calc(-1 * var(--sp-5))}
+.view-plugin iframe{width:100%;height:calc(100vh - var(--bar-h) - var(--dock-h));border:0;display:block}
+@media (max-width:760px){.view-plugin{margin:calc(-1 * var(--sp-4))}}
 [hidden]{display:none !important} /* sj-sonu: !important yardımcı sınıfların display bildirimi hidden özniteliğini ezmesin; DOSYANIN SONUNDA kalmalı */

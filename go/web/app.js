@@ -36,7 +36,7 @@ import { appState } from "./js/state.js";
   /* ---------------- Gezinme ---------------- */
   // Adres çubuğu = konum: "" (pano) · #v=<sayfa> · #s=<sunucu>&p=<sekme>. Yeni sayfa/sunucu geçmişe EKLENİR (geri/ileri çalışır);
   // aynı sunucudaki sekme değişimi ve geçmişten uygulanan gezinme geçmişi ÇOĞALTMAZ (replace).
-  const VIEWS = ["dash", "servers", "packages", "compare", "reports", "lynis", "srvlogs", "logs", "monitor", "settings", "add"];
+  const VIEWS = ["dash", "servers", "packages", "compare", "reports", "lynis", "srvlogs", "logs", "monitor", "settings", "add", "mikrotik"];
   const monitor = initMonitor({ json }); // Kaynaklar sayfası (KeyLab'ın kendi CPU/RAM/disk kullanımı); yalnız sayfa açıkken ölçer
   const brandSub = () => (appState.version ? "v" + appState.version : "yerel"); // kenar çubuğunda KeyLab adının altında kurulu sürüm
   function setHash(h, replace) {
@@ -53,6 +53,15 @@ import { appState } from "./js/state.js";
   }
   window.addEventListener("popstate", applyHash); // geri/ileri ve elle yazılan #… (hashchange ile aynı olay zinciri)
 
+  // MikroTik eklentisi kendi sayfasını çizer (bkz. plugin.go); ilk açılışta yüklenir, sonra yerinde kalır
+  function openPlugin() {
+    const v = $("#view-mikrotik");
+    if (v.firstChild) return;
+    const f = document.createElement("iframe");
+    f.title = "MikroTik"; f.src = "/mikrotik/";
+    v.append(f);
+  }
+
   function showView(name) {
     appState.view = name;
     $$(".view").forEach(v => (v.hidden = v.id !== "view-" + name));
@@ -65,6 +74,7 @@ import { appState } from "./js/state.js";
     app.classList.toggle("v-server", name === "server");
     $("#srvtree").hidden = name !== "server";
     if (name === "monitor") monitor.show(); else monitor.hide(); // Kaynaklar yalnız açıkken ölçer
+    if (name === "mikrotik") openPlugin();
     if (name === "logs") logs.load();
     if (name === "lynis") lynis.load();
     if (name === "srvlogs") srvlogs.load();
@@ -448,6 +458,7 @@ import { appState } from "./js/state.js";
   json("/api/about").then(a => {
     appState.askAvail = !!a.askpass; paintAsk();
     appState.version = a.version || ""; $("#brand-sub").textContent = brandSub(); upd.paintVersion();
+    $("#nav-mikrotik").hidden = !a.mikrotik;
     const g = !!a.guest; if (g !== !!appState.guest) { appState.guest = g; if (appState.view === "server" && appState.srv) renderServer(); }
     showUsbNotice(a.usbNotUsed);
     // önceki oturum düzgün kapanmamışsa (Cmd+Q, çökme…) açılışta temizlenen artıklar bir kez bildirilir (bkz. stale.go)

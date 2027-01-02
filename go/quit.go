@@ -77,6 +77,7 @@ func (a *App) quitHandler(w http.ResponseWriter, r *http.Request) {
 	a.quitPause()
 	a.qBegin("terms")
 	a.stopFiles()
+	a.stopPlugin()
 	terms := a.killAllTerms()
 	if terms > 0 {
 		a.qEnd("terms", "done", terms, "")

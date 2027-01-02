@@ -19,6 +19,7 @@ func (a *App) routes() *http.ServeMux {
 	sub, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
 	mux.Handle("/", a.root(http.FileServer(http.FS(sub))))
+	mux.HandleFunc(pluginPath, a.guardAs("mtm", a.pluginHandler))
 	mux.HandleFunc("/api/home", a.guard(a.homeHandler))
 	// gömülü terminal (bkz. term.go): hepsi guard'lı; POST uç noktaları CSRF başlığı ister
 	mux.HandleFunc("/api/term/open", a.guard(a.termOpenHandler))

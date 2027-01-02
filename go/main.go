@@ -30,7 +30,10 @@ import (
 //go:embed web
 var webFS embed.FS
 
-func (a *App) guard(next http.HandlerFunc) http.HandlerFunc {
+func (a *App) guard(next http.HandlerFunc) http.HandlerFunc { return a.guardAs("sshpocket", next) }
+
+// guardAs: oturum ve CSRF denetimi; requestedWith, durum değiştiren isteklerde beklenen X-Requested-With değeridir (eklentinin arayüzü kendi değerini gönderir).
+func (a *App) guardAs(requestedWith string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// DNS rebinding koruması: Host başlığı bizim adresimiz olmalı
 		if r.Host != a.host {
@@ -44,7 +47,7 @@ func (a *App) guard(next http.HandlerFunc) http.HandlerFunc {
 		}
 		// durum değiştiren istekler: özel başlık + aynı kaynak (SameSite=Strict çerezle birlikte CSRF savunması)
 		if r.Method == http.MethodPost {
-			if r.Header.Get("X-Requested-With") != "sshpocket" {
+			if r.Header.Get("X-Requested-With") != requestedWith {
 				http.Error(w, "yasak", http.StatusForbidden)
 				return
 			}
@@ -72,7 +75,7 @@ func (a *App) guard(next http.HandlerFunc) http.HandlerFunc {
 // style-src 'unsafe-inline' KALIR: gömülü terminalin xterm.js'i çalışırken iki <style> ELEMENTİ ekler (nonce desteği yok). Buna karşılık
 // style-src-attr 'none' satır içi `style="…"` ÖZNİTELİKLERİNİ yasaklar (CSS ile veri sızdırma/arayüz taklidi yüzeyi); arayüz stilleri sınıflardır,
 // dinamik değerler CSSOM (el.style.x = …) ile verilir. Web dosyalarında `style="` kalmadığı csp_test.go'da denetlenir.
-const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'none'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'none'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func (a *App) root(static http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +316,7 @@ func handleSignals(app *App) {
 	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		<-sigc
+		app.stopPlugin()
 		app.killAllTerms()
 		app.runCleanups()
 		sweepWebKitNow()
@@ -332,6 +336,7 @@ func serveWindow(app *App, ln net.Listener, mux *http.ServeMux) {
 		}
 	}()
 	runWindow(fmt.Sprintf("http://%s/?b=%s", app.host, app.bootTok), "KeyLab") // ana iş parçacığında bloklar; pencere kapanınca döner
+	app.stopPlugin()
 	app.killAllTerms()
 	app.runCleanups()
 	sweepWebKitNow() // pencere kapandı: WebKit'in yazdığı veri artık silinebilir

@@ -133,6 +133,7 @@ type App struct {
 	ownAgent          bool                       // SSH_AUTH_SOCK KeyLab'ın başlattığı özel ajanı gösteriyor (yalnız o zaman bütünüyle boşaltılabilir)
 	vmOnce            sync.Once                  // şifreli kasa yöneticisi (bkz. vaultmgr.go)
 	vm                *vaultMgr
+	plug              pluginHost // MikroTik eklentisi (bkz. plugin.go)
 	jobs              map[string]*Job
 	bmu               sync.Mutex         // toplu işlem durumu
 	batch             *Batch             // son/çalışan toplu işlem
