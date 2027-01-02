@@ -8,10 +8,10 @@ import { initConsole, openConsole, TASK as SCREEN } from "./console.js";
 import { openMenu, closeMenu } from "./pop-menu.js";
 
 const PKG = "proxmox", READ = "status", POWER = "power", RESIZE = "resize", CREATE = "vm_create", CREATE_CT = "ct_create", FINISH = "vm_finish", DELETE = "delete", SNAP = "snapshot", BACK = "snapshot_rollback", UNSNAP = "snapshot_delete";
-const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
+const BACKUP = "backup", RESTORE = "backup_restore", OVER = "backup_overwrite", UNBACK = "backup_delete", GETISO = "iso_download", DELISO = "iso_delete", SETTINGS = "settings", ADDDISK = "disk_add", CLONE = "clone", PLAN = "backup_schedule", UNPLAN = "backup_schedule_delete", DELDISK = "disk_delete", ADDSTORE = "storage_add", ADDSMB = "storage_add_smb", EDITSTORE = "storage_set", DROPSTORE = "storage_remove", ADDNET = "net_add", EDITNET = "net_set", DELNET = "net_delete", GUARD = "backup_protect", PAUSE = "backup_schedule_set", UPDATE = "host_update", REBOOT = "host_reboot", RESUME = "host_resume";
 export const PVE_TAB = PKG;
 const SPEC = "proxmox_vm_spec", CT_SPEC = "proxmox_ct_spec", KEY = "proxmox_vm_key", GUEST = "proxmox_guest", OP = "proxmox_power", SIZE = "proxmox_size", SNAPVAR = "proxmox_snapshot", VOL = "proxmox_backup", STORE = "proxmox_store", ISOVER = "proxmox_iso", SETVAR = "proxmox_setting", PLANVAR = "proxmox_schedule";
-const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
+const USES = { [POWER]: [GUEST, OP], [RESIZE]: [GUEST, SIZE], [CREATE]: [SPEC, KEY], [CREATE_CT]: [CT_SPEC, KEY], [FINISH]: [GUEST], [DELETE]: [GUEST], [SNAP]: [GUEST, SNAPVAR], [BACK]: [GUEST, SNAPVAR], [UNSNAP]: [GUEST, SNAPVAR], [BACKUP]: [GUEST, STORE], [RESTORE]: [VOL, STORE], [OVER]: [GUEST, VOL], [UNBACK]: [VOL], [GETISO]: [ISOVER, STORE], [DELISO]: [ISOVER], [SETTINGS]: [GUEST, SETVAR], [ADDDISK]: [GUEST, SIZE, STORE, SETVAR], [CLONE]: [GUEST, SETVAR, STORE], [PLAN]: [PLANVAR, STORE], [UNPLAN]: [PLANVAR], [DELDISK]: [GUEST, SETVAR], [ADDNET]: [GUEST, SETVAR], [EDITNET]: [GUEST, SETVAR], [DELNET]: [GUEST, SETVAR], [ADDSTORE]: [SETVAR], [ADDSMB]: [SETVAR], [EDITSTORE]: [SETVAR], [DROPSTORE]: [SETVAR], [GUARD]: [VOL, SETVAR], [PAUSE]: [PLANVAR, SETVAR], [UPDATE]: [SETVAR] }; // eylem bitince silinen değişkenler
 const KEYTASK = "vm_key", NEWKEY = "yeni"; // anahtar listesindeki "yeni üret" seçeneği
 const NAME = /^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$/, USER = /^[a-z][a-z0-9_-]{0,31}$/;
 const FIXED = 3; // ayrı bölümlerde EFI 1 GB + /boot 2 GB
@@ -66,6 +66,18 @@ export function planRequest(f, guests) {
   return { text: `gun=${days.join(",")} saat=${f.time} sakla=${String(f.keep).trim()} konuk=${who.join(",")}` };
 }
 
+// Ağ kartı isteği: { text, bad }. n: değişen kart (yeni kartta yok); f: { bridge, vlan, up: "1"|"0", addr: ""|dhcp|fixed, ip }
+export function netRequest(f, n) {
+  const vlan = String(f.vlan).trim(), ip = (f.ip || "").trim();
+  if (vlan && !(/^[1-9]\d{0,3}$/.test(vlan) && Number(vlan) <= 4094)) return { bad: "VLAN 1-4094 arasında olmalı; kullanmıyorsanız boş bırakın." };
+  if (!n) {
+    if (f.addr === "fixed" && !/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(ip)) return { bad: "Adres 10.0.0.5/24 gibi olmalı." };
+    return { text: `ag=${f.bridge}${vlan ? ` vlan=${vlan}` : ""}${f.addr ? ` ip=${f.addr === "fixed" ? ip : "dhcp"}` : ""}` };
+  }
+  const diff = [f.bridge !== n.bridge && `ag=${f.bridge}`, vlan !== String(n.vlan || "") && `vlan=${vlan || "yok"}`, (f.up === "1") !== n.up && `bagli=${f.up}`].filter(Boolean);
+  return diff.length ? { text: `kart=${n.name} mac=${n.mac} ${diff.join(" ")}` } : { bad: "Değişen bir şey yok." };
+}
+
 // Depo içerikleri; dosya tutmayan türler (LVM, ZFS) yalnız disk saklar
 const HOLDS = { backup: "Yedekler", iso: "ISO'lar", vztmpl: "Container şablonları", images: "VM diskleri", rootdir: "Container diskleri" };
 const FILES = ["dir", "nfs", "cifs", "btrfs"], BLOCKS = ["lvm", "lvmthin", "zfspool", "rbd"];
@@ -107,7 +119,7 @@ const OPS = {
 };
 
 // soru açan işlemin sekmesi: iş bitince sonucu orada görünür
-const TAB_OF = { [RESIZE]: "hw", [ADDDISK]: "hw", [DELDISK]: "hw", [SNAP]: "snap", [BACK]: "snap", [UNSNAP]: "snap", [BACKUP]: "back", [RESTORE]: "back", [OVER]: "back", [UNBACK]: "back", [GUARD]: "back", [SETTINGS]: "set" };
+const TAB_OF = { [RESIZE]: "hw", [ADDDISK]: "hw", [DELDISK]: "hw", [ADDNET]: "hw", [EDITNET]: "hw", [DELNET]: "hw", [SNAP]: "snap", [BACK]: "snap", [UNSNAP]: "snap", [BACKUP]: "back", [RESTORE]: "back", [OVER]: "back", [UNBACK]: "back", [GUARD]: "back", [SETTINGS]: "set" };
 const MANY = 6; // bundan çok makinede arama kutusu çıkar
 
 // boyut alanları: [istekteki ad, konuktaki değer, etiket]
@@ -176,6 +188,7 @@ export function initProxmox(hooks) {
   function askHtml(g) {
     if (BACKS[ask.op]) return backAskHtml();
     if ([SETTINGS, ADDDISK, CLONE].includes(ask.op)) return moreAskHtml(g);
+    if ([ADDNET, EDITNET, DELNET].includes(ask.op)) return netAskHtml(g);
     if (ask.op === DELDISK) return `<div class="vm-ask"><b>Bu disk silinsin mi?</b><div class="small"><code>${esc(ask.disk.name)}</code> ${esc(ask.disk.size)} GB${ask.disk.path ? ` <code>${esc(ask.disk.path)}</code>` : ""}</div><div class="small muted">${g.kind === "ct" ? "İçindeki bütün veriler silinir; geri alınamaz. Terminalde Proxmox sunucusunun adı sorulur." : "İçindeki bütün veriler silinir; geri alınamaz. VM'in /etc/fstab dosyasında yazılıysa önce oradan çıkarın, yoksa VM açılmayabilir. Terminalde Proxmox sunucusunun adı sorulur."}</div>
       <div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes">Diski sil</button>${btn("no", "Vazgeç")}</div></div>`;
     if (ask.op === RESIZE) return `<div class="vm-ask"><b>Yeni boyut</b><div class="vm-size">${SIZES.map(([k, , label]) => `<label class="small"><span class="muted">${label}</span><input type="number" data-pvesize="${k}" value="${esc(ask.size[k])}" min="1" step="1" inputmode="numeric"></label>`).join("")}</div>
@@ -210,6 +223,7 @@ export function initProxmox(hooks) {
       done && { act: RESIZE, label: "Boyut" },
       done && g.unused && g.running && g.stage === "ready" && { act: "grow", label: "Bölümü büyüt", main: "primary" },
       done && { act: ADDDISK, label: "Disk ekle" },
+      done && data.pve.bridges.length > 0 && { act: ADDNET, label: "Ağ kartı ekle" },
       done && { act: SETTINGS, label: "Ayarları değiştir" },
     ], [
       known(g) ? { act: "open", label: "Sunucuyu aç", main: "yes" } : g.stage === "ready" && g.ip && g.user && data.keys.some(k => k.fp === g.key) && { act: "add", label: "KeyLab'a ekle", main: "primary" },
@@ -260,12 +274,26 @@ export function initProxmox(hooks) {
       g.mine ? "Bütün diskleri kopyalanır, aslı değişmez. Kopyanın makine kimliği ve SSH sunucu anahtarı yenilenir; kapalı gelir. Bitene kadar KeyLab'ı kapatmayın." : "Bütün diskleri kopyalanır, aslı değişmez; kopya kapalı gelir. KeyLab kurmadığı için içindeki SSH sunucu anahtarı ve ayarlar aslıyla aynı kalır. Bitene kadar KeyLab'ı kapatmayın.", "Kopyala", stores.length > 0);
   }
 
+  const CUT = "Ağ bağlantısı bir an kesilir. KeyLab'a ya da internete bu makine üzerinden ulaşıyorsanız (sanal yönlendirici, VPN) erişiminiz kopabilir.";
+  function netAskHtml(g) {
+    const ct = g.kind === "ct", n = ask.net, f = ask.f;
+    if (ask.op === DELNET) return `<div class="vm-ask"><b>Ağ kartı silinsin mi?</b><div class="small"><code>${esc(n.name)}</code> ${esc(n.bridge)} <code>${esc(n.mac)}</code></div><div class="small muted">${g.nets.length === 1 ? "Bu, makinenin tek ağ kartı: silinince ağdan ulaşılamaz." : "Makineye bu kartın ağından ulaşılamaz."} <span>${CUT}</span></div>
+      <div class="app-btns"><button type="button" class="btn sm dangerbtn" data-pve="yes">Kartı sil</button>${btn("no", "Vazgeç")}</div></div>`;
+    const bridges = [...new Set([...data.pve.bridges, ...(n && n.bridge ? [n.bridge] : [])])].map(b => [b, b]);
+    const common = `${choose("bridge", bridges, "Ağ köprüsü")}${type("vlan", "VLAN (yoksa boş)", 'type="number" min="1" max="4094" step="1" inputmode="numeric"')}`;
+    if (ask.op === EDITNET) return frame("Ağ kartını değiştir", `${common}${choose("up", [["1", "Bağlı"], ["0", "Kesik"]], "Kablo")}`, CUT, "Uygula");
+    return frame("Yeni ağ kartı", `${common}${ct ? `${choose("addr", [["dhcp", "Otomatik (DHCP)"], ["fixed", "Sabit IP"], ["", "Adressiz"]], "Adres")}${f.addr === "fixed" ? type("ip", "IP adresi", 'maxlength="18" placeholder="10.0.0.5/24"') : ""}` : ""}`,
+      ct ? "Ağ geçidi yalnız ilk kartta ayarlanır. Container açıksa kart hemen takılır." : "VM'in içinde yeni kartı ayrıca ayarlamanız gerekebilir; KeyLab içindeki ağ ayarına dokunmaz.", "Kartı ekle");
+  }
+  const netHtml = (n, edit) => `<li data-net="${esc(n.name)}"><span class="muted">Ağ kartı:</span> <code>${esc(n.name)}</code> ${esc(n.bridge)}${n.vlan ? ` <span class="muted">VLAN ${esc(n.vlan)}</span>` : ""}${n.address ? ` <code>${esc(n.address)}</code>` : ""} <code class="muted">${esc(n.mac)}</code>${n.up ? "" : ` ${badge("warn", "kablo kesik")}`}${edit ? ` ${btn(EDITNET, "Değiştir")}${btn(DELNET, "Sil")}` : ""}</li>`;
+
   const fact = (label, value) => `<li><span class="muted">${label}</span> ${value}</li>`;
   function hardwareHtml(g, can) {
     const edit = settled(g, can);
     return `<div class="vm-snaps small"><ul>${fact("İşlemci çekirdeği", `<b>${esc(g.cores)}</b>`)}${fact("Bellek", `<b>${gb(g.memory)} GB</b>`)}${fact("Disk", `<b>${esc(g.disk)} GB</b>`)}
-      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}"${g.running ? " disabled" : ""}>Sil</button>${g.running ? ' <span class="muted">Önce kapatın</span>' : ""}` : ""}`)).join("")}</ul>
-      ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}</span>` : ""}</div>`;
+      ${(g.disks || []).map(d => fact("Ek disk:", `<code>${esc(d.name)}</code> ${esc(d.size)} GB${d.path ? ` <code>${esc(d.path)}</code>` : ""}${edit ? ` <button type="button" class="btn sm" data-pve="${DELDISK}" data-disk="${esc(d.name)}"${g.running ? " disabled" : ""}>Sil</button>${g.running ? ' <span class="muted">Önce kapatın</span>' : ""}` : ""}`)).join("")}
+      ${(g.nets || []).map(n => netHtml(n, edit)).join("")}</ul>
+      ${edit ? `<span class="app-btns">${btn(RESIZE, "Boyut")}${btn(ADDDISK, "Disk ekle")}${data.pve.bridges.length ? btn(ADDNET, "Ağ kartı ekle") : ""}</span>` : ""}</div>`;
   }
   function settingsHtml(g, can) {
     const edit = settled(g, can);
@@ -877,6 +905,11 @@ export function initProxmox(hooks) {
     if (act === "grow") return void start(RESIZE, [[GUEST, g.target], [SIZE, "bolum"]], { id: g.id, text: "bölüm büyüyor…" }, IN_APP);
     if (SNAPS[act]) { ask = { id: g.id, op: act, snap: act === SNAP ? stamp(new Date()) : b.closest("[data-snap]").dataset.snap }; paint(); $(`[data-guest="${g.id}"] ${act === SNAP ? "[data-pvesnap]" : '[data-pve="no"]'}`, box).focus(); return; }
     if (act === DELDISK) { ask = { id: g.id, op: act, disk: g.disks.find(d => d.name === b.dataset.disk) }; paint(); $(`[data-guest="${g.id}"] [data-pve="no"]`, box).focus(); return; }
+    if ([ADDNET, EDITNET, DELNET].includes(act)) {
+      const n = act === ADDNET ? null : g.nets.find(x => x.name === b.closest("[data-net]").dataset.net);
+      ask = { id: g.id, op: act, net: n, f: n ? { bridge: n.bridge, vlan: n.vlan || "", up: n.up ? "1" : "0" } : { bridge: data.pve.bridges[0], vlan: "", addr: g.kind === "ct" ? "dhcp" : "", ip: "" } };
+      paint(); $(`[data-guest="${g.id}"] ${act === DELNET ? '[data-pve="no"]' : "[data-pvef]"}`, box).focus(); return;
+    }
     if ([SETTINGS, ADDDISK, CLONE].includes(act)) {
       const fixed = (g.net || "").includes("/"), names = new Set(data.pve.guests.map(x => x.name)), base = g.name.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 30).replace(/^-+|-+$/g, "");
       let n = 2;
@@ -891,6 +924,12 @@ export function initProxmox(hooks) {
     if (ask.op === "delete") return void start(DELETE, [[GUEST, g.target]], { id: g.id, text: "siliniyor…" });
     if (SNAPS[ask.op]) return snapshot(g);
     if (ask.op === DELDISK) return void start(DELDISK, [[GUEST, g.target], [SETVAR, `disk=${ask.disk.name} gb=${ask.disk.size}`]], { id: g.id, text: "disk siliniyor…" });
+    if (ask.op === DELNET) return void start(DELNET, [[GUEST, g.target], [SETVAR, `kart=${ask.net.name} mac=${ask.net.mac}`]], { id: g.id, text: "ağ kartı siliniyor…" }, IN_APP);
+    if (ask.op === ADDNET || ask.op === EDITNET) {
+      const r = netRequest(ask.f, ask.net);
+      note(r.bad || "");
+      return void (!r.bad && start(ask.op, [[GUEST, g.target], [SETVAR, r.text]], { id: g.id, text: ask.net ? "ağ kartı değişiyor…" : "ağ kartı ekleniyor…" }, IN_APP));
+    }
     if (ask.f) return more(g);
     if (ask.op === RESIZE) return resize(g);
     power(g, ask.op);

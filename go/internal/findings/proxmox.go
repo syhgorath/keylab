@@ -29,6 +29,8 @@ var (
 	pveBackupRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,99}:backup/(vzdump-(qemu|lxc)-[1-9][0-9]{2,8}-[0-9_-]{19}\.(vma|tar)(\.(zst|gz|lzo|bz2))?|(vm|ct)/[1-9][0-9]{2,8}/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z)$`)
 	pveJobRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,60}$`)
 	pveDiskRe   = regexp.MustCompile(`^(scsi|virtio|sata|ide|mp)[0-9]{1,3}$`)
+	pveNetRe    = regexp.MustCompile(`^net[0-9]{1,2}$`)
+	pveMACRe    = regexp.MustCompile(`^([0-9A-F]{2}:){5}[0-9A-F]{2}$`)
 	pveTaskRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 	debNameRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,99}$`)
 	pveUserRe   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -127,6 +129,16 @@ type PVEDisk struct {
 	Path string `json:"path"`
 }
 
+// PVENet: konuğun ağ kartı
+type PVENet struct {
+	Name    string `json:"name"` // net0…
+	MAC     string `json:"mac"`
+	Bridge  string `json:"bridge"`
+	VLAN    int64  `json:"vlan"`    // 0: yok
+	Up      bool   `json:"up"`      // kablo bağlı
+	Address string `json:"address"` // container: dhcp ya da önekli adres
+}
+
 // PVETask: Proxmox'un görev kaydı; Status boşsa sürüyor.
 type PVETask struct {
 	Type   string   `json:"type"`
@@ -190,6 +202,7 @@ type Guest struct {
 	Bridge     string        `json:"bridge"`
 	CD         string        `json:"cd"` // VM'e takılı ISO
 	Disks      []PVEDisk     `json:"disks"`
+	Nets       []PVENet      `json:"nets"`
 	Series     *PVESeries    `json:"series"`
 }
 
@@ -390,6 +403,16 @@ func (g *Guest) clean() bool {
 	g.Disks = keep(g.Disks, 50, func(d *PVEDisk) bool {
 		d.Size, d.Path = max(0, d.Size), clip(d.Path, 200)
 		return pveDiskRe.MatchString(d.Name)
+	})
+	g.Nets = keep(g.Nets, 32, func(n *PVENet) bool {
+		if !pveBridgeRe.MatchString(n.Bridge) {
+			n.Bridge = ""
+		}
+		if n.VLAN < 0 || n.VLAN > 4094 {
+			n.VLAN = 0
+		}
+		n.Address = clip(n.Address, 40)
+		return pveNetRe.MatchString(n.Name) && pveMACRe.MatchString(n.MAC)
 	})
 	g.Snapshots = keep(g.Snapshots, maxPVEOpts, func(s *PVESnapshot) bool {
 		s.Time = max(0, s.Time)
